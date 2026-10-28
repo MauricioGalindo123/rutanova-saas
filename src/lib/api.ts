@@ -1,0 +1,101 @@
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const r = await fetch(path, {
+    credentials: 'include',
+    ...options,
+    headers: {
+      ...(options.body && !(options.body instanceof FormData)
+        ? { 'Content-Type': 'application/json' }
+        : {}),
+      ...options.headers,
+    },
+  });
+  const b = await r.json().catch(() => ({}));
+  if (!r.ok)
+    throw new ApiError(
+      b.error?.message || b.error || b.message || 'No pudimos completar la solicitud.',
+      r.status,
+    );
+  return b as T;
+}
+export const json = (body: unknown) => JSON.stringify(body);
+export interface Tenant {
+  id: string;
+  name: string;
+  slug: string;
+  phone: string;
+  ruc?: string;
+  senderAddress?: string;
+  legalName?: string;
+  logoUrl?: string;
+  retentionDays: number;
+  enabledCarriers: string[];
+}
+export interface Session {
+  user: { id: string; name: string; email: string; role?: string };
+  tenant: Tenant;
+  membership: { role: 'admin' | 'collaborator'; permissions: string[] };
+  subscription: {
+    plan: 'gratis' | 'pro' | 'empresa';
+    monthlyLimit: number;
+    used: number;
+    price: number;
+  };
+}
+export interface Carrier {
+  id: string;
+  name: string;
+  active: boolean;
+}
+export interface Agency {
+  id: string;
+  carrierId: string;
+  name: string;
+  department: string;
+  province: string;
+  district: string;
+  address: string;
+  active: boolean;
+  isDemo: boolean;
+  source: string;
+  updatedAt: string;
+}
+export type Status = 'recibido' | 'preparacion' | 'empaquetado' | 'despachado' | 'cancelado';
+export interface Shipment {
+  id: string;
+  reference: string;
+  recipientName: string;
+  phone: string;
+  documentType?: string;
+  documentNumber?: string;
+  department: string;
+  province: string;
+  district: string;
+  carrierId: string;
+  carrierName: string;
+  agencyId: string;
+  agencyName: string;
+  notes?: string;
+  status: Status;
+  createdAt: string;
+}
+export const statusLabels: Record<Status, string> = {
+  recibido: 'Recibido',
+  preparacion: 'En preparación',
+  empaquetado: 'Empaquetado',
+  despachado: 'Despachado',
+  cancelado: 'Cancelado',
+};
+export const formatDate = (v: string) =>
+  new Intl.DateTimeFormat('es-PE', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'America/Lima',
+  }).format(new Date(v));

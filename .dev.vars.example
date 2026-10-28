@@ -1,0 +1,9 @@
+# npm run setup genera .dev.vars con un secreto aleatorio.
+BETTER_AUTH_SECRET=REEMPLAZAR_CON_SECRETO_ALEATORIO_DE_AL_MENOS_32_CARACTERES
+BETTER_AUTH_URL=http://localhost:8787
+APP_ORIGIN=http://localhost:5180
+ENVIRONMENT=development
+# Adaptador opcional autorizado: POST {from,to,subject,text}, Bearer token.
+# EMAIL_API_URL=https://correo.example.invalid/send
+# EMAIL_API_TOKEN=REEMPLAZAR_LOCALMENTE
+# EMAIL_FROM=RutaNova <no-reply@example.invalid>

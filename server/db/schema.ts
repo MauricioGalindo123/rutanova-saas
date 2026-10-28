@@ -1,0 +1,208 @@
+import { integer, sqliteTable, text, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
+
+// Auth dates use millisecond timestamps, as expected by Better Auth's Drizzle adapter.
+export const user = sqliteTable('user', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  email: text('email').notNull().unique(),
+  emailVerified: integer('email_verified', { mode: 'boolean' }).notNull().default(false),
+  image: text('image'),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  role: text('role').notNull().default('user'),
+});
+export const session = sqliteTable(
+  'session',
+  {
+    id: text('id').primaryKey(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    token: text('token').notNull().unique(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+    ipAddress: text('ip_address'),
+    userAgent: text('user_agent'),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+  },
+  (table) => [index('session_user_idx').on(table.userId)],
+);
+export const account = sqliteTable(
+  'account',
+  {
+    id: text('id').primaryKey(),
+    accountId: text('account_id').notNull(),
+    providerId: text('provider_id').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    accessToken: text('access_token'),
+    refreshToken: text('refresh_token'),
+    idToken: text('id_token'),
+    accessTokenExpiresAt: integer('access_token_expires_at', { mode: 'timestamp_ms' }),
+    refreshTokenExpiresAt: integer('refresh_token_expires_at', { mode: 'timestamp_ms' }),
+    scope: text('scope'),
+    password: text('password'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    index('account_user_idx').on(table.userId),
+    uniqueIndex('account_provider_idx').on(table.providerId, table.accountId),
+  ],
+);
+export const verification = sqliteTable(
+  'verification',
+  {
+    id: text('id').primaryKey(),
+    identifier: text('identifier').notNull(),
+    value: text('value').notNull(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [index('verification_identifier_idx').on(table.identifier)],
+);
+
+// Application constraints and atomic quota triggers live in the versioned D1 migrations.
+export const tenants = sqliteTable('tenants', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  slug: text('slug').notNull().unique(),
+  phone: text('phone').notNull(),
+  ruc: text('ruc'),
+  senderAddress: text('sender_address').notNull().default(''),
+  legalName: text('legal_name').notNull().default(''),
+  logoKey: text('logo_key'),
+  retentionDays: integer('retention_days').notNull().default(365),
+  enabledCarriers: text('enabled_carriers').notNull(),
+  active: integer('active').notNull().default(1),
+  termsVersion: text('terms_version').notNull().default('2026-10-28-draft'),
+  termsAcceptedAt: text('terms_accepted_at').notNull(),
+  createdAt: text('created_at').notNull(),
+});
+export const memberships = sqliteTable('memberships', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id')
+    .notNull()
+    .references(() => tenants.id),
+  userId: text('user_id')
+    .notNull()
+    .unique()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  role: text('role').notNull(),
+  permissions: text('permissions').notNull().default('[]'),
+  active: integer('active').notNull().default(1),
+});
+export const plans = sqliteTable('plans', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  monthlyLimit: integer('monthly_limit').notNull(),
+  price: integer('price').notNull(),
+  maxUsers: integer('max_users').notNull(),
+  features: text('features').notNull(),
+});
+export const subscriptions = sqliteTable('subscriptions', {
+  tenantId: text('tenant_id')
+    .primaryKey()
+    .references(() => tenants.id),
+  planId: text('plan_id')
+    .notNull()
+    .references(() => plans.id),
+  active: integer('active').notNull().default(1),
+  updatedAt: text('updated_at').notNull(),
+});
+export const carriers = sqliteTable('carriers', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  active: integer('active').notNull().default(1),
+});
+export const locations = sqliteTable('locations', {
+  id: text('id').primaryKey(),
+  department: text('department').notNull(),
+  province: text('province').notNull(),
+  district: text('district').notNull(),
+});
+export const agencies = sqliteTable('agencies', {
+  id: text('id').primaryKey(),
+  carrierId: text('carrier_id')
+    .notNull()
+    .references(() => carriers.id),
+  name: text('name').notNull(),
+  locationId: text('location_id')
+    .notNull()
+    .references(() => locations.id),
+  department: text('department').notNull(),
+  province: text('province').notNull(),
+  district: text('district').notNull(),
+  address: text('address').notNull(),
+  active: integer('active').notNull().default(1),
+  isDemo: integer('is_demo').notNull().default(0),
+  source: text('source').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+export const shipments = sqliteTable(
+  'shipments',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    reference: text('reference').notNull().unique(),
+    recipientName: text('recipient_name').notNull(),
+    phone: text('phone').notNull(),
+    documentType: text('document_type'),
+    documentNumber: text('document_number'),
+    department: text('department').notNull(),
+    province: text('province').notNull(),
+    district: text('district').notNull(),
+    carrierId: text('carrier_id')
+      .notNull()
+      .references(() => carriers.id),
+    agencyId: text('agency_id')
+      .notNull()
+      .references(() => agencies.id),
+    notes: text('notes').notNull().default(''),
+    status: text('status').notNull().default('recibido'),
+    privacyVersion: text('privacy_version').notNull(),
+    idempotencyKey: text('idempotency_key').notNull(),
+    requestHash: text('request_hash').notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    index('shipments_tenant_created_idx').on(table.tenantId, table.createdAt),
+    uniqueIndex('shipments_idempotency_idx').on(table.tenantId, table.idempotencyKey),
+  ],
+);
+export const monthlyUsage = sqliteTable(
+  'monthly_usage',
+  {
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    month: text('month').notNull(),
+    used: integer('used').notNull().default(0),
+  },
+  (table) => [uniqueIndex('monthly_usage_idx').on(table.tenantId, table.month)],
+);
+export const auditEvents = sqliteTable('audit_events', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id'),
+  actorId: text('actor_id'),
+  action: text('action').notNull(),
+  resourceId: text('resource_id'),
+  metadata: text('metadata').notNull().default('{}'),
+  createdAt: text('created_at').notNull(),
+});
+export const rateLimits = sqliteTable('rate_limits', {
+  key: text('key').primaryKey(),
+  count: integer('count').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+});
+export const devMail = sqliteTable('dev_mail', {
+  id: text('id').primaryKey(),
+  recipient: text('recipient').notNull(),
+  url: text('url').notNull(),
+  createdAt: text('created_at').notNull(),
+});

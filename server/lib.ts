@@ -1,0 +1,274 @@
+import type { Context } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import { z } from 'zod';
+import { createAuth } from './auth';
+import type { AppEnvironment, Env, Permission, Principal, TenantRow } from './types';
+
+export type AppContext = Context<AppEnvironment>;
+export const permissions = [
+  'shipments:read',
+  'shipments:write',
+  'labels:print',
+  'exports:read',
+  'statistics:read',
+] as const;
+export const statusSchema = z.enum([
+  'recibido',
+  'preparacion',
+  'empaquetado',
+  'despachado',
+  'cancelado',
+]);
+export const phoneSchema = z
+  .string()
+  .trim()
+  .regex(/^\+?[0-9 ()-]{7,20}$/, 'Escribe un teléfono válido.');
+export const passwordSchema = z.string().min(12, 'Usa al menos 12 caracteres.').max(128);
+export const id = () => crypto.randomUUID();
+export const now = () => new Date().toISOString();
+export function fail(
+  status: 400 | 401 | 402 | 403 | 404 | 409 | 413 | 415 | 422 | 429 | 503,
+  message: string,
+  code?: string,
+): never {
+  throw new HTTPException(status, { res: Response.json({ error: message, code }, { status }) });
+}
+export async function body<T extends z.ZodType>(c: AppContext, schema: T): Promise<z.infer<T>> {
+  if (!/^application\/json(?:\s*;|$)/i.test(c.req.header('content-type') || ''))
+    fail(415, 'Se requiere JSON.');
+  let raw: unknown;
+  try {
+    raw = await c.req.json();
+  } catch {
+    fail(400, 'JSON inválido.');
+  }
+  const result = schema.safeParse(raw);
+  if (!result.success)
+    throw new HTTPException(422, {
+      res: Response.json(
+        {
+          error: result.error.issues[0]?.message || 'Datos inválidos.',
+          issues: result.error.issues.map((issue) => ({
+            path: issue.path,
+            message: issue.message,
+          })),
+        },
+        { status: 422 },
+      ),
+    });
+  return result.data;
+}
+export async function hash(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+export async function rateLimit(
+  c: AppContext,
+  scope: string,
+  limit: number,
+  windowSeconds: number,
+) {
+  const timestamp = Math.floor(Date.now() / 1000);
+  // Only Cloudflare's trusted client IP header is used; X-Forwarded-For is attacker-controlled.
+  const client = c.req.header('cf-connecting-ip') || 'local';
+  const key = await hash(`${c.env.BETTER_AUTH_SECRET}:${scope}:${client}`);
+  const result = await c.env.DB.prepare(
+    'INSERT INTO rate_limits(key,count,expires_at) VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN expires_at<=? THEN 1 ELSE count+1 END, expires_at=CASE WHEN expires_at<=? THEN ? ELSE expires_at END WHERE expires_at<=? OR count<? RETURNING count',
+  )
+    .bind(
+      key,
+      timestamp + windowSeconds,
+      timestamp,
+      timestamp,
+      timestamp + windowSeconds,
+      timestamp,
+      limit,
+    )
+    .first();
+  if (!result) {
+    c.header('Retry-After', String(windowSeconds));
+    fail(429, 'Demasiados intentos. Vuelve a intentar en unos minutos.', 'RATE_LIMITED');
+  }
+}
+export async function audit(
+  c: AppContext,
+  action: string,
+  resourceId?: string,
+  metadata: Record<string, unknown> = {},
+) {
+  const principal = c.get('principal');
+  await c.env.DB.prepare(
+    'INSERT INTO audit_events(id,tenant_id,actor_id,action,resource_id,metadata) VALUES (?,?,?,?,?,?)',
+  )
+    .bind(
+      id(),
+      principal?.tenant.id || null,
+      principal?.user.id || null,
+      action,
+      resourceId || null,
+      JSON.stringify(metadata),
+    )
+    .run();
+}
+export async function principal(c: AppContext): Promise<Principal> {
+  const cached = c.get('principal');
+  if (cached) return cached;
+  const authSession = await createAuth(c.env).api.getSession({ headers: c.req.raw.headers });
+  if (!authSession) fail(401, 'Inicia sesión para continuar.');
+  const row = await c.env.DB.prepare(
+    `SELECT t.*, m.role AS membership_role, m.permissions AS membership_permissions,
+    p.id AS plan, p.monthly_limit, p.price, p.features AS plan_features, s.active AS subscription_active,
+    COALESCE(u.used,0) AS used FROM memberships m JOIN tenants t ON t.id=m.tenant_id
+    JOIN subscriptions s ON s.tenant_id=t.id JOIN plans p ON p.id=s.plan_id
+    LEFT JOIN monthly_usage u ON u.tenant_id=t.id AND u.month=strftime('%Y-%m','now','-5 hours')
+    WHERE m.user_id=? AND m.active=1 AND t.active=1`,
+  )
+    .bind(authSession.user.id)
+    .first<
+      TenantRow & {
+        membership_role: 'admin' | 'collaborator';
+        membership_permissions: string;
+        plan: string;
+        plan_features: string;
+        monthly_limit: number;
+        price: number;
+        subscription_active: number;
+        used: number;
+      }
+    >();
+  if (!row) fail(403, 'Tu acceso al negocio está desactivado.');
+  if (
+    row.membership_role === 'collaborator' &&
+    (!row.subscription_active || !JSON.parse(row.plan_features).includes('collaborators'))
+  )
+    fail(403, 'El plan actual no admite colaboradores.');
+  const current: Principal = {
+    user: {
+      id: authSession.user.id,
+      name: authSession.user.name,
+      email: authSession.user.email,
+      role: authSession.user.role || 'user',
+    },
+    tenant: row,
+    membership: {
+      role: row.membership_role,
+      permissions:
+        row.membership_role === 'admin' ? [...permissions] : JSON.parse(row.membership_permissions),
+    },
+    subscription: {
+      plan: row.plan,
+      monthlyLimit: row.monthly_limit,
+      price: row.price,
+      used: row.used,
+      active: row.subscription_active,
+    },
+  };
+  c.set('principal', current);
+  return current;
+}
+export async function authorize(c: AppContext, permission?: Permission, adminOnly = false) {
+  const current = await principal(c);
+  if (adminOnly && current.membership.role !== 'admin')
+    fail(403, 'Esta acción requiere un administrador.');
+  if (permission && !current.membership.permissions.includes(permission))
+    fail(403, 'No tienes permiso para esta función.');
+  return current;
+}
+export async function superadmin(c: AppContext) {
+  const current = await principal(c);
+  // role comes from the live auth DB session, never from client input or tenant membership.
+  if (current.user.role !== 'superadmin') fail(403, 'Acceso exclusivo de la plataforma.');
+  return current;
+}
+export async function feature(
+  c: AppContext,
+  name: 'labels' | 'exports' | 'statistics' | 'collaborators',
+) {
+  const current = await principal(c);
+  const plan = await c.env.DB.prepare('SELECT features FROM plans WHERE id=?')
+    .bind(current.subscription.plan)
+    .first<{ features: string }>();
+  if (!current.subscription.active || !plan || !JSON.parse(plan.features).includes(name))
+    fail(402, 'Esta función requiere un plan habilitado.', 'PLAN_REQUIRED');
+  return current;
+}
+export function tenantJson(tenant: TenantRow) {
+  return {
+    id: tenant.id,
+    name: tenant.name,
+    slug: tenant.slug,
+    phone: tenant.phone,
+    ruc: tenant.ruc || '',
+    senderAddress: tenant.sender_address,
+    legalName: tenant.legal_name,
+    logoUrl: tenant.logo_key ? `/api/logos/${tenant.id}` : null,
+    retentionDays: tenant.retention_days,
+    enabledCarriers: JSON.parse(tenant.enabled_carriers) as string[],
+  };
+}
+export const shipmentSelect = `SELECT s.id,s.reference,s.recipient_name AS recipientName,s.phone,s.document_type AS documentType,s.document_number AS documentNumber,
+  s.department,s.province,s.district,s.carrier_id AS carrierId,c.name AS carrierName,s.agency_id AS agencyId,a.name AS agencyName,
+  s.notes,s.status,s.created_at AS createdAt,s.updated_at AS updatedAt FROM shipments s JOIN carriers c ON c.id=s.carrier_id JOIN agencies a ON a.id=s.agency_id`;
+export async function catalog(env: Env, enabled?: string[], includeInactive = false) {
+  const carriers = (
+    await env.DB.prepare('SELECT id,name,active FROM carriers ORDER BY name').all<{
+      id: string;
+      name: string;
+      active: number;
+    }>()
+  ).results
+    .filter((row) => (includeInactive || row.active) && (!enabled || enabled.includes(row.id)))
+    .map((row) => ({ ...row, active: Boolean(row.active) }));
+  const permitted = new Set(carriers.map((row) => row.id));
+  const agencies = (
+    await env.DB.prepare(
+      'SELECT id,carrier_id AS carrierId,name,department,province,district,address,active,is_demo AS isDemo,source,updated_at AS updatedAt FROM agencies ORDER BY name',
+    ).all<Record<string, unknown>>()
+  ).results
+    .filter((row) => permitted.has(String(row.carrierId)) && (includeInactive || row.active))
+    .map((row) => ({ ...row, active: Boolean(row.active), isDemo: Boolean(row.isDemo) }));
+  return { carriers, agencies };
+}
+export function shipmentFilters(c: AppContext, tenantId: string) {
+  const clauses = ['s.tenant_id=?'];
+  const values: (string | number)[] = [tenantId];
+  const query = c.req.query('q')?.trim().slice(0, 120);
+  if (query) {
+    clauses.push(
+      "(s.recipient_name LIKE ? ESCAPE '\\' OR s.reference LIKE ? ESCAPE '\\' OR s.phone LIKE ? ESCAPE '\\')",
+    );
+    const pattern = `%${query.replace(/[\\%_]/g, '\\$&')}%`;
+    values.push(pattern, pattern, pattern);
+  }
+  const status = c.req.query('status');
+  if (status) {
+    const parsed = statusSchema.safeParse(status);
+    if (!parsed.success) fail(422, 'Estado inválido.');
+    clauses.push('s.status=?');
+    values.push(status);
+  }
+  const carrier = c.req.query('carrierId');
+  if (carrier) {
+    clauses.push('s.carrier_id=?');
+    values.push(carrier);
+  }
+  const from = c.req.query('from');
+  const to = c.req.query('to');
+  const isDate = (value: string) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(value)) &&
+    new Date(value).toISOString().slice(0, 10) === value;
+  if (from) {
+    if (!isDate(from)) fail(422, 'Fecha inicial inválida.');
+    clauses.push('s.created_at>=?');
+    values.push(`${from}T05:00:00.000Z`);
+  }
+  if (to) {
+    if (!isDate(to)) fail(422, 'Fecha final inválida.');
+    clauses.push('s.created_at<?');
+    values.push(new Date(Date.parse(`${to}T05:00:00.000Z`) + 86400000).toISOString());
+  }
+  const sort = c.req.query('sort') === 'recipientName' ? 's.recipient_name' : 's.created_at';
+  const direction = c.req.query('direction') === 'asc' ? 'ASC' : 'DESC';
+  return { where: clauses.join(' AND '), values, order: `${sort} ${direction},s.id ${direction}` };
+}

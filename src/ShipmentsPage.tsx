@@ -1,0 +1,448 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  ArrowUpRight,
+  Search,
+  SlidersHorizontal,
+  ChevronLeft,
+  ChevronRight,
+  Save,
+  Trash2,
+  RefreshCw,
+} from 'lucide-react';
+import { Badge, Empty, Field, Modal, Notice, PageTitle, Spinner, useLoad } from './components';
+import { useAuth } from './context';
+import {
+  api,
+  json,
+  statusLabels,
+  formatDate,
+  type Carrier,
+  type Shipment,
+  type Status,
+} from './lib/api';
+export interface ShipmentList {
+  shipments: Shipment[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+function ShipmentDetail({
+  initial,
+  onClose,
+  onSaved,
+}: {
+  initial: Shipment;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { session } = useAuth();
+  const { data, error, loading } = useLoad<{ shipment: Shipment }>('/api/shipments/' + initial.id);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const canWrite = session!.membership.permissions.includes('shipments:write');
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    setErr('');
+    try {
+      await api('/api/shipments/' + initial.id, {
+        method: 'PATCH',
+        body: json(Object.fromEntries(new FormData(e.currentTarget))),
+      });
+      onSaved();
+      onClose();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove() {
+    if (
+      !window.confirm(
+        '¿Eliminar este registro y sus datos personales? Esta acción no se puede deshacer.',
+      )
+    )
+      return;
+    setBusy(true);
+    try {
+      await api('/api/shipments/' + initial.id, { method: 'DELETE' });
+      onSaved();
+      onClose();
+    } catch (e) {
+      setErr((e as Error).message);
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={'Envío ' + initial.reference} onClose={onClose}>
+      {loading ? (
+        <Spinner />
+      ) : error || !data ? (
+        <Notice kind="error">{error}</Notice>
+      ) : (
+        <>
+          <div className="detail-meta">
+            <Badge status={data.shipment.status} />
+            <span>{formatDate(data.shipment.createdAt)}</span>
+          </div>
+          {err && <Notice kind="error">{err}</Notice>}
+          <form className="form-stack" onSubmit={submit}>
+            <Field label="Destinatario">
+              <input
+                name="recipientName"
+                required
+                minLength={3}
+                maxLength={140}
+                defaultValue={data.shipment.recipientName}
+                disabled={!canWrite}
+              />
+            </Field>
+            <Field label="Teléfono">
+              <input
+                name="phone"
+                required
+                pattern="[+0-9 ()-]{7,20}"
+                defaultValue={data.shipment.phone}
+                disabled={!canWrite}
+              />
+            </Field>
+            <div className="detail-destination">
+              <strong>{data.shipment.carrierName}</strong>
+              <span>{data.shipment.agencyName}</span>
+              <span>
+                {data.shipment.department} / {data.shipment.province} / {data.shipment.district}
+              </span>
+              {data.shipment.documentType && (
+                <span>
+                  {data.shipment.documentType}: {data.shipment.documentNumber}
+                </span>
+              )}
+            </div>
+            <Field label="Estado interno">
+              <select name="status" defaultValue={data.shipment.status} disabled={!canWrite}>
+                {Object.entries(statusLabels).map(([v, label]) => (
+                  <option key={v} value={v}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Observaciones">
+              <textarea
+                name="notes"
+                maxLength={1000}
+                rows={3}
+                defaultValue={data.shipment.notes}
+                disabled={!canWrite}
+              />
+            </Field>
+            {canWrite && (
+              <button className="button" disabled={busy}>
+                <Save size={16} />
+                {busy ? 'Guardando…' : 'Guardar cambios'}
+              </button>
+            )}
+            {session!.membership.role === 'admin' && (
+              <button type="button" className="button danger" onClick={remove} disabled={busy}>
+                <Trash2 size={16} />
+                Eliminar registro
+              </button>
+            )}
+          </form>
+        </>
+      )}
+    </Modal>
+  );
+}
+export default function ShipmentsPage() {
+  const [params] = useSearchParams();
+  const { session } = useAuth();
+  const [q, setQ] = useState(params.get('buscar') || '');
+  const [status, setStatus] = useState('');
+  const [carrier, setCarrier] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [sort, setSort] = useState('createdAt');
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [bulkStatus, setBulkStatus] = useState<Status>('preparacion');
+  const [detail, setDetail] = useState<Shipment | null>(null);
+  const [actionError, setActionError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const query = new URLSearchParams({
+    q,
+    status,
+    carrierId: carrier,
+    from,
+    to,
+    sort,
+    direction: 'desc',
+    page: String(page),
+    pageSize: '25',
+  }).toString();
+  const { data, error, loading, reload } = useLoad<ShipmentList>('/api/shipments?' + query);
+  const catalog = useLoad<{ carriers: Carrier[] }>('/api/catalog');
+  const canWrite = session!.membership.permissions.includes('shipments:write');
+  useEffect(() => {
+    setPage(1);
+    setSelected([]);
+  }, [q, status, carrier, from, to, sort]);
+  async function bulk() {
+    if (!selected.length) return;
+    setBusy(true);
+    setActionError('');
+    try {
+      await api('/api/shipments/bulk-status', {
+        method: 'POST',
+        body: json({ ids: selected, status: bulkStatus }),
+      });
+      setSelected([]);
+      reload();
+    } catch (e) {
+      setActionError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <PageTitle
+        eyebrow="CADA PEDIDO, EN SU LUGAR"
+        title="Tus envíos"
+        description="Revisa los datos, prepara cada pedido y mantén tus estados al día."
+        action={
+          <Link className="button" to={'/form/' + session!.tenant.slug} target="_blank">
+            Registrar envío <ArrowUpRight size={17} />
+          </Link>
+        }
+      />
+      <section className="panel">
+        <div className="shipment-toolbar">
+          <div className="search-input">
+            <Search size={18} />
+            <input
+              aria-label="Buscar envíos"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Buscar por nombre, teléfono o referencia…"
+            />
+          </div>
+          <button className="icon-button" onClick={reload} aria-label="Actualizar envíos">
+            <RefreshCw size={18} />
+          </button>
+        </div>
+        <div className="filters">
+          <span>
+            <SlidersHorizontal size={16} />
+            Filtrar
+          </span>
+          <select
+            aria-label="Filtrar por estado"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            <option value="">Todos los estados</option>
+            {Object.entries(statusLabels).map(([v, label]) => (
+              <option key={v} value={v}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filtrar por transportista"
+            value={carrier}
+            onChange={(e) => setCarrier(e.target.value)}
+          >
+            <option value="">Todos los transportistas</option>
+            {catalog.data?.carriers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label="Fecha inicial"
+            type="date"
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+          />
+          <input
+            aria-label="Fecha final"
+            type="date"
+            value={to}
+            min={from}
+            onChange={(e) => setTo(e.target.value)}
+          />
+          <select
+            aria-label="Ordenar registros"
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+          >
+            <option value="createdAt">Más recientes</option>
+            <option value="recipientName">Nombre (Z–A)</option>
+          </select>
+        </div>
+        {actionError && <Notice kind="error">{actionError}</Notice>}
+        {selected.length > 0 && canWrite && (
+          <div className="bulk-bar">
+            <strong>{selected.length} seleccionados</strong>
+            <select
+              aria-label="Estado para selección"
+              value={bulkStatus}
+              onChange={(e) => setBulkStatus(e.target.value as Status)}
+            >
+              {Object.entries(statusLabels).map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <button className="button small" onClick={bulk} disabled={busy}>
+              Aplicar estado
+            </button>
+            <button className="text-link" onClick={() => setSelected([])}>
+              Limpiar selección
+            </button>
+          </div>
+        )}
+        {loading ? (
+          <Spinner />
+        ) : error ? (
+          <Notice kind="error">{error}</Notice>
+        ) : data?.shipments.length ? (
+          <>
+            <div className="table-scroll">
+              <table className="shipments-table">
+                <thead>
+                  <tr>
+                    {canWrite && (
+                      <th>
+                        <input
+                          type="checkbox"
+                          aria-label="Seleccionar página"
+                          checked={selected.length === data.shipments.length && selected.length > 0}
+                          onChange={(e) =>
+                            setSelected(e.target.checked ? data.shipments.map((s) => s.id) : [])
+                          }
+                        />
+                      </th>
+                    )}
+                    <th>Destinatario / referencia</th>
+                    <th>Destino</th>
+                    <th>Transportista</th>
+                    <th>Estado</th>
+                    <th>Recibido</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.shipments.map((s) => (
+                    <tr key={s.id}>
+                      {canWrite && (
+                        <td>
+                          <input
+                            type="checkbox"
+                            aria-label={'Seleccionar ' + s.reference}
+                            checked={selected.includes(s.id)}
+                            onChange={(e) =>
+                              setSelected(
+                                e.target.checked
+                                  ? [...selected, s.id]
+                                  : selected.filter((v) => v !== s.id),
+                              )
+                            }
+                          />
+                        </td>
+                      )}
+                      <td>
+                        <button className="recipient-cell row-button" onClick={() => setDetail(s)}>
+                          <span className="recipient-avatar">{s.recipientName[0]}</span>
+                          <span>
+                            <strong>{s.recipientName}</strong>
+                            <small>{s.reference}</small>
+                          </span>
+                        </button>
+                      </td>
+                      <td>
+                        <strong className="cell-title">{s.district}</strong>
+                        <small className="cell-sub">{s.department}</small>
+                      </td>
+                      <td>
+                        <strong className="cell-title">{s.carrierName}</strong>
+                        <small className="cell-sub">{s.agencyName}</small>
+                      </td>
+                      <td>
+                        <Badge status={s.status} />
+                      </td>
+                      <td className="muted">{formatDate(s.createdAt)}</td>
+                      <td>
+                        <button
+                          className="icon-button"
+                          aria-label={'Ver envío ' + s.reference}
+                          onClick={() => setDetail(s)}
+                        >
+                          <ArrowUpRight size={18} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="pagination">
+              <span>
+                {data.total} registro{data.total === 1 ? '' : 's'} · Página {data.page}
+              </span>
+              <div>
+                <button
+                  className="icon-button"
+                  disabled={page <= 1}
+                  onClick={() => {
+                    setPage((p) => p - 1);
+                    setSelected([]);
+                  }}
+                  aria-label="Página anterior"
+                >
+                  <ChevronLeft size={18} />
+                </button>
+                <button
+                  className="icon-button"
+                  disabled={page * 25 >= data.total}
+                  onClick={() => {
+                    setPage((p) => p + 1);
+                    setSelected([]);
+                  }}
+                  aria-label="Página siguiente"
+                >
+                  <ChevronRight size={18} />
+                </button>
+              </div>
+            </div>
+          </>
+        ) : (
+          <Empty
+            title={
+              q || status || carrier || from || to
+                ? 'No hay registros con estos filtros'
+                : 'Tu bandeja está lista'
+            }
+            description={
+              q || status || carrier || from || to
+                ? 'Prueba otros filtros o términos de búsqueda.'
+                : 'Comparte tu formulario para recibir los datos de tu primer cliente.'
+            }
+          />
+        )}
+      </section>
+      <p className="footnote">
+        Los estados son internos de tu negocio. No representan el seguimiento oficial de las
+        transportistas.
+      </p>
+      {detail && (
+        <ShipmentDetail initial={detail} onClose={() => setDetail(null)} onSaved={reload} />
+      )}
+    </>
+  );
+}

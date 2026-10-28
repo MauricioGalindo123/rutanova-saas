@@ -1,0 +1,34 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "RutaNova: iniciar",
+      "type": "npm",
+      "script": "dev",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    { "label": "RutaNova: preparar local", "type": "npm", "script": "setup", "problemMatcher": [] },
+    {
+      "label": "RutaNova: compilar",
+      "type": "npm",
+      "script": "build",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "RutaNova: pruebas API",
+      "type": "npm",
+      "script": "test",
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "RutaNova: navegador",
+      "type": "npm",
+      "script": "test:browser",
+      "problemMatcher": []
+    },
+    { "label": "RutaNova: TypeScript", "type": "npm", "script": "typecheck", "problemMatcher": [] }
+  ]
+}

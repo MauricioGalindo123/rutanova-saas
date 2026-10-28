@@ -1,0 +1,12 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "RutaNova: frontend local",
+      "type": "pwa-chrome",
+      "request": "launch",
+      "url": "http://127.0.0.1:5180",
+      "webRoot": "${workspaceFolder}/src"
+    }
+  ]
+}
