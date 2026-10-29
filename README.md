@@ -124,6 +124,8 @@ Para repetir el flujo de navegador, mantener `npm run dev` en otra terminal y ej
 
 ## Respaldo en GitHub
 
+Repositorio privado: [MauricioGalindo123/rutanova-saas](https://github.com/MauricioGalindo123/rutanova-saas). Rama de desarrollo: [develop](https://github.com/MauricioGalindo123/rutanova-saas/tree/develop). El historial inicial y las mejoras se conservan sin force push. La publicación se verificó comparando el commit remoto con el local.
+
 El repositorio debe ser privado y conservar su historial. No publicar `.env`, `.dev.vars`, credenciales, estados de Wrangler, bases locales ni capturas con datos. `.env.example` y `.dev.vars.example` contienen únicamente nombres y ejemplos seguros. Antes de publicar, revisar tanto archivos actuales como historial. No usar `--force`. La publicación en GitHub no crea recursos Cloudflare ni constituye un despliegue.
 
 Si npm devuelve `UNABLE_TO_VERIFY_LEAF_SIGNATURE` en una red con certificados corporativos, usar Node 24 con certificados del sistema (`node --use-system-ca` al ejecutar npm) o configurar la CA corporativa autorizada. No desactivar `strict-ssl` ni TLS. Los scripts de preparación y pruebas habilitan certificados del sistema para sus procesos locales.
