@@ -2,6 +2,8 @@ import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 import { createAuth } from './auth';
+import { defaultFulfillment, fulfillmentSchema, validDate } from '../shared/fulfillment';
+import type { FulfillmentSettings } from '../shared/fulfillment';
 import type { AppEnvironment, Env, Permission, Principal, TenantRow } from './types';
 
 export type AppContext = Context<AppEnvironment>;
@@ -192,6 +194,10 @@ export async function feature(
     fail(402, 'Esta función requiere un plan habilitado.', 'PLAN_REQUIRED');
   return current;
 }
+export function tenantFulfillment(tenant: TenantRow): FulfillmentSettings {
+  const stored = JSON.parse(tenant.fulfillment_settings || '{}');
+  return fulfillmentSchema.parse(Object.keys(stored).length ? stored : defaultFulfillment());
+}
 export function tenantJson(tenant: TenantRow) {
   return {
     id: tenant.id,
@@ -204,11 +210,13 @@ export function tenantJson(tenant: TenantRow) {
     logoUrl: tenant.logo_key ? `/api/logos/${tenant.id}` : null,
     retentionDays: tenant.retention_days,
     enabledCarriers: JSON.parse(tenant.enabled_carriers) as string[],
+    fulfillment: tenantFulfillment(tenant),
   };
 }
 export const shipmentSelect = `SELECT s.id,s.reference,s.recipient_name AS recipientName,s.phone,s.document_type AS documentType,s.document_number AS documentNumber,
-  s.department,s.province,s.district,s.carrier_id AS carrierId,c.name AS carrierName,s.agency_id AS agencyId,a.name AS agencyName,
-  s.notes,s.status,s.created_at AS createdAt,s.updated_at AS updatedAt FROM shipments s JOIN carriers c ON c.id=s.carrier_id JOIN agencies a ON a.id=s.agency_id`;
+  s.department,s.province,s.district,s.carrier_id AS carrierId,CASE WHEN s.delivery_method='delivery' THEN 'Delivery propio' ELSE c.name END AS carrierName,s.agency_id AS agencyId,a.name AS agencyName,
+  s.delivery_method AS deliveryMethod,s.scheduled_date AS scheduledDate,s.delivery_zone_id AS deliveryZoneId,s.delivery_address AS deliveryAddress,s.delivery_reference AS deliveryReference,s.delivery_fee_cents AS deliveryFeeCents,
+  s.notes,s.status,s.created_at AS createdAt,s.updated_at AS updatedAt FROM shipments s LEFT JOIN carriers c ON c.id=s.carrier_id LEFT JOIN agencies a ON a.id=s.agency_id`;
 export async function catalog(env: Env, enabled?: string[], includeInactive = false) {
   const carriers = (
     await env.DB.prepare('SELECT id,name,active FROM carriers ORDER BY name').all<{
@@ -268,6 +276,25 @@ export function shipmentFilters(c: AppContext, tenantId: string) {
     clauses.push('s.created_at<?');
     values.push(new Date(Date.parse(`${to}T05:00:00.000Z`) + 86400000).toISOString());
   }
+  const method = c.req.query('deliveryMethod');
+  if (method) {
+    if (!['agency', 'delivery'].includes(method)) fail(422, 'Modalidad inválida.');
+    clauses.push('s.delivery_method=?');
+    values.push(method);
+  }
+  const scheduledFrom = c.req.query('scheduledFrom');
+  const scheduledTo = c.req.query('scheduledTo');
+  for (const [date, operator] of [
+    [scheduledFrom, '>='],
+    [scheduledTo, '<='],
+  ] as const) {
+    if (!date) continue;
+    if (!validDate(date)) fail(422, 'Fecha programada inválida.');
+    clauses.push(`s.scheduled_date${operator}?`);
+    values.push(date);
+  }
+  if (scheduledFrom && scheduledTo && scheduledFrom > scheduledTo)
+    fail(422, 'El rango programado es inválido.');
   const sort = c.req.query('sort') === 'recipientName' ? 's.recipient_name' : 's.created_at';
   const direction = c.req.query('direction') === 'asc' ? 'ASC' : 'DESC';
   return { where: clauses.join(' AND '), values, order: `${sort} ${direction},s.id ${direction}` };

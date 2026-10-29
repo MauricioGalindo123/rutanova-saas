@@ -3,7 +3,15 @@ import { Link } from 'react-router-dom';
 import { Printer, Download, Check, CreditCard, LockKeyhole, BarChart3 } from 'lucide-react';
 import { Badge, Empty, Field, Notice, PageTitle, Spinner, useLoad } from './components';
 import { useAuth } from './context';
-import { api, json, statusLabels, type Carrier, type Shipment, type Tenant } from './lib/api';
+import {
+  api,
+  json,
+  statusLabels,
+  formatScheduledDate,
+  type Carrier,
+  type Shipment,
+  type Tenant,
+} from './lib/api';
 import { brand } from './lib/brand';
 import type { ShipmentList } from './ShipmentsPage';
 export function PlanGate({ feature }: { feature: string }) {
@@ -82,6 +90,7 @@ export function LabelsPage() {
                         <th>Destinatario</th>
                         <th>Referencia</th>
                         <th>Transportista</th>
+                        <th>Programado</th>
                         <th>Estado</th>
                       </tr>
                     </thead>
@@ -103,7 +112,10 @@ export function LabelsPage() {
                           </td>
                           <td>{s.recipientName}</td>
                           <td>{s.reference}</td>
-                          <td>{s.carrierName}</td>
+                          <td>
+                            {s.deliveryMethod === 'delivery' ? 'Delivery propio' : s.carrierName}
+                          </td>
+                          <td>{formatScheduledDate(s.scheduledDate)}</td>
                           <td>
                             <Badge status={s.status} />
                           </td>
@@ -150,9 +162,24 @@ export function LabelsPage() {
                 {s.department} / {s.province} / {s.district}
               </p>
               <div className="label-carrier">
-                <strong>{s.carrierName}</strong>
-                <span>{s.agencyName}</span>
+                <strong>
+                  {s.deliveryMethod === 'delivery' ? 'Delivery propio' : s.carrierName}
+                </strong>
+                <span>
+                  {s.deliveryMethod === 'delivery' ? 'Zona: ' + s.district : s.agencyName}
+                </span>
               </div>
+              <p>
+                {s.deliveryMethod === 'delivery'
+                  ? 'Entrega programada: '
+                  : 'Despacho a transportista: '}
+                {formatScheduledDate(s.scheduledDate)}
+              </p>
+              {s.deliveryAddress && <p>Dirección: {s.deliveryAddress}</p>}
+              {s.deliveryReference && <p>Referencia: {s.deliveryReference}</p>}
+              {s.deliveryFeeCents != null && (
+                <p>Tarifa: S/ {(s.deliveryFeeCents / 100).toFixed(2)}</p>
+              )}
               {s.notes && <p>Observaciones: {s.notes}</p>}
               <footer>{prepared.disclaimer}</footer>
             </article>
@@ -221,10 +248,23 @@ export function ExportsPage() {
               </Notice>
             )}
             <div className="form-grid">
-              <Field label="Desde">
+              <Field label="Modalidad">
+                <select name="deliveryMethod">
+                  <option value="">Agencia y Delivery</option>
+                  <option value="agency">Envío por agencia</option>
+                  <option value="delivery">Delivery propio</option>
+                </select>
+              </Field>
+              <Field label="Fecha programada desde">
+                <input name="scheduledFrom" type="date" />
+              </Field>
+              <Field label="Fecha programada hasta">
+                <input name="scheduledTo" type="date" />
+              </Field>
+              <Field label="Creado desde">
                 <input name="from" type="date" />
               </Field>
-              <Field label="Hasta">
+              <Field label="Creado hasta">
                 <input name="to" type="date" />
               </Field>
               <Field label="Estado">

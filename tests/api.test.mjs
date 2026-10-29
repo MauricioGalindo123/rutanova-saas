@@ -6,6 +6,7 @@ import { resolve, join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
+import { zipSync, strToU8 } from 'fflate';
 
 // Integration tests execute the actual Worker, Better Auth, D1 SQLite and R2 bindings.
 // They never connect to a remote database or reuse the developer's local D1 data.
@@ -119,8 +120,15 @@ async function register(email, businessName) {
   const me = good(await api('/api/me', { cookie: result.cookie })).body;
   return { ...me, cookie: result.cookie };
 }
+function localDate(offset = 1) {
+  const lima = new Date(Date.now() - 5 * 60 * 60 * 1000);
+  lima.setUTCDate(lima.getUTCDate() + offset);
+  return lima.toISOString().slice(0, 10);
+}
 const payload = (name = 'Destinatario de prueba') => ({
   recipientName: name,
+  deliveryMethod: 'agency',
+  scheduledDate: localDate(),
   phone: '999222333',
   department: 'DEMO — departamento',
   province: 'DEMO — provincia',
@@ -582,6 +590,346 @@ test('exportación escapa fórmulas y etiquetas solo admiten recursos propios', 
   good(
     await api('/api/labels', { method: 'POST', cookie: a.cookie, data: { ids: [shipmentA.id] } }),
   );
+});
+const allDays = () => ({
+  weekdays: [1, 2, 3, 4, 5, 6, 7],
+  cutoffTime: '23:59',
+  minLeadDays: 0,
+  maxAdvanceDays: 90,
+  allowSameDay: true,
+  blockedDates: [],
+  extraDates: [],
+  vacations: [],
+});
+const settings = () => ({
+  whatsapp: { enabled: true, countryCode: '51', number: '999444555' },
+  dispatchSchedule: allDays(),
+  delivery: {
+    enabled: true,
+    zones: [
+      {
+        id: 'qa-lima',
+        department: 'Lima',
+        province: 'Lima',
+        district: 'Miraflores',
+        feeCents: null,
+      },
+      {
+        id: 'qa-surco',
+        department: 'Lima',
+        province: 'Lima',
+        district: 'Santiago de Surco',
+        feeCents: 1250,
+      },
+    ],
+    schedule: allDays(),
+  },
+});
+async function configure(owner, fulfillment, enabledCarriers = ['shalom']) {
+  return good(
+    await api('/api/tenant', {
+      method: 'PATCH',
+      cookie: owner.cookie,
+      data: { fulfillment, enabledCarriers },
+    }),
+  ).body.tenant;
+}
+const deliveryPayload = (zoneId = 'qa-lima') => ({
+  recipientName: 'Destinatario Delivery QA',
+  phone: '999555666',
+  deliveryMethod: 'delivery',
+  scheduledDate: localDate(),
+  deliveryZoneId: zoneId,
+  department: 'Lima',
+  province: 'Lima',
+  district: zoneId === 'qa-surco' ? 'Santiago de Surco' : 'Miraflores',
+  deliveryAddress: 'Dirección sintética 123',
+  deliveryReference: 'Referencia sintética',
+  notes: 'Datos sintéticos de delivery',
+  privacyAccepted: true,
+  website: '',
+});
+
+test('V2: WhatsApp y calendarios se guardan por empresa con validación de configuración', async () => {
+  const bBefore = good(await api('/api/tenant', { cookie: b.cookie })).body.tenant;
+  const configured = await configure(a, settings());
+  assert.equal(configured.fulfillment.whatsapp.enabled, true);
+  assert.equal(configured.fulfillment.whatsapp.number, '999444555');
+  assert.deepEqual(configured.fulfillment.delivery.zones, settings().delivery.zones);
+  const bAfter = good(await api('/api/tenant', { cookie: b.cookie })).body.tenant;
+  assert.deepEqual(bAfter.fulfillment, bBefore.fulfillment);
+  assert.notDeepEqual(bAfter.fulfillment, configured.fulfillment);
+  for (const malformed of [
+    { ...settings(), whatsapp: { enabled: true, countryCode: '51', number: 'abc' } },
+    { ...settings(), dispatchSchedule: { ...allDays(), weekdays: [8] } },
+    { ...settings(), dispatchSchedule: { ...allDays(), cutoffTime: '25:90' } },
+    {
+      ...settings(),
+      delivery: {
+        ...settings().delivery,
+        zones: [{ ...settings().delivery.zones[0], feeCents: -10 }],
+      },
+    },
+  ])
+    invalid(
+      await api('/api/tenant', {
+        method: 'PATCH',
+        cookie: a.cookie,
+        data: { fulfillment: malformed },
+      }),
+    );
+});
+
+test('V2: wa.me usa registro persistido, codifica Unicode y omite DNI y enlaces privados', async () => {
+  const result = good(
+    await submit(a, {
+      ...payload('Cliente Álvarez & Ñahui'),
+      documentType: 'DNI',
+      documentNumber: '87654321',
+    }),
+    201,
+  ).body;
+  const saved = good(await api('/api/shipments/' + result.shipment.id, { cookie: a.cookie })).body
+    .shipment;
+  assert.equal(saved.recipientName, 'Cliente Álvarez & Ñahui');
+  assert.equal(saved.scheduledDate, localDate());
+  assert.equal(result.whatsapp.enabled, true);
+  const link = new URL(result.whatsapp.url);
+  assert.equal(link.origin, 'https://wa.me');
+  assert.equal(link.pathname, '/51999444555');
+  const message = link.searchParams.get('text');
+  assert.equal(message, result.whatsapp.message);
+  for (const expected of [
+    saved.reference,
+    saved.recipientName,
+    saved.phone,
+    a.tenant.name,
+    'Shalom',
+  ])
+    assert.ok(message.includes(expected), `Falta ${expected} en resumen persistido.`);
+  assert.ok(!message.includes('87654321'));
+  assert.ok(!message.includes('DNI'));
+  assert.ok(!/https?:\/\//.test(message));
+  assert.ok(!/WhatsApp (enviado|entregado)/i.test(message));
+  const manual = good(await api(`/api/shipments/${saved.id}/whatsapp`, { cookie: a.cookie })).body;
+  assert.equal((manual.whatsapp ?? manual).message, message);
+  good(await api(`/api/shipments/${saved.id}/whatsapp`, { cookie: b.cookie }), 404);
+  good(await api(`/api/shipments/${saved.id}/whatsapp`), 401);
+  assert.equal(result.shipment.documentNumber, undefined, 'La confirmación pública no expone DNI.');
+});
+
+test('V2: cerrar WhatsApp, recuperar resumen y reintentar no recrea ni pierde el envío', async () => {
+  const countBefore = good(await api('/api/shipments', { cookie: a.cookie })).body.total;
+  const key = randomUUID();
+  const data = payload('Cliente regreso WhatsApp');
+  const first = good(await submit(a, data, key), 201).body;
+  // No se visita wa.me: representa cerrar/cancelar WhatsApp sin enviar mensaje.
+  const retry = good(await submit(a, data, key)).body;
+  assert.equal(retry.shipment.id, first.shipment.id);
+  assert.equal(retry.whatsapp.message, first.whatsapp.message);
+  good(await api(`/api/shipments/${first.shipment.id}/whatsapp`, { cookie: a.cookie }));
+  const after = good(await api('/api/shipments', { cookie: a.cookie })).body;
+  assert.equal(after.total, countBefore + 1);
+  assert.equal(after.shipments.find((row) => row.id === first.shipment.id).status, 'recibido');
+});
+
+test('V2: backend rechaza fechas pasadas, bloqueos, vacaciones, anticipación y excepciones', async () => {
+  invalid(await submit(a, { ...payload(), scheduledDate: localDate(-1) }));
+  invalid(await submit(a, { ...payload(), scheduledDate: '2026-02-30' }));
+  invalid(await submit(a, { ...payload(), scheduledDate: localDate(91) }));
+  const blocked = settings();
+  blocked.dispatchSchedule.blockedDates = [localDate()];
+  await configure(a, blocked);
+  invalid(await submit(a));
+  blocked.dispatchSchedule.extraDates = [localDate()];
+  await configure(a, blocked);
+  good(await submit(a, payload('Excepción autorizada')), 201);
+  const vacation = settings();
+  vacation.dispatchSchedule.vacations = [
+    { from: localDate(), to: localDate(3), label: 'Vacaciones QA' },
+  ];
+  await configure(a, vacation);
+  invalid(await submit(a));
+  const advance = settings();
+  advance.dispatchSchedule.minLeadDays = 3;
+  await configure(a, advance);
+  invalid(await submit(a));
+  good(await submit(a, { ...payload('Anticipación válida'), scheduledDate: localDate(3) }), 201);
+  const weekdays = settings();
+  const tomorrowDay = new Date(localDate() + 'T12:00:00Z').getUTCDay() || 7;
+  weekdays.dispatchSchedule.weekdays = [tomorrowDay === 7 ? 1 : tomorrowDay + 1];
+  await configure(a, weekdays);
+  invalid(await submit(a));
+  await configure(a, settings());
+});
+
+test('V2: delivery valida cobertura y conserva tarifa nula o configurada sin agencias', async () => {
+  const free = good(await submit(a, deliveryPayload()), 201).body;
+  const paid = good(await submit(a, deliveryPayload('qa-surco')), 201).body;
+  for (const created of [free, paid]) {
+    const saved = good(await api('/api/shipments/' + created.shipment.id, { cookie: a.cookie }))
+      .body.shipment;
+    assert.equal(saved.deliveryMethod, 'delivery');
+    assert.equal(saved.carrierId, null);
+    assert.equal(saved.agencyId, null);
+    assert.equal(saved.deliveryAddress, 'Dirección sintética 123');
+    assert.match(created.whatsapp.message, /Delivery/);
+    assert.ok(!created.whatsapp.message.includes('Agencia:'));
+  }
+  assert.equal(
+    good(await api('/api/shipments/' + free.shipment.id, { cookie: a.cookie })).body.shipment
+      .deliveryFeeCents,
+    null,
+  );
+  assert.equal(
+    good(await api('/api/shipments/' + paid.shipment.id, { cookie: a.cookie })).body.shipment
+      .deliveryFeeCents,
+    1250,
+  );
+  invalid(await submit(a, deliveryPayload('no-existe')));
+  invalid(await submit(a, { ...deliveryPayload(), district: 'Distrito fuera de cobertura' }));
+  invalid(await submit(a, { ...deliveryPayload(), carrierId: 'shalom', agencyId: 'demo-shalom' }));
+  invalid(
+    await submit(a, {
+      ...payload(),
+      deliveryZoneId: 'qa-lima',
+      deliveryAddress: 'Mezcla inválida',
+    }),
+  );
+});
+
+test('V2: calendarios por modalidad y métodos habilitados se aplican en servidor y público', async () => {
+  const split = settings();
+  split.dispatchSchedule.blockedDates = [localDate()];
+  await configure(a, split, []);
+  const publicConfig = good(await api('/api/public/' + a.tenant.slug)).body;
+  assert.equal(publicConfig.carriers.length, 0);
+  assert.equal(publicConfig.tenant.fulfillment.delivery.enabled, true);
+  invalid(await submit(a));
+  good(await submit(a, deliveryPayload()), 201);
+  split.delivery.enabled = false;
+  await configure(a, split, ['shalom']);
+  invalid(await submit(a, deliveryPayload()));
+  split.dispatchSchedule.blockedDates = [];
+  await configure(a, split, ['shalom']);
+  invalid(await submit(a, { ...payload(), carrierId: 'marvisur', agencyId: 'demo-marvisur' }));
+  good(await submit(a, payload('Solo agencia habilitada')), 201);
+  const disabledWA = good(await submit(a, payload('Sin WhatsApp')), 201).body;
+  // La configuración de WhatsApp se cambia explícitamente; guardar nunca depende del enlace.
+  split.whatsapp.enabled = false;
+  await configure(a, split);
+  const savedNoWA = good(await submit(a, payload('WhatsApp desactivado')), 201).body;
+  assert.equal(savedNoWA.whatsapp.enabled, false);
+  assert.ok(!savedNoWA.whatsapp.url);
+  assert.ok(disabledWA.shipment.id && savedNoWA.shipment.id);
+  await configure(a, settings());
+});
+
+test('V2: listado filtra por modalidad y fecha programada y conserva aislamiento', async () => {
+  const delivery = good(
+    await api(
+      '/api/shipments?deliveryMethod=delivery&scheduledFrom=' +
+        localDate() +
+        '&scheduledTo=' +
+        localDate(),
+      { cookie: a.cookie },
+    ),
+  ).body;
+  assert.ok(delivery.shipments.length >= 3);
+  assert.ok(
+    delivery.shipments.every(
+      (row) => row.deliveryMethod === 'delivery' && row.scheduledDate === localDate(),
+    ),
+  );
+  const agency = good(
+    await api('/api/shipments?deliveryMethod=agency&carrierId=shalom', { cookie: a.cookie }),
+  ).body;
+  assert.ok(
+    agency.shipments.every((row) => row.deliveryMethod === 'agency' && row.carrierId === 'shalom'),
+  );
+  assert.equal(
+    good(
+      await api('/api/shipments?scheduledFrom=' + localDate(88) + '&scheduledTo=' + localDate(88), {
+        cookie: a.cookie,
+      }),
+    ).body.total,
+    0,
+  );
+  const foreign = good(
+    await api('/api/shipments?deliveryMethod=delivery&tenant_id=' + a.tenant.id, {
+      cookie: b.cookie,
+    }),
+  ).body;
+  assert.equal(foreign.total, 0);
+});
+function xlsxFixture(rows, formula = false) {
+  const escape = (value) =>
+    String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  const sheet = rows
+    .map(
+      (row, rowIndex) =>
+        `<row r="${rowIndex + 1}">${row
+          .map((value, column) => {
+            const cell = String.fromCharCode(65 + column) + (rowIndex + 1);
+            return formula && rowIndex === 1 && column === 2
+              ? `<c r="${cell}"><f>HYPERLINK("https://example.invalid")</f><v>1</v></c>`
+              : `<c r="${cell}" t="inlineStr"><is><t>${escape(value)}</t></is></c>`;
+          })
+          .join('')}</row>`,
+    )
+    .join('');
+  const files = {
+    '[Content_Types].xml':
+      '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+    '_rels/.rels':
+      '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml':
+      '<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Agencias" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels':
+      '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+    'xl/worksheets/sheet1.xml': `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheet}</sheetData></worksheet>`,
+  };
+  return zipSync(
+    Object.fromEntries(Object.entries(files).map(([name, contents]) => [name, strToU8(contents)])),
+  );
+}
+test('V2: importación Excel autorizada conserva catálogo y rechaza fórmulas sin escrituras parciales', async () => {
+  const header = ['id', 'carrierId', 'name', 'department', 'province', 'district', 'address'];
+  const row = [
+    'xlsx-demo',
+    'shalom',
+    'DEMO — agencia Excel QA',
+    'DEMO departamento',
+    'DEMO provincia',
+    'DEMO distrito',
+    'Dirección ficticia Excel',
+  ];
+  async function importExcel(rows, cookie = a.cookie, formula = false) {
+    const form = new FormData();
+    form.append(
+      'file',
+      new Blob([xlsxFixture(rows, formula)], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      }),
+      'directorio.xlsx',
+    );
+    form.append('source', 'Directorio ficticio autorizado para pruebas');
+    form.append('authorized', 'true');
+    form.append('isDemo', 'true');
+    return api('/api/admin/agencies/import-excel', { method: 'POST', cookie, raw: form });
+  }
+  good(await importExcel([header, row], b.cookie), 403);
+  const invalidRow = ['xlsx-invalid', 'no-existe', ...row.slice(2)];
+  invalid(await importExcel([header, row, invalidRow]));
+  let directory = good(await api('/api/admin/agencies', { cookie: a.cookie })).body;
+  assert.ok(!directory.agencies.some((agency) => agency.id === 'xlsx-demo'));
+  const imported = good(await importExcel([header, row]), 201).body;
+  assert.equal(imported.imported, 1);
+  directory = good(await api('/api/admin/agencies', { cookie: a.cookie })).body;
+  assert.equal(directory.agencies.find((agency) => agency.id === 'xlsx-demo').name, row[2]);
+  invalid(await importExcel([header, ['formula-demo', ...row.slice(1)]], a.cookie, true));
+  directory = good(await api('/api/admin/agencies', { cookie: a.cookie })).body;
+  assert.ok(!directory.agencies.some((agency) => agency.id === 'formula-demo'));
 });
 test('restablecimiento de contraseña usa token de un solo uso y revoca sesiones', async () => {
   const reset = good(

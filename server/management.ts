@@ -1,3 +1,4 @@
+import { readAgencyWorkbook } from './excel-import';
 import type { Hono } from 'hono';
 import { z } from 'zod';
 import { createAuth } from './auth';
@@ -482,6 +483,68 @@ export function registerManagement(app: Hono<AppEnvironment>) {
       count: records.length,
       source: data.source,
       isDemo: data.isDemo,
+    });
+    return c.json({ imported: records.length }, 201);
+  });
+  app.post('/api/admin/agencies/import-excel', async (c) => {
+    await superadmin(c);
+    const form = await c.req.formData();
+    const file = form.get('file');
+    if (!(file instanceof File) || !file.name.toLowerCase().endsWith('.xlsx'))
+      fail(422, 'Selecciona un archivo Excel .xlsx.');
+    const metadata = z
+      .object({
+        source: z.string().trim().min(5).max(300),
+        authorized: z.literal('true'),
+        isDemo: z.enum(['true', 'false']).default('false'),
+      })
+      .safeParse({
+        source: form.get('source'),
+        authorized: form.get('authorized'),
+        isDemo: form.get('isDemo') ?? 'false',
+      });
+    if (!metadata.success) fail(422, 'Indica la fuente y confirma la autorización del directorio.');
+    let rows: string[][];
+    try {
+      rows = readAgencyWorkbook(new Uint8Array(await file.arrayBuffer()));
+    } catch (error) {
+      fail(422, (error as Error).message);
+    }
+    if (rows.length < 2 || rows.length > 501)
+      fail(422, 'El Excel requiere cabecera y entre 1 y 500 agencias.');
+    const headers = rows[0].map((cell) => cell.trim());
+    const required = ['carrierId', 'name', 'department', 'province', 'district', 'address'];
+    if (
+      required.some((header) => !headers.includes(header)) ||
+      new Set(headers).size !== headers.length ||
+      headers.some((header) => ![...required, 'id'].includes(header))
+    )
+      fail(422, `Cabeceras permitidas: id (opcional), ${required.join(', ')}.`);
+    const records = rows.slice(1).map((row, index) => {
+      if (row.length !== headers.length)
+        fail(422, `La fila ${index + 2} tiene un número incorrecto de columnas.`);
+      const record = Object.fromEntries(
+        headers.map((header, position) => [header, row[position].trim()]),
+      );
+      if (!record.id) delete record.id;
+      const parsed = agencySchema.safeParse({
+        ...record,
+        source: metadata.data.source,
+        isDemo: metadata.data.isDemo === 'true',
+        active: true,
+      });
+      if (!parsed.success) fail(422, `Fila ${index + 2}: ${parsed.error.issues[0]?.message}`);
+      return parsed.data;
+    });
+    const statements: D1PreparedStatement[] = [];
+    for (const record of records)
+      statements.push(...(await agencyStatements(c, record, record.id || id())));
+    await c.env.DB.batch(statements);
+    await audit(c, 'platform.agency_import', undefined, {
+      count: records.length,
+      source: metadata.data.source,
+      isDemo: metadata.data.isDemo === 'true',
+      format: 'xlsx',
     });
     return c.json({ imported: records.length }, 201);
   });

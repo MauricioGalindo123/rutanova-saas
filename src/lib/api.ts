@@ -1,3 +1,4 @@
+import type { FulfillmentSettings } from '../../shared/fulfillment';
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -37,6 +38,7 @@ export interface Tenant {
   logoUrl?: string;
   retentionDays: number;
   enabledCarriers: string[];
+  fulfillment: FulfillmentSettings;
 }
 export interface Session {
   user: { id: string; name: string; email: string; role?: string };
@@ -85,6 +87,12 @@ export interface Shipment {
   notes?: string;
   status: Status;
   createdAt: string;
+  deliveryMethod?: 'agency' | 'delivery';
+  scheduledDate?: string | null;
+  deliveryZoneId?: string | null;
+  deliveryAddress?: string | null;
+  deliveryReference?: string | null;
+  deliveryFeeCents?: number | null;
 }
 export const statusLabels: Record<Status, string> = {
   recibido: 'Recibido',
@@ -99,3 +107,9 @@ export const formatDate = (v: string) =>
     timeStyle: 'short',
     timeZone: 'America/Lima',
   }).format(new Date(v));
+export { formatScheduledDate } from '../../shared/fulfillment';
+export interface WhatsAppSummary {
+  enabled: boolean;
+  url: string | null;
+  message: string;
+}

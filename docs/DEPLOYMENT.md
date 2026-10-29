@@ -1,6 +1,6 @@
 # Preparación de despliegue (manual y pendiente)
 
-No se ha desplegado RutaNova, publicado el repositorio ni contratado un dominio o proveedor. npm run build ejecuta wrangler deploy --dry-run: solo empaqueta y no publica.
+No se ha desplegado RutaNova ni contratado un dominio o proveedor. El respaldo privado en GitHub es independiente del despliegue. npm run build ejecuta wrangler deploy --dry-run: solo empaqueta y no publica.
 
 1. Obtener autorización de despliegue y confirmar cuenta, entorno y dominio. Crear recursos exclusivos de RutaNova; nunca reutilizar los de otro proyecto.
 2. Crear D1 y R2 en la cuenta autorizada; reemplazar el database_id de ceros y bucket_name de wrangler.jsonc. El identificador de ceros solo permite preparación local. No aplicar --remote antes de verificar el destino.

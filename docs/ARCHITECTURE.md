@@ -26,4 +26,12 @@ La selección de agencias requiere coincidencia del transportista, estado activo
 
 ## Límites del MVP
 
-Catálogo inicial DEMO. No pagos, seguimiento oficial, guías ni APIs oficiales de transportistas. Las etiquetas se preparan con autorización del servidor y se imprimen o guardan como PDF mediante el navegador. CSV abre en Excel; no se genera XLSX ni se importa Excel. No hay impersonación de soporte. La retención tiene manejador scheduled y configuración por empresa, con cron sin activar. No se han implementado borrado integral de empresa ni estadísticas avanzadas. Los enlaces legales son borradores.
+Catálogo inicial DEMO. No pagos, seguimiento oficial, guías ni APIs oficiales de transportistas. Las etiquetas se preparan con autorización del servidor y se imprimen o guardan como PDF mediante el navegador. La importación admite CSV y un subconjunto seguro de Excel .xlsx sin fórmulas ni macros; no se genera XLSX. No hay impersonación de soporte. La retención tiene manejador scheduled y configuración por empresa, con cron sin activar. No se han implementado borrado integral de empresa ni estadísticas avanzadas. Los enlaces legales son borradores.
+
+## Reglas de entrega y WhatsApp
+
+`shared/fulfillment.ts` es la fuente común de esquemas y reglas de disponibilidad para cliente y servidor. La configuración JSON de cada tenant contiene WhatsApp, programación de agencias y delivery con zonas, tarifas opcionales en céntimos y calendario propio. Los días usan ISO 1–7; las fechas civiles se almacenan como AAAA-MM-DD y se evalúan con America/Lima, independiente de la zona del navegador. El servidor repite la validación justo antes de insertar.
+
+Los envíos distinguen `agency` y `delivery`. Agencia requiere asociación válida del catálogo y transportista habilitado. Delivery requiere zona del tenant, dirección y calendario correspondiente; no admite campos de agencia. La tarifa y zona se guardan con el registro para preservar lo pactado aunque el negocio cambie su configuración. La migración versionada conserva pedidos previos, sin inventar fechas, y restaura las restricciones y triggers de cuota.
+
+El POST público devuelve una confirmación limitada y un resumen construido desde la fila persistida. La URL wa.me se genera con número internacional validado y encodeURIComponent. La apertura ocurre tras guardar; el envío del mensaje exige una acción del comprador en WhatsApp. El resumen privado de un pedido existente exige sesión y permiso de lectura del mismo tenant. No hay callback de entrega ni estado de WhatsApp.

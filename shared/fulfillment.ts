@@ -1,0 +1,241 @@
+import { z } from 'zod';
+export const TIME_ZONE = 'America/Lima' as const;
+export function validDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T12:00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+export const calendarDateSchema = z
+  .string()
+  .refine(validDate, 'Fecha inválida. Usa una fecha real AAAA-MM-DD.');
+export const scheduleSchema = z
+  .object({
+    weekdays: z
+      .array(z.number().int().min(1).max(7))
+      .max(7)
+      .refine((v) => new Set(v).size === v.length, 'Los días no deben repetirse.'),
+    cutoffTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'Hora límite inválida.'),
+    minLeadDays: z.number().int().min(0).max(90),
+    maxAdvanceDays: z.number().int().min(1).max(365),
+    allowSameDay: z.boolean(),
+    blockedDates: z.array(calendarDateSchema).max(366),
+    extraDates: z.array(calendarDateSchema).max(366),
+    vacations: z
+      .array(
+        z
+          .object({
+            from: calendarDateSchema,
+            to: calendarDateSchema,
+            label: z.string().trim().max(100).optional(),
+          })
+          .strict()
+          .refine((v) => v.from <= v.to, 'El fin de las vacaciones debe ser posterior al inicio.'),
+      )
+      .max(24),
+  })
+  .strict()
+  .refine(
+    (v) => v.minLeadDays <= v.maxAdvanceDays,
+    'La anticipación mínima no puede superar el plazo máximo.',
+  );
+export type Schedule = z.infer<typeof scheduleSchema>;
+export const deliveryZoneSchema = z
+  .object({
+    id: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/),
+    department: z.string().trim().min(2).max(100),
+    province: z.string().trim().min(2).max(100),
+    district: z.string().trim().min(2).max(100),
+    feeCents: z.number().int().min(0).max(10000000).nullable(),
+  })
+  .strict();
+export type DeliveryZone = z.infer<typeof deliveryZoneSchema>;
+export function normalizeWhatsApp(countryCode: string, number: string): string {
+  const code = countryCode.replace(/^\+/, '');
+  if (!/^[1-9]\d{0,2}$/.test(code) || !/^\+?[0-9 ()-]+$/.test(number.trim()))
+    throw new Error('Selecciona un código de país y un número válido.');
+  let national = number.trim().replace(/[ ()-]/g, '');
+  if (national.startsWith('+')) {
+    national = national.slice(1);
+    if (!national.startsWith(code))
+      throw new Error('El código del número no coincide con el país seleccionado.');
+    national = national.slice(code.length);
+  }
+  if (!/^[1-9]\d{5,13}$/.test(national))
+    throw new Error('Ingresa el número sin cero inicial ni código de país.');
+  if (code === '51' && !(/^[1-8]\d{7}$/.test(national) || /^9\d{8}$/.test(national)))
+    throw new Error(
+      'Para Perú usa 9 dígitos de celular (inicia en 9) u 8 de teléfono fijo, sin +51.',
+    );
+  const full = code + national;
+  if (!/^[1-9]\d{7,14}$/.test(full))
+    throw new Error('El número internacional debe tener entre 8 y 15 dígitos.');
+  return full;
+}
+export const fulfillmentSchema = z
+  .object({
+    whatsapp: z
+      .object({
+        enabled: z.boolean(),
+        countryCode: z.string().regex(/^[1-9]\d{0,2}$/),
+        number: z.string().trim().max(30),
+      })
+      .strict()
+      .superRefine((v, ctx) => {
+        if (v.enabled || v.number) {
+          try {
+            normalizeWhatsApp(v.countryCode, v.number);
+          } catch (e) {
+            ctx.addIssue({ code: 'custom', message: (e as Error).message, path: ['number'] });
+          }
+        }
+      }),
+    dispatchSchedule: scheduleSchema,
+    delivery: z
+      .object({
+        enabled: z.boolean(),
+        zones: z
+          .array(deliveryZoneSchema)
+          .max(100)
+          .refine(
+            (zones) => new Set(zones.map((z) => z.id)).size === zones.length,
+            'Identificadores de zona repetidos.',
+          )
+          .refine(
+            (zones) =>
+              new Set(
+                zones.map((z) =>
+                  [z.department, z.province, z.district].join('|').toLocaleLowerCase('es'),
+                ),
+              ).size === zones.length,
+            'La zona de cobertura ya existe.',
+          ),
+        schedule: scheduleSchema,
+      })
+      .strict()
+      .refine(
+        (v) => !v.enabled || v.zones.length > 0,
+        'Agrega al menos una zona para habilitar delivery.',
+      ),
+  })
+  .strict();
+export type FulfillmentSettings = z.infer<typeof fulfillmentSchema>;
+export function defaultSchedule(): Schedule {
+  return {
+    weekdays: [1, 2, 3, 4, 5, 6, 7],
+    cutoffTime: '23:59',
+    minLeadDays: 0,
+    maxAdvanceDays: 90,
+    allowSameDay: true,
+    blockedDates: [],
+    extraDates: [],
+    vacations: [],
+  };
+}
+export function defaultFulfillment(): FulfillmentSettings {
+  return {
+    whatsapp: { enabled: false, countryCode: '51', number: '' },
+    dispatchSchedule: defaultSchedule(),
+    delivery: { enabled: false, zones: [], schedule: defaultSchedule() },
+  };
+}
+export function limaNow(now: Date = new Date()): { date: string; minuteOfDay: number } {
+  const p = new Intl.DateTimeFormat('en-CA', {
+    timeZone: TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now);
+  const part = (type: string) => p.find((x) => x.type === type)!.value;
+  return {
+    date: `${part('year')}-${part('month')}-${part('day')}`,
+    minuteOfDay: Number(part('hour')) * 60 + Number(part('minute')),
+  };
+}
+export function availability(
+  schedule: Schedule,
+  date: string,
+  now: Date = new Date(),
+): { available: boolean; reason: string } {
+  const no = (reason: string) => ({ available: false, reason });
+  if (!validDate(date)) return no('La fecha no es válida.');
+  const clock = limaNow(now);
+  const days = Math.round(
+    (Date.parse(date + 'T12:00:00Z') - Date.parse(clock.date + 'T12:00:00Z')) / 86400000,
+  );
+  if (days < 0) return no('No se permiten fechas pasadas.');
+  if (days > schedule.maxAdvanceDays)
+    return no(`Solo puedes programar hasta ${schedule.maxAdvanceDays} días de anticipación.`);
+  if (days < schedule.minLeadDays)
+    return no(`Se requieren ${schedule.minLeadDays} días calendario de anticipación.`);
+  if (days === 0) {
+    if (!schedule.allowSameDay) return no('Este negocio no admite despachos del mismo día.');
+    const [h, m] = schedule.cutoffTime.split(':').map(Number);
+    if (clock.minuteOfDay >= h * 60 + m)
+      return no(`La hora límite de hoy (${schedule.cutoffTime}, Lima) ya pasó.`);
+  }
+  if (schedule.extraDates.includes(date))
+    return { available: true, reason: 'Fecha habilitada excepcionalmente.' };
+  if (schedule.blockedDates.includes(date)) return no('El negocio bloqueó esta fecha.');
+  if (schedule.vacations.some((v) => v.from <= date && date <= v.to))
+    return no('El negocio no atiende en esta fecha.');
+  const weekday = new Date(date + 'T12:00:00Z').getUTCDay() || 7;
+  if (!schedule.weekdays.includes(weekday))
+    return no('El negocio no realiza despachos este día de la semana.');
+  return { available: true, reason: 'Fecha disponible.' };
+}
+export function formatScheduledDate(date: string | null | undefined): string {
+  if (!date || !validDate(date)) return 'Sin fecha programada';
+  return new Intl.DateTimeFormat('es-PE', {
+    timeZone: TIME_ZONE,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(new Date(date + 'T12:00:00Z'));
+}
+export interface SummaryShipment {
+  reference: string;
+  recipientName: string;
+  phone: string;
+  deliveryMethod?: string;
+  carrierName?: string | null;
+  agencyName?: string | null;
+  department: string;
+  province: string;
+  district: string;
+  scheduledDate?: string | null;
+  status: string;
+}
+export function buildShipmentSummary(tenantName: string, s: SummaryShipment): string {
+  const labels: Record<string, string> = {
+    recibido: 'Recibido',
+    preparacion: 'En preparación',
+    empaquetado: 'Empaquetado',
+    despachado: 'Despachado',
+    cancelado: 'Cancelado',
+  };
+  const delivery = s.deliveryMethod === 'delivery';
+  return [
+    'RUTANOVA — REGISTRO DE ENVÍO',
+    '',
+    `Empresa: ${tenantName}`,
+    `Código: ${s.reference}`,
+    `Cliente: ${s.recipientName}`,
+    `Teléfono: ${s.phone}`,
+    `Método: ${delivery ? 'Delivery propio' : s.carrierName || 'Envío por agencia'}`,
+    `Departamento: ${s.department}`,
+    `Provincia: ${s.province}`,
+    `Distrito: ${s.district}`,
+    delivery ? `Zona de entrega: ${s.district}` : `Agencia: ${s.agencyName || 'Sin agencia'}`,
+    `${delivery ? 'Entrega programada (sujeta a confirmación)' : 'Fecha de despacho a la transportista'}: ${formatScheduledDate(s.scheduledDate)}`,
+    `Estado: ${labels[s.status] || s.status}`,
+    '',
+    'Los datos del envío han sido registrados en RutaNova.',
+    'El mensaje debe enviarse manualmente en WhatsApp.',
+  ].join('\n');
+}
+export function buildWhatsAppUrl(countryCode: string, number: string, message: string): string {
+  return `https://wa.me/${normalizeWhatsApp(countryCode, number)}?text=${encodeURIComponent(message)}`;
+}

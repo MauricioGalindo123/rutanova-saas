@@ -1,0 +1,261 @@
+import type { Hono } from 'hono';
+import { z } from 'zod';
+import {
+  availability,
+  buildShipmentSummary,
+  buildWhatsAppUrl,
+  calendarDateSchema,
+} from '../shared/fulfillment';
+import type { SummaryShipment } from '../shared/fulfillment';
+import {
+  audit,
+  authorize,
+  body,
+  catalog,
+  fail,
+  hash,
+  id,
+  phoneSchema,
+  rateLimit,
+  shipmentSelect,
+  tenantFulfillment,
+} from './lib';
+import type { AppContext } from './lib';
+import type { AppEnvironment, TenantRow } from './types';
+
+export const shipmentFields = z.object({
+  recipientName: z.string().trim().min(3).max(140),
+  phone: phoneSchema,
+  documentType: z.enum(['', 'DNI', 'CE', 'PASAPORTE', 'RUC']).optional(),
+  documentNumber: z
+    .string()
+    .trim()
+    .max(20)
+    .regex(/^[a-zA-Z0-9-]*$/)
+    .optional(),
+  department: z.string().trim().min(2).max(100),
+  province: z.string().trim().min(2).max(100),
+  district: z.string().trim().min(2).max(100),
+  carrierId: z.string().min(1).max(80).optional(),
+  agencyId: z.string().min(1).max(100).optional(),
+  deliveryMethod: z.enum(['agency', 'delivery']).default('agency'),
+  scheduledDate: calendarDateSchema,
+  deliveryZoneId: z.string().min(1).max(100).optional(),
+  deliveryAddress: z.string().trim().min(5).max(300).optional(),
+  deliveryReference: z.string().trim().max(300).optional(),
+  notes: z.string().trim().max(1000).optional(),
+});
+export function validDocument(data: {
+  documentType?: string | null;
+  documentNumber?: string | null;
+}) {
+  if (Boolean(data.documentType) !== Boolean(data.documentNumber))
+    fail(422, 'Completa el tipo y número de documento.');
+  if (data.documentType === 'DNI' && !/^\d{8}$/.test(data.documentNumber || ''))
+    fail(422, 'El DNI debe tener 8 dígitos.');
+  if (data.documentType === 'RUC' && !/^\d{11}$/.test(data.documentNumber || ''))
+    fail(422, 'El RUC debe tener 11 dígitos.');
+}
+export async function validateAgency(
+  c: AppContext,
+  tenant: TenantRow,
+  data: {
+    carrierId?: string | null;
+    agencyId?: string | null;
+    department: string;
+    province: string;
+    district: string;
+  },
+) {
+  if (!data.carrierId || !data.agencyId) fail(422, 'Selecciona transportista y agencia.');
+  if (!(JSON.parse(tenant.enabled_carriers) as string[]).includes(data.carrierId))
+    fail(422, 'Transportista no habilitado.');
+  const agency = await c.env.DB.prepare(
+    'SELECT a.department,a.province,a.district FROM agencies a JOIN carriers c ON c.id=a.carrier_id WHERE a.id=? AND a.carrier_id=? AND a.active=1 AND c.active=1',
+  )
+    .bind(data.agencyId, data.carrierId)
+    .first<{ department: string; province: string; district: string }>();
+  if (
+    !agency ||
+    agency.department !== data.department ||
+    agency.province !== data.province ||
+    agency.district !== data.district
+  )
+    fail(422, 'La agencia no corresponde al transportista o ubicación seleccionados.');
+}
+export async function validateFulfillment(
+  c: AppContext,
+  tenant: TenantRow,
+  data: {
+    deliveryMethod?: string;
+    scheduledDate: string;
+    carrierId?: string | null;
+    agencyId?: string | null;
+    department: string;
+    province: string;
+    district: string;
+    deliveryZoneId?: string | null;
+    deliveryAddress?: string | null;
+    deliveryReference?: string | null;
+  },
+) {
+  const settings = tenantFulfillment(tenant);
+  const delivery = data.deliveryMethod === 'delivery';
+  const available = availability(
+    delivery ? settings.delivery.schedule : settings.dispatchSchedule,
+    data.scheduledDate,
+  );
+  if (!available.available) fail(422, available.reason, 'DATE_UNAVAILABLE');
+  if (delivery) {
+    if (!settings.delivery.enabled) fail(422, 'El negocio no tiene habilitado delivery propio.');
+    if (data.carrierId || data.agencyId)
+      fail(422, 'Delivery propio no utiliza transportista ni agencia.');
+    const zone = settings.delivery.zones.find((zone) => zone.id === data.deliveryZoneId);
+    if (
+      !zone ||
+      zone.department !== data.department ||
+      zone.province !== data.province ||
+      zone.district !== data.district
+    )
+      fail(422, 'La dirección está fuera de la cobertura de delivery.');
+    if (!data.deliveryAddress || data.deliveryAddress.trim().length < 5)
+      fail(422, 'Completa la dirección de entrega.');
+    return zone.feeCents;
+  }
+  if (data.deliveryZoneId || data.deliveryAddress || data.deliveryReference)
+    fail(422, 'La entrega por agencia no utiliza campos de delivery.');
+  await validateAgency(c, tenant, data);
+  return null;
+}
+export function whatsappFor(tenant: TenantRow, shipment: SummaryShipment) {
+  const settings = tenantFulfillment(tenant).whatsapp;
+  const message = buildShipmentSummary(tenant.name, shipment);
+  return {
+    enabled: settings.enabled,
+    url: settings.enabled ? buildWhatsAppUrl(settings.countryCode, settings.number, message) : null,
+    message,
+  };
+}
+interface SavedShipment extends SummaryShipment {
+  id: string;
+  request_hash?: string;
+  documentNumber?: string | null;
+  documentType?: string | null;
+  [key: string]: unknown;
+}
+async function confirmation(c: AppContext, tenant: TenantRow, shipmentId: string) {
+  const saved = await c.env.DB.prepare(`${shipmentSelect} WHERE s.tenant_id=? AND s.id=?`)
+    .bind(tenant.id, shipmentId)
+    .first<SavedShipment>();
+  if (!saved) fail(404, 'Registro no encontrado.');
+  // Only this response carries confirmation data. There is no unauthenticated lookup by ID.
+  const { documentNumber: _number, documentType: _type, ...safe } = saved;
+  return { shipment: safe, whatsapp: whatsappFor(tenant, saved) };
+}
+export function registerFulfillment(app: Hono<AppEnvironment>) {
+  app.get('/api/public/:slug', async (c) => {
+    await rateLimit(c, 'public-catalog', 180, 60);
+    const tenant = await c.env.DB.prepare('SELECT * FROM tenants WHERE slug=? AND active=1')
+      .bind(c.req.param('slug'))
+      .first<TenantRow>();
+    if (!tenant) fail(404, 'El formulario no está disponible.');
+    const fulfillment = tenantFulfillment(tenant);
+    // Customers need availability ranges, not the business's internal exception labels.
+    fulfillment.dispatchSchedule.vacations = fulfillment.dispatchSchedule.vacations.map(
+      ({ from, to }) => ({ from, to }),
+    );
+    fulfillment.delivery.schedule.vacations = fulfillment.delivery.schedule.vacations.map(
+      ({ from, to }) => ({ from, to }),
+    );
+    return c.json({
+      tenant: {
+        name: tenant.name,
+        slug: tenant.slug,
+        phone: tenant.phone,
+        logoUrl: tenant.logo_key ? `/api/logos/${tenant.id}` : null,
+        fulfillment,
+      },
+      serverNow: new Date().toISOString(),
+      ...(await catalog(c.env, JSON.parse(tenant.enabled_carriers))),
+    });
+  });
+  app.post('/api/public/:slug/shipments', async (c) => {
+    const tenant = await c.env.DB.prepare('SELECT * FROM tenants WHERE slug=? AND active=1')
+      .bind(c.req.param('slug'))
+      .first<TenantRow>();
+    if (!tenant) fail(404, 'El formulario no está disponible.');
+    const data = await body(
+      c,
+      shipmentFields
+        .extend({ privacyAccepted: z.literal(true), website: z.literal('').optional() })
+        .strict(),
+    );
+    validDocument(data);
+    const key = c.req.header('Idempotency-Key');
+    if (!key || !/^[A-Za-z0-9_-]{16,100}$/.test(key))
+      fail(422, 'Se requiere una clave de reintento válida.', 'IDEMPOTENCY_REQUIRED');
+    const requestHash = await hash(JSON.stringify(data));
+    const existing = await c.env.DB.prepare(
+      'SELECT id,request_hash FROM shipments WHERE tenant_id=? AND idempotency_key=?',
+    )
+      .bind(tenant.id, key)
+      .first<{ id: string; request_hash: string }>();
+    if (existing) {
+      if (existing.request_hash !== requestHash)
+        fail(409, 'La clave de reintento ya corresponde a otros datos.', 'IDEMPOTENCY_CONFLICT');
+      return c.json(await confirmation(c, tenant, existing.id));
+    }
+    await rateLimit(c, `public-submit:${tenant.id}`, 120, 3600);
+    const feeCents = await validateFulfillment(c, tenant, data);
+    const shipmentId = id();
+    const reference = `RN-${id().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
+    // Concurrent retries skip INSERT entirely, therefore also skip quota increment.
+    const values = [
+      shipmentId,
+      tenant.id,
+      reference,
+      data.recipientName,
+      data.phone,
+      data.documentType || null,
+      data.documentNumber || null,
+      data.department,
+      data.province,
+      data.district,
+      data.carrierId || null,
+      data.agencyId || null,
+      data.notes || '',
+      '2026-10-28-draft',
+      key,
+      requestHash,
+      data.deliveryMethod,
+      data.scheduledDate,
+      data.deliveryZoneId || null,
+      data.deliveryAddress || null,
+      data.deliveryReference || null,
+      feeCents,
+    ];
+    await c.env.DB.prepare(
+      `INSERT INTO shipments(id,tenant_id,reference,recipient_name,phone,document_type,document_number,department,province,district,carrier_id,agency_id,notes,privacy_version,idempotency_key,request_hash,delivery_method,scheduled_date,delivery_zone_id,delivery_address,delivery_reference,delivery_fee_cents)
+      SELECT ${values.map(() => '?').join(',')} WHERE NOT EXISTS(SELECT 1 FROM shipments WHERE tenant_id=? AND idempotency_key=?)`,
+    )
+      .bind(...values, tenant.id, key)
+      .run();
+    const saved = await c.env.DB.prepare(
+      'SELECT id,request_hash FROM shipments WHERE tenant_id=? AND idempotency_key=?',
+    )
+      .bind(tenant.id, key)
+      .first<{ id: string; request_hash: string }>();
+    if (!saved || saved.request_hash !== requestHash)
+      fail(409, 'La clave de reintento ya corresponde a otros datos.', 'IDEMPOTENCY_CONFLICT');
+    return c.json(await confirmation(c, tenant, saved.id), saved.id === shipmentId ? 201 : 200);
+  });
+  app.get('/api/shipments/:id/whatsapp', async (c) => {
+    const current = await authorize(c, 'shipments:read');
+    const shipment = await c.env.DB.prepare(`${shipmentSelect} WHERE s.tenant_id=? AND s.id=?`)
+      .bind(current.tenant.id, c.req.param('id'))
+      .first<SavedShipment>();
+    if (!shipment) fail(404, 'Registro no encontrado.');
+    await audit(c, 'shipment.whatsapp_summary', shipment.id);
+    return c.json(whatsappFor(current.tenant, shipment));
+  });
+}

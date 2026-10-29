@@ -9,6 +9,8 @@ import {
   Save,
   Trash2,
   RefreshCw,
+  MessageCircle,
+  Copy,
 } from 'lucide-react';
 import { Badge, Empty, Field, Modal, Notice, PageTitle, Spinner, useLoad } from './components';
 import { useAuth } from './context';
@@ -17,6 +19,8 @@ import {
   json,
   statusLabels,
   formatDate,
+  formatScheduledDate,
+  type WhatsAppSummary,
   type Carrier,
   type Shipment,
   type Status,
@@ -39,6 +43,8 @@ function ShipmentDetail({
   const { session } = useAuth();
   const { data, error, loading } = useLoad<{ shipment: Shipment }>('/api/shipments/' + initial.id);
   const [err, setErr] = useState('');
+  const [copied, setCopied] = useState('');
+  const whatsapp = useLoad<WhatsAppSummary>('/api/shipments/' + initial.id + '/whatsapp');
   const [busy, setBusy] = useState(false);
   const canWrite = session!.membership.permissions.includes('shipments:write');
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -88,6 +94,49 @@ function ShipmentDetail({
             <span>{formatDate(data.shipment.createdAt)}</span>
           </div>
           {err && <Notice kind="error">{err}</Notice>}
+          {whatsapp.error && (
+            <Notice kind="error">No se pudo preparar el resumen: {whatsapp.error}</Notice>
+          )}
+          {whatsapp.data && (
+            <>
+              <div className="v2-detail-actions">
+                {whatsapp.data.enabled && whatsapp.data.url && (
+                  <a
+                    className="button secondary"
+                    href={whatsapp.data.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <MessageCircle size={16} />
+                    Abrir resumen por WhatsApp
+                  </a>
+                )}
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(whatsapp.data!.message);
+                      setCopied('Resumen copiado');
+                    } catch {
+                      setCopied('Selecciona y copia el resumen debajo.');
+                    }
+                  }}
+                >
+                  <Copy size={16} />
+                  {copied || 'Copiar resumen'}
+                </button>
+              </div>
+              <details>
+                <summary>Resumen del registro guardado</summary>
+                <pre className="v2-summary-preview">{whatsapp.data.message}</pre>
+              </details>
+              <p className="footnote">
+                El enlace abre el WhatsApp del negocio. La persona confirma el envío del mensaje en
+                WhatsApp; no se registra un estado de entrega.
+              </p>
+            </>
+          )}
           <form className="form-stack" onSubmit={submit}>
             <Field label="Destinatario">
               <input
@@ -110,7 +159,28 @@ function ShipmentDetail({
             </Field>
             <div className="detail-destination">
               <strong>{data.shipment.carrierName}</strong>
-              <span>{data.shipment.agencyName}</span>
+              <span>
+                {data.shipment.deliveryMethod === 'delivery'
+                  ? 'Zona de delivery: ' + data.shipment.district
+                  : data.shipment.agencyName}
+              </span>
+              <span>
+                {data.shipment.deliveryMethod === 'delivery'
+                  ? 'Entrega programada: '
+                  : 'Despacho a transportista: '}
+                {formatScheduledDate(data.shipment.scheduledDate)}
+              </span>
+              {data.shipment.deliveryAddress && (
+                <span>Dirección: {data.shipment.deliveryAddress}</span>
+              )}
+              {data.shipment.deliveryReference && (
+                <span>Referencia: {data.shipment.deliveryReference}</span>
+              )}
+              {data.shipment.deliveryFeeCents != null && (
+                <span>
+                  Tarifa registrada: S/ {(data.shipment.deliveryFeeCents / 100).toFixed(2)}
+                </span>
+              )}
               <span>
                 {data.shipment.department} / {data.shipment.province} / {data.shipment.district}
               </span>
@@ -162,6 +232,9 @@ export default function ShipmentsPage() {
   const [q, setQ] = useState(params.get('buscar') || '');
   const [status, setStatus] = useState('');
   const [carrier, setCarrier] = useState('');
+  const [deliveryMethod, setDeliveryMethod] = useState('');
+  const [scheduledFrom, setScheduledFrom] = useState('');
+  const [scheduledTo, setScheduledTo] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [sort, setSort] = useState('createdAt');
@@ -175,6 +248,9 @@ export default function ShipmentsPage() {
     q,
     status,
     carrierId: carrier,
+    deliveryMethod,
+    scheduledFrom,
+    scheduledTo,
     from,
     to,
     sort,
@@ -188,7 +264,7 @@ export default function ShipmentsPage() {
   useEffect(() => {
     setPage(1);
     setSelected([]);
-  }, [q, status, carrier, from, to, sort]);
+  }, [q, status, carrier, from, to, sort, deliveryMethod, scheduledFrom, scheduledTo]);
   async function bulk() {
     if (!selected.length) return;
     setBusy(true);
@@ -262,14 +338,38 @@ export default function ShipmentsPage() {
               </option>
             ))}
           </select>
+          <select
+            aria-label="Filtrar por modalidad"
+            value={deliveryMethod}
+            onChange={(event) => setDeliveryMethod(event.target.value)}
+          >
+            <option value="">Agencia y Delivery</option>
+            <option value="agency">Envío por agencia</option>
+            <option value="delivery">Delivery propio</option>
+          </select>
           <input
-            aria-label="Fecha inicial"
+            aria-label="Fecha programada desde"
+            title="Fecha programada desde"
+            type="date"
+            value={scheduledFrom}
+            onChange={(event) => setScheduledFrom(event.target.value)}
+          />
+          <input
+            aria-label="Fecha programada hasta"
+            title="Fecha programada hasta"
+            type="date"
+            min={scheduledFrom}
+            value={scheduledTo}
+            onChange={(event) => setScheduledTo(event.target.value)}
+          />
+          <input
+            aria-label="Fecha de creación inicial"
             type="date"
             value={from}
             onChange={(e) => setFrom(e.target.value)}
           />
           <input
-            aria-label="Fecha final"
+            aria-label="Fecha de creación final"
             type="date"
             value={to}
             min={from}
@@ -330,9 +430,11 @@ export default function ShipmentsPage() {
                       </th>
                     )}
                     <th>Destinatario / referencia</th>
+                    <th>Teléfono</th>
                     <th>Destino</th>
                     <th>Transportista</th>
                     <th>Estado</th>
+                    <th>Programado</th>
                     <th>Recibido</th>
                     <th />
                   </tr>
@@ -366,16 +468,24 @@ export default function ShipmentsPage() {
                         </button>
                       </td>
                       <td>
+                        <a href={'tel:' + s.phone.replace(/[^+0-9]/g, '')}>{s.phone}</a>
+                      </td>
+                      <td>
                         <strong className="cell-title">{s.district}</strong>
                         <small className="cell-sub">{s.department}</small>
                       </td>
                       <td>
-                        <strong className="cell-title">{s.carrierName}</strong>
-                        <small className="cell-sub">{s.agencyName}</small>
+                        <strong className="cell-title">
+                          {s.deliveryMethod === 'delivery' ? 'Delivery propio' : s.carrierName}
+                        </strong>
+                        <small className="cell-sub">
+                          {s.deliveryMethod === 'delivery' ? s.district : s.agencyName}
+                        </small>
                       </td>
                       <td>
                         <Badge status={s.status} />
                       </td>
+                      <td className="muted">{formatScheduledDate(s.scheduledDate)}</td>
                       <td className="muted">{formatDate(s.createdAt)}</td>
                       <td>
                         <button
@@ -424,12 +534,12 @@ export default function ShipmentsPage() {
         ) : (
           <Empty
             title={
-              q || status || carrier || from || to
+              q || status || carrier || from || to || deliveryMethod || scheduledFrom || scheduledTo
                 ? 'No hay registros con estos filtros'
                 : 'Tu bandeja está lista'
             }
             description={
-              q || status || carrier || from || to
+              q || status || carrier || from || to || deliveryMethod || scheduledFrom || scheduledTo
                 ? 'Prueba otros filtros o términos de búsqueda.'
                 : 'Comparte tu formulario para recibir los datos de tu primer cliente.'
             }

@@ -43,7 +43,7 @@ export default function AdminPage() {
     setError('');
     setMessage('');
     try {
-      await api(path, { method, body: json(body) });
+      await api(path, { method, body: body instanceof FormData ? body : json(body) });
       overview.reload();
       directory.reload();
       await refresh();
@@ -65,19 +65,32 @@ export default function AdminPage() {
       ok = await mutate('/api/admin/agencies', { ...fields, isDemo }, 'POST');
     else if (modal === 'import') {
       if (!file) {
-        setError('Selecciona un archivo CSV.');
+        setError('Selecciona un archivo CSV o Excel (.xlsx).');
         return;
       }
-      ok = await mutate(
-        '/api/admin/agencies/import',
-        {
-          csv: await file.text(),
-          source: fields.source,
-          authorized: fields.authorized === 'on',
-          isDemo,
-        },
-        'POST',
-      );
+      if (file.size > 2 * 1024 * 1024) {
+        setError('El archivo no debe superar 2 MB.');
+        return;
+      }
+      if (file.name.toLowerCase().endsWith('.xlsx')) {
+        const upload = new FormData();
+        upload.append('file', file);
+        upload.append('source', String(fields.source));
+        upload.append('authorized', String(fields.authorized === 'on'));
+        upload.append('isDemo', String(isDemo));
+        ok = await mutate('/api/admin/agencies/import-excel', upload, 'POST');
+      } else {
+        ok = await mutate(
+          '/api/admin/agencies/import',
+          {
+            csv: await file.text(),
+            source: fields.source,
+            authorized: fields.authorized === 'on',
+            isDemo,
+          },
+          'POST',
+        );
+      }
     } else if (modal)
       ok = await mutate('/api/admin/plans/' + modal.id, {
         name: fields.name,
@@ -259,7 +272,7 @@ export default function AdminPage() {
                       }}
                     >
                       <Upload size={16} />
-                      Importar CSV
+                      Importar CSV / Excel
                     </button>
                     <button
                       className="button small"
@@ -414,14 +427,14 @@ export default function AdminPage() {
                 {modal === 'import' && (
                   <>
                     <Notice>
-                      CSV UTF-8, máximo 500 filas. Cabecera:
+                      CSV UTF-8 o Excel .xlsx (primera hoja), máximo 500 filas y 2 MB. Cabecera:
                       carrierId,name,department,province,district,address. id es opcional. Solo
                       directorios autorizados; no se usan APIs privadas.
                     </Notice>
-                    <Field label="Archivo CSV">
+                    <Field label="Archivo CSV o Excel">
                       <input
                         type="file"
-                        accept=".csv,text/csv"
+                        accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                         required
                         onChange={(e) => setFile(e.target.files?.[0] || null)}
                       />

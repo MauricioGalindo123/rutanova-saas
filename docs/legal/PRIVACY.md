@@ -8,7 +8,7 @@ El operador legal de RutaNova, su domicilio, RUC y canal para ejercer derechos e
 
 Datos y finalidades
 
-RutaNova recibe datos de responsables y colaboradores para crear cuentas, proteger sesiones y administrar empresas. Los negocios reciben nombre, teléfono, ubicación, transportista, agencia, observaciones y, si corresponde, documento del destinatario para preparar y coordinar despachos. No se solicita una cuenta al comprador. Evita incluir información sensible en observaciones.
+RutaNova recibe datos de responsables y colaboradores para crear cuentas, proteger sesiones y administrar empresas. Los negocios reciben nombre, teléfono, ubicación, modalidad, transportista o zona de delivery, domicilio y referencia cuando corresponde, fecha programada, observaciones y, si corresponde, documento del destinatario para preparar y coordinar despachos. No se solicita una cuenta al comprador. Evita incluir información sensible en observaciones.
 
 Acceso y encargados
 
@@ -25,3 +25,9 @@ Antes de operar deben habilitarse los canales para información, acceso, rectifi
 Marco de referencia
 
 Ley N.º 29733 y Decreto Supremo N.º 016-2024-JUS, que aprueba su nuevo reglamento. Fuente oficial ANPD: https://www.gob.pe/institucion/anpd/normas-legales/6554453-16-2024-jus . El texto debe ser revisado por asesoría legal peruana y adaptarse a la operación, contratos y tratamientos efectivos.
+
+Coordinación voluntaria mediante WhatsApp
+
+Si el negocio activa esta opción, RutaNova prepara después del registro un enlace oficial wa.me dirigido al número configurado por ese negocio. El resumen contiene nombre del negocio, código, nombre y teléfono del destinatario, modalidad, ubicación, agencia o zona, fecha programada y estado interno. Excluye documento, domicilio y observaciones. El comprador puede revisar el mensaje y confirma manualmente su envío en WhatsApp; abrir o cerrar el enlace no afecta al registro guardado y RutaNova no confirma entrega del mensaje.
+
+El uso de WhatsApp queda sujeto a las condiciones y política de privacidad de ese servicio. El operador y el negocio deben informar y revisar los destinatarios, transferencias y base jurídica aplicables antes de activar esta opción para clientes reales. La eliminación del registro en RutaNova no borra mensajes, capturas, exportaciones ni copias de terceros. No se autoriza publicidad por el mero uso del enlace.

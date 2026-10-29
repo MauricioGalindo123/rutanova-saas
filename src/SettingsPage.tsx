@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from 'react';
+import { defaultFulfillment } from '../shared/fulfillment';
+import FulfillmentSettingsEditor from './FulfillmentSettingsEditor';
 import { Save, Upload, Building2 } from 'lucide-react';
 import { useAuth } from './context';
 import { Field, Notice, PageTitle, useLoad } from './components';
@@ -7,6 +9,7 @@ export default function SettingsPage() {
   const { session, refresh } = useAuth();
   const tenant = session!.tenant;
   const [enabled, setEnabled] = useState(tenant.enabledCarriers);
+  const [fulfillment, setFulfillment] = useState(tenant.fulfillment || defaultFulfillment());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -26,6 +29,7 @@ export default function SettingsPage() {
           ...fields,
           retentionDays: Number(fields.retentionDays),
           enabledCarriers: enabled,
+          fulfillment,
         }),
       });
       await refresh();
@@ -129,7 +133,7 @@ export default function SettingsPage() {
               />
             </Field>
             <fieldset>
-              <legend>Transportistas habilitados</legend>
+              <legend>Métodos de entrega: transportistas habilitados</legend>
               <div className="checkbox-cards">
                 {catalog.data?.carriers.map((c) => (
                   <label key={c.id}>
@@ -148,6 +152,12 @@ export default function SettingsPage() {
               </div>
               {catalog.error && <Notice kind="error">{catalog.error}</Notice>}
             </fieldset>
+            <FulfillmentSettingsEditor
+              value={fulfillment}
+              onChange={setFulfillment}
+              tenantName={tenant.name}
+              slug={tenant.slug}
+            />
             <Field
               label="Retención de registros (días)"
               hint="Entre 30 y 1825 días. La eliminación programada requiere que el operador active y pruebe el proceso de retención."
@@ -161,7 +171,11 @@ export default function SettingsPage() {
                 defaultValue={tenant.retentionDays}
               />
             </Field>
-            <button type="submit" className="button" disabled={busy || !enabled.length}>
+            <button
+              type="submit"
+              className="button"
+              disabled={busy || (!enabled.length && !fulfillment.delivery.enabled)}
+            >
               <Save size={17} />
               {busy ? 'Guardando…' : 'Guardar configuración'}
             </button>

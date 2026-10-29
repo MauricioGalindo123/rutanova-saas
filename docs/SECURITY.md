@@ -31,3 +31,11 @@ No hay backup automático configurado por este proyecto. Para una copia D1 local
 La copia incluye cuentas y hashes de contraseña, por lo que debe cifrarse, restringirse y retenerse con una política definida. Para ensayar la restauración, usar una base nueva y una configuración de prueba; importar con d1 execute <base-de-prueba> --local --file <copia>. No importar sobre la base operativa sin revisar conflictos y plan de reversión. Comprobar conteos, autenticación, aislamiento y muestras con datos sintéticos. Los logos R2 requieren respaldo separado de objetos y correspondencia de claves; el export SQL no los incluye.
 
 Para D1 contratado, documentar y probar la recuperación Time Travel/retención disponible en la cuenta según la documentación oficial vigente de Cloudflare. Definir RPO/RTO y procedimiento de recuperación de R2. Estos procedimientos remotos no fueron ejecutados; no se han creado ni modificado recursos de producción.
+
+## WhatsApp y configuración por empresa
+
+WhatsApp funciona con una URL wa.me validada. No hay secretos de Meta, automatización de WhatsApp Web, entrega silenciosa ni confirmación de lectura. El mensaje se prepara después del commit en D1. No incluye DNI, domicilio, observaciones, contraseñas ni enlaces que permitan consultar información privada. El usuario puede revisar y enviar manualmente el texto. No registrar URLs wa.me completas en logs: la query contiene el resumen y datos de coordinación.
+
+La opción de copiar y la confirmación pueden permanecer visibles en el navegador del comprador; evitar dispositivos compartidos sin cerrar la pantalla. La retención en D1 no controla copias, portapapeles ni conversaciones de WhatsApp. El negocio debe revisar su aviso, base jurídica y políticas de conversación con asesoría legal. Abrir un enlace no permite verificar que el mensaje se envió ni que el número tiene una cuenta activa.
+
+La configuración de métodos, horarios, excepciones y zonas está vinculada al tenant. No basta con ocultar un método en el frontend: el servidor valida el método habilitado, fecha civil de Lima, zona y asociación del catálogo. La importación Excel es exclusiva del superadministrador y tiene límites de archivo y contenido; no ejecuta fórmulas ni macros.

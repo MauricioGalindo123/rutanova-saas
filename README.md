@@ -4,7 +4,7 @@
 
 ## Inicio desde Visual Studio Code
 
-Requisito: Node.js **22.16 o posterior** y npm. Abrir exclusivamente esta carpeta `rutanova-saas` en VS Code. En una terminal integrada ejecutar:
+Requisito: Node.js **24 o posterior** y npm. Abrir exclusivamente esta carpeta `rutanova-saas` en VS Code. En una terminal integrada ejecutar:
 
 ```powershell
 npm install
@@ -18,18 +18,18 @@ Registrar una empresa nueva desde la landing, iniciar sesión, configurar sus da
 
 ## Comandos
 
-| Comando                               | Resultado                                                               |
-| ------------------------------------- | ----------------------------------------------------------------------- |
-| `npm run setup`                       | Preparar secreto local y aplicar migraciones locales                    |
-| `npm run dev`                         | Frontend 5180 y Worker 8787 en paralelo                                 |
-| `npm run dev:web` / `npm run dev:api` | Iniciar cada servicio por separado                                      |
-| `npm run db:migrate`                  | Aplicar SQL versionado a D1 local                                       |
-| `npm run db:generate`                 | Generar migraciones Drizzle; revisar SQL antes de aplicar               |
-| `npm run typecheck`                   | Comprobar TypeScript de frontend, API y configuración                   |
-| `npm run build`                       | Compilar frontend y empaquetar Worker con `--dry-run`; no publicar      |
-| `npm test`                            | Pruebas HTTP con Wrangler, D1 y R2 locales aislados                     |
-| `npm run check`                       | Compilación y pruebas API                                               |
-| `npm run test:browser`                | Verificación de navegador; requiere Playwright y app local según script |
+| Comando                               | Resultado                                                                     |
+| ------------------------------------- | ----------------------------------------------------------------------------- |
+| `npm run setup`                       | Preparar secreto local y aplicar migraciones locales                          |
+| `npm run dev`                         | Frontend 5180 y Worker 8787 en paralelo                                       |
+| `npm run dev:web` / `npm run dev:api` | Iniciar cada servicio por separado                                            |
+| `npm run db:migrate`                  | Aplicar SQL versionado a D1 local                                             |
+| `npm run db:generate`                 | Generar migraciones Drizzle; revisar SQL antes de aplicar                     |
+| `npm run typecheck`                   | Comprobar TypeScript de frontend, API y configuración                         |
+| `npm run build`                       | Compilar frontend y empaquetar Worker con `--dry-run`; no publicar            |
+| `npm test`                            | API con Worker/D1/R2 aislados, reglas de fechas y conservación de migraciones |
+| `npm run check`                       | Compilación y pruebas API                                                     |
+| `npm run test:browser`                | Verificación de navegador; requiere Playwright y app local según script       |
 
 No ejecutar migraciones con `--remote` durante el desarrollo local. El estado de desarrollo está en `.wrangler/`; las pruebas usan estado aislado. No versionar bases locales ni `.dev.vars`.
 
@@ -71,7 +71,7 @@ wrangler.jsonc       Worker, bindings DB/FILES y valores locales
 - Formulario público por slug, validación, consentimiento, catálogo permitido, protección de abuso e idempotencia de reintentos.
 - Recepción real en D1, listado, filtros, detalle y cambios de estados internos.
 - Roles de administrador y colaborador; gestión de colaboradores sujeta al plan y permisos.
-- Catálogo global administrable y carga CSV autorizada; agencias DEMO claramente identificadas.
+- Catálogo global administrable y carga CSV o Excel `.xlsx` autorizada; agencias DEMO claramente identificadas.
 - Planes Gratis, Pro y Empresa, límites mensuales atómicos de 30/500/3000 registros y capacidades según plan, sin pagos.
 - Endpoints de exportación CSV y datos para etiquetas internas, sujetos al plan; la interfaz permite las operaciones expuestas por cada pantalla.
 - Auditoría sin DNI ni teléfonos y retención configurable con manejador preparado; no hay cron activado.
@@ -92,18 +92,48 @@ Sustituir el correo por el de la cuenta creada y volver a iniciar sesión. Este 
 
 La suite HTTP cubre autenticación, permisos, separación de empresas, formularios, registro, duplicados por reintentos, cupos concurrentes, catálogo, colaboradores, logos y recursos privados. Ver los resultados de la ejecución en el informe final; una lista de pruebas no certifica por sí sola seguridad de producción.
 
-Pendientes: integración oficial con transportistas y seguimiento; guías oficiales; pagos; importación Excel; directorios reales autorizados; soporte excepcional con autorización y auditoría; revisión de recuperación, despliegue, accesibilidad y seguridad en un entorno contratado. Las etiquetas son documentos internos y los estados no representan seguimiento logístico oficial. La retención no se ejecuta automáticamente mientras no se configure y pruebe un disparador autorizado.
+Pendientes: integración oficial con transportistas y seguimiento; guías oficiales; pagos; directorios reales autorizados; soporte excepcional con autorización y auditoría; revisión de recuperación, despliegue, accesibilidad y seguridad en un entorno contratado. Las etiquetas son documentos internos y los estados no representan seguimiento logístico oficial. La retención no se ejecuta automáticamente mientras no se configure y pruebe un disparador autorizado.
 
-No se ha comprado un dominio, publicado en GitHub ni desplegado en producción. Antes de operar revisar [arquitectura](docs/ARCHITECTURE.md), [seguridad y recuperación](docs/SECURITY.md), [despliegue manual](docs/DEPLOYMENT.md) y los tres borradores legales de `docs/legal/`. La privacidad, términos y acuerdo de tratamiento están **pendientes de revisión legal**, sin declaración definitiva de cumplimiento.
+No se ha comprado un dominio ni desplegado en producción. El respaldo GitHub es independiente del despliegue. Antes de operar revisar [arquitectura](docs/ARCHITECTURE.md), [seguridad y recuperación](docs/SECURITY.md), [despliegue manual](docs/DEPLOYMENT.md) y los tres borradores legales de `docs/legal/`. La privacidad, términos y acuerdo de tratamiento están **pendientes de revisión legal**, sin declaración definitiva de cumplimiento.
 
-## Verificación de esta entrega
+## WhatsApp, calendarios y delivery
 
-Se ejecutaron las 18 pruebas HTTP con Worker, Better Auth, D1 y R2 locales reales: todas pasaron. Incluyen cuotas concurrentes, separación de empresas, autenticación, recuperación de contraseña, permisos, logos, CSV y auditoría/importación transaccional. También pasó la prueba de navegador en Edge: registro, acceso, formulario público, guardado en D1, edición de estado, persistencia de configuración, navegación, cierre y nuevo inicio de sesión. No hubo errores JavaScript ni desbordamiento horizontal en 1440 px y 390 px. Las capturas se generan en test-results/ y no se versionan.
+En **Configuración**, cada empresa elige sus transportistas, activa delivery y guarda sus propias reglas. Se conserva la interfaz existente. WhatsApp usa exclusivamente enlaces oficiales `https://wa.me/NUMERO?text=...`; no requiere Meta API, tokens, bots ni servicio de mensajería contratado.
 
-Para repetir la prueba de navegador, mantener npm run dev en otra terminal y ejecutar npm run test:browser. Usa Edge o Chrome instalado, solo permite host local y crea una empresa sintética en la base de desarrollo. No usa datos de una empresa real. La prueba API usa una base temporal independiente.
+1. En Datos del negocio, activar WhatsApp, elegir país (Perú `51` por defecto), escribir el número y guardar. Se aceptan celulares peruanos de nueve dígitos que comienzan en 9 o fijos nacionales de ocho dígitos. El número puede incluir espacios y guiones; si se escribe con `+`, el país debe coincidir. La prueba de enlace permite comprobar manualmente la cuenta. RutaNova no detecta si el número tiene WhatsApp, ni su tipo de cuenta.
+2. En programación, elegir días semanales, hora límite de Lima, anticipación mínima en días calendario, plazo máximo, permisos del mismo día, bloqueos, vacaciones y excepciones. La hora límite se aplica desde ese minuto. Una excepción habilita un día semanal, bloqueo o vacaciones, pero nunca permite fechas pasadas, fuera de plazo o posteriores a la hora límite del mismo día.
+3. Para delivery, activar la modalidad y agregar al menos una zona con departamento, provincia y distrito. La tarifa es opcional: vacía significa **sin tarifa configurada**, y cero significa una tarifa de S/ 0 definida por el negocio. No se generan precios. Delivery tiene calendario independiente. Pueden desactivarse todos los transportistas y ofrecer únicamente delivery.
+4. Abrir el formulario público. Solo muestra métodos habilitados y zonas de cobertura. El calendario desactiva fechas según la modalidad. La fecha de agencia indica entrega del paquete a la transportista; la fecha de delivery es entrega programada por el negocio, sujeta a confirmación.
+5. Al registrar, el backend valida y guarda en D1 primero. Devuelve el código guardado y genera el resumen a partir del registro persistido. La confirmación conserva el código, muestra la opción de WhatsApp y permite copiar el resumen. Si el navegador bloquea la apertura, usar **Enviar resumen por WhatsApp**. El comprador confirma manualmente el envío dentro de WhatsApp.
 
-TypeScript y npm run build pasaron. El empaquetado usa --dry-run, sin despliegue. La instalación posterior al override reportó cero vulnerabilidades. Se probó la generación Drizzle en una carpeta temporal después del cambio. El SQL aplicado continúa siendo migrations/; revisar y versionar manualmente los cambios generados y conservar sus triggers.
+Cerrar WhatsApp sin enviar no elimina el registro. Regresar o actualizar la confirmación no crea uno nuevo. Los reintentos con la misma clave y contenido devuelven el registro existente; cambiar el contenido con esa clave produce conflicto. WhatsApp no registra estados de envío o entrega. El resumen excluye documento, domicilio, observaciones y enlaces privados; contiene los datos mínimos de coordinación mostrados en la confirmación. El negocio puede volver a abrir el resumen desde el detalle autenticado.
 
-Etiquetas: la interfaz genera la vista imprimible mediante /api/labels y permite Imprimir / Guardar PDF desde el navegador. No hay generador PDF binario en servidor ni plantilla oficial de transportista. Las estadísticas avanzadas y el borrado integral de empresa están pendientes. Los planes visibles en la landing son una propuesta provisional; el servidor aplica el precio, cupo y permisos que configure el superadministrador.
+El dashboard y listado conservan estados internos: Recibido, En preparación, Empaquetado, Despachado y Cancelado. Los registros incluyen modalidad, agencia o zona y fecha programada; se pueden filtrar por fecha programada, modalidad, transportista, estado y cliente. Los registros anteriores a esta mejora siguen disponibles y figuran sin fecha programada cuando no la tenían.
 
-Si npm devuelve UNABLE_TO_VERIFY_LEAF_SIGNATURE en una red con certificados corporativos, usar Node 24 y sus certificados de sistema (node --use-system-ca al ejecutar npm), o configurar la CA corporativa autorizada. No desactivar strict-ssl ni la verificación TLS. Las herramientas de pruebas y preparación habilitan el almacén de certificados del sistema para sus procesos locales.
+## Catálogo CSV y Excel
+
+El superadministrador administra el catálogo centralizado. Las empresas solo habilitan transportistas existentes. Para importar un directorio, proporcionar fuente y autorización; usar los encabezados `id,carrierId,name,department,province,district,address` en CSV o en la primera hoja de un `.xlsx`. No se aceptan archivos `.xls`, macros ni fórmulas. La importación valida el conjunto antes de escribir; una fila inválida no debe dejar inserciones parciales. Usar únicamente directorios verificados y autorizados; el repositorio incluye datos DEMO identificados para pruebas.
+
+## Verificación local
+
+`npm test` conserva los casos del MVP y añade WhatsApp, aislamiento de configuraciones, modalidades, cobertura, tarifas, activación de métodos, fechas, filtros e importación Excel. La suite HTTP ejecuta el Worker, Better Auth, D1 y R2 reales en almacenamiento temporal, sin reutilizar la base de desarrollo. Las pruebas de calendario usan reloj explícito y zona Lima. Otra prueba aplica las migraciones originales, crea filas sintéticas y aplica las nuevas para comprobar conservación de datos, referencias, cuotas y triggers.
+
+Para repetir el flujo de navegador, mantener `npm run dev` en otra terminal y ejecutar `npm run test:browser`. Usa Edge o Chrome instalado, solo permite host local y crea una empresa sintética en la base de desarrollo. Intercepta `wa.me` en la prueba: no envía mensajes reales. Las capturas quedan en `test-results/`, excluido de Git. El resultado de cada ejecución debe leerse en la salida del comando; la existencia de pruebas no certifica seguridad de producción.
+
+`npm run build` comprueba TypeScript, compila el frontend y empaqueta el Worker con `--dry-run`, sin despliegue. Las etiquetas se imprimen o guardan como PDF desde el navegador; no constituyen guías oficiales de transportista. Las estadísticas avanzadas y el cierre integral de empresa siguen pendientes. Los precios visibles son provisionales; el servidor aplica cupos y permisos según el plan configurado.
+
+## Respaldo en GitHub
+
+El repositorio debe ser privado y conservar su historial. No publicar `.env`, `.dev.vars`, credenciales, estados de Wrangler, bases locales ni capturas con datos. `.env.example` y `.dev.vars.example` contienen únicamente nombres y ejemplos seguros. Antes de publicar, revisar tanto archivos actuales como historial. No usar `--force`. La publicación en GitHub no crea recursos Cloudflare ni constituye un despliegue.
+
+Si npm devuelve `UNABLE_TO_VERIFY_LEAF_SIGNATURE` en una red con certificados corporativos, usar Node 24 con certificados del sistema (`node --use-system-ca` al ejecutar npm) o configurar la CA corporativa autorizada. No desactivar `strict-ssl` ni TLS. Los scripts de preparación y pruebas habilitan certificados del sistema para sus procesos locales.
+
+## Resultado de verificación de las mejoras
+
+La suite completa pasó: **33 pruebas** (26 de API con Worker/D1/R2 locales y 7 de calendario, WhatsApp y migraciones). Se verificaron conservación de datos existentes, aislamiento por empresa, restricciones de modalidad/fecha/cobertura, cuotas, codificación wa.me y exclusión de DNI, reintentos, importación transaccional CSV y Excel y rechazo de fórmulas.
+
+La prueba de navegador pasó en escritorio y móvil: configuración de WhatsApp, métodos y calendarios, envío por agencia y delivery, persistencia anterior a abrir WhatsApp, ventana emergente bloqueada con botón alternativo, cierre sin enviar, recarga sin duplicados, fechas bloqueadas, filtros y navegación. No hubo errores JavaScript ni desbordamientos horizontales. Las conversaciones de prueba se interceptan y no envían mensajes reales.
+
+TypeScript y la compilación con empaquetado Worker --dry-run pasaron. La instalación reportó cero vulnerabilidades. La migración 0004 se aplicó a D1 local, con copia previa en .local-backups/ (excluida de Git). Los datos anteriores conservan sus fechas históricas; una fecha programada ausente permanece vacía.
+
+`npm run check:history` revisa el historial sin imprimir valores de credenciales. La revisión incluye nombres de archivos privados, bases, estado local y patrones de tokens/claves. Las copias, estados de prueba, capturas, .env y .dev.vars permanecen excluidos. El formateo del proyecto se ejecuta con npm run format.

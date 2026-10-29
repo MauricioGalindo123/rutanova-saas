@@ -76,6 +76,7 @@ export const tenants = sqliteTable('tenants', {
   logoKey: text('logo_key'),
   retentionDays: integer('retention_days').notNull().default(365),
   enabledCarriers: text('enabled_carriers').notNull(),
+  fulfillmentSettings: text('fulfillment_settings').notNull().default('{}'),
   active: integer('active').notNull().default(1),
   termsVersion: text('terms_version').notNull().default('2026-10-28-draft'),
   termsAcceptedAt: text('terms_accepted_at').notNull(),
@@ -156,12 +157,14 @@ export const shipments = sqliteTable(
     department: text('department').notNull(),
     province: text('province').notNull(),
     district: text('district').notNull(),
-    carrierId: text('carrier_id')
-      .notNull()
-      .references(() => carriers.id),
-    agencyId: text('agency_id')
-      .notNull()
-      .references(() => agencies.id),
+    carrierId: text('carrier_id').references(() => carriers.id),
+    agencyId: text('agency_id').references(() => agencies.id),
+    deliveryMethod: text('delivery_method').notNull().default('agency'),
+    scheduledDate: text('scheduled_date'),
+    deliveryZoneId: text('delivery_zone_id'),
+    deliveryAddress: text('delivery_address'),
+    deliveryReference: text('delivery_reference'),
+    deliveryFeeCents: integer('delivery_fee_cents'),
     notes: text('notes').notNull().default(''),
     status: text('status').notNull().default('recibido'),
     privacyVersion: text('privacy_version').notNull(),

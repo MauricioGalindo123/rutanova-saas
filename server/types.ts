@@ -30,6 +30,7 @@ export interface TenantRow {
   logo_key: string | null;
   retention_days: number;
   enabled_carriers: string;
+  fulfillment_settings: string;
   active: number;
   created_at: string;
 }

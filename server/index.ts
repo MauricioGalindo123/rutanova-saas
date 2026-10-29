@@ -25,10 +25,19 @@ import {
   statusSchema,
   superadmin,
   tenantJson,
+  tenantFulfillment,
 } from './lib';
 import type { AppContext } from './lib';
 import type { AppEnvironment, Env, TenantRow } from './types';
 import { registerManagement } from './management';
+import { fulfillmentSchema } from '../shared/fulfillment';
+import {
+  registerFulfillment,
+  shipmentFields,
+  validDocument,
+  validateAgency,
+  validateFulfillment,
+} from './fulfillment';
 
 const app = new Hono<AppEnvironment>();
 app.use('/api/*', secureHeaders());
@@ -276,7 +285,8 @@ const tenantPatch = z
     senderAddress: z.string().trim().max(300).optional(),
     legalName: z.string().trim().max(160).optional(),
     retentionDays: z.number().int().min(30).max(1825).optional(),
-    enabledCarriers: z.array(z.string().max(80)).min(1).max(30).optional(),
+    enabledCarriers: z.array(z.string().max(80)).max(30).optional(),
+    fulfillment: fulfillmentSchema.optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, 'No hay cambios para guardar.');
@@ -293,6 +303,14 @@ app.patch('/api/tenant', async (c) => {
     )
       fail(422, 'Selecciona transportistas activos.');
   }
+  const mergedFulfillment = data.fulfillment || tenantFulfillment(current.tenant);
+  const mergedCarriers =
+    data.enabledCarriers || (JSON.parse(current.tenant.enabled_carriers) as string[]);
+  if (
+    !mergedCarriers.length &&
+    (!mergedFulfillment.delivery.enabled || !mergedFulfillment.delivery.zones.length)
+  )
+    fail(422, 'Habilita al menos un transportista o delivery con cobertura.');
   const mapping: Record<string, string> = {
     name: 'name',
     slug: 'slug',
@@ -302,10 +320,13 @@ app.patch('/api/tenant', async (c) => {
     legalName: 'legal_name',
     retentionDays: 'retention_days',
     enabledCarriers: 'enabled_carriers',
+    fulfillment: 'fulfillment_settings',
   };
   const entries = Object.entries(data);
   const values = entries.map(([key, value]) =>
-    key === 'enabledCarriers' ? JSON.stringify(value) : (value as string | number),
+    ['enabledCarriers', 'fulfillment'].includes(key)
+      ? JSON.stringify(value)
+      : (value as string | number),
   );
   await c.env.DB.prepare(
     `UPDATE tenants SET ${entries.map(([key]) => `${mapping[key]}=?`).join(',')} WHERE id=?`,
@@ -373,144 +394,7 @@ app.get('/api/catalog', async (c) => {
   await principal(c);
   return c.json(await catalog(c.env));
 });
-app.get('/api/public/:slug', async (c) => {
-  await rateLimit(c, 'public-catalog', 180, 60);
-  const tenant = await c.env.DB.prepare('SELECT * FROM tenants WHERE slug=? AND active=1')
-    .bind(c.req.param('slug'))
-    .first<TenantRow>();
-  if (!tenant) fail(404, 'El formulario no está disponible.');
-  return c.json({
-    tenant: {
-      name: tenant.name,
-      slug: tenant.slug,
-      phone: tenant.phone,
-      logoUrl: tenant.logo_key ? `/api/logos/${tenant.id}` : null,
-    },
-    ...(await catalog(c.env, JSON.parse(tenant.enabled_carriers))),
-  });
-});
-
-const shipmentFields = z.object({
-  recipientName: z.string().trim().min(3).max(140),
-  phone: phoneSchema,
-  documentType: z.enum(['', 'DNI', 'CE', 'PASAPORTE', 'RUC']).optional(),
-  documentNumber: z
-    .string()
-    .trim()
-    .max(20)
-    .regex(/^[a-zA-Z0-9-]*$/)
-    .optional(),
-  department: z.string().trim().min(2).max(100),
-  province: z.string().trim().min(2).max(100),
-  district: z.string().trim().min(2).max(100),
-  carrierId: z.string().min(1).max(80),
-  agencyId: z.string().min(1).max(100),
-  notes: z.string().trim().max(1000).optional(),
-});
-function validDocument(data: { documentType?: string | null; documentNumber?: string | null }) {
-  if (Boolean(data.documentType) !== Boolean(data.documentNumber))
-    fail(422, 'Completa el tipo y número de documento.');
-  if (data.documentType === 'DNI' && !/^\d{8}$/.test(data.documentNumber || ''))
-    fail(422, 'El DNI debe tener 8 dígitos.');
-  if (data.documentType === 'RUC' && !/^\d{11}$/.test(data.documentNumber || ''))
-    fail(422, 'El RUC debe tener 11 dígitos.');
-}
-async function validateAgency(
-  c: AppContext,
-  tenant: TenantRow,
-  data: {
-    carrierId: string;
-    agencyId: string;
-    department: string;
-    province: string;
-    district: string;
-  },
-) {
-  if (!(JSON.parse(tenant.enabled_carriers) as string[]).includes(data.carrierId))
-    fail(422, 'Transportista no habilitado.');
-  const agency = await c.env.DB.prepare(
-    'SELECT a.department,a.province,a.district FROM agencies a JOIN carriers c ON c.id=a.carrier_id WHERE a.id=? AND a.carrier_id=? AND a.active=1 AND c.active=1',
-  )
-    .bind(data.agencyId, data.carrierId)
-    .first<{ department: string; province: string; district: string }>();
-  if (
-    !agency ||
-    agency.department !== data.department ||
-    agency.province !== data.province ||
-    agency.district !== data.district
-  )
-    fail(422, 'La agencia no corresponde al transportista o ubicación seleccionados.');
-}
-app.post('/api/public/:slug/shipments', async (c) => {
-  const tenant = await c.env.DB.prepare('SELECT * FROM tenants WHERE slug=? AND active=1')
-    .bind(c.req.param('slug'))
-    .first<TenantRow>();
-  if (!tenant) fail(404, 'El formulario no está disponible.');
-  const data = await body(
-    c,
-    shipmentFields
-      .extend({ privacyAccepted: z.literal(true), website: z.literal('').optional() })
-      .strict(),
-  );
-  validDocument(data);
-  const key = c.req.header('Idempotency-Key');
-  if (!key || !/^[A-Za-z0-9_-]{16,100}$/.test(key))
-    fail(422, 'Se requiere una clave de reintento válida.', 'IDEMPOTENCY_REQUIRED');
-  const requestHash = await hash(JSON.stringify(data));
-  const existing = await c.env.DB.prepare(
-    'SELECT id,reference,status,request_hash FROM shipments WHERE tenant_id=? AND idempotency_key=?',
-  )
-    .bind(tenant.id, key)
-    .first<{ id: string; reference: string; status: string; request_hash: string }>();
-  if (existing) {
-    if (existing.request_hash !== requestHash)
-      fail(409, 'La clave de reintento ya corresponde a otros datos.', 'IDEMPOTENCY_CONFLICT');
-    return c.json({
-      shipment: { id: existing.id, reference: existing.reference, status: existing.status },
-    });
-  }
-  await rateLimit(c, `public-submit:${tenant.id}`, 120, 3600);
-  await validateAgency(c, tenant, data);
-  const shipmentId = id();
-  const reference = `RN-${id().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
-  // INSERT SELECT skips the quota trigger for a concurrent retry that has already committed.
-  await c.env.DB.prepare(
-    `INSERT INTO shipments(id,tenant_id,reference,recipient_name,phone,document_type,document_number,department,province,district,carrier_id,agency_id,notes,privacy_version,idempotency_key,request_hash)
-    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM shipments WHERE tenant_id=? AND idempotency_key=?)`,
-  )
-    .bind(
-      shipmentId,
-      tenant.id,
-      reference,
-      data.recipientName,
-      data.phone,
-      data.documentType || null,
-      data.documentNumber || null,
-      data.department,
-      data.province,
-      data.district,
-      data.carrierId,
-      data.agencyId,
-      data.notes || '',
-      '2026-10-28-draft',
-      key,
-      requestHash,
-      tenant.id,
-      key,
-    )
-    .run();
-  const saved = await c.env.DB.prepare(
-    'SELECT id,reference,status,request_hash FROM shipments WHERE tenant_id=? AND idempotency_key=?',
-  )
-    .bind(tenant.id, key)
-    .first<{ id: string; reference: string; status: string; request_hash: string }>();
-  if (saved!.request_hash !== requestHash)
-    fail(409, 'La clave de reintento ya corresponde a otros datos.', 'IDEMPOTENCY_CONFLICT');
-  return c.json(
-    { shipment: { id: saved!.id, reference: saved!.reference, status: saved!.status } },
-    saved!.id === shipmentId ? 201 : 200,
-  );
-});
+registerFulfillment(app);
 
 app.get('/api/shipments', async (c) => {
   const current = await authorize(c, 'shipments:read');
@@ -568,6 +452,7 @@ app.patch('/api/shipments/:id', async (c) => {
   const data = await body(
     c,
     shipmentFields
+      .omit({ deliveryMethod: true })
       .partial()
       .extend({ status: statusSchema.optional() })
       .strict()
@@ -579,8 +464,29 @@ app.patch('/api/shipments/:id', async (c) => {
   if (!original) fail(404, 'Registro no encontrado.');
   const merged = { ...original, ...data } as z.infer<typeof shipmentFields>;
   validDocument(merged);
-  if (['carrierId', 'agencyId', 'department', 'province', 'district'].some((key) => key in data))
-    await validateAgency(c, current.tenant, merged);
+  const fulfillmentChanged = [
+    'scheduledDate',
+    'carrierId',
+    'agencyId',
+    'department',
+    'province',
+    'district',
+    'deliveryZoneId',
+    'deliveryAddress',
+    'deliveryReference',
+  ].some((key) => key in data);
+  let deliveryFeeCents: number | null | undefined;
+  if (fulfillmentChanged) {
+    if (merged.scheduledDate) {
+      const fee = await validateFulfillment(c, current.tenant, merged);
+      if ('deliveryZoneId' in data) deliveryFeeCents = fee;
+    } else {
+      // Historical records retain their nullable schedule until explicitly scheduled.
+      await validateAgency(c, current.tenant, merged);
+      if (data.deliveryZoneId || data.deliveryAddress || data.deliveryReference)
+        fail(422, 'El registro utiliza agencia.');
+    }
+  }
   const columns: Record<string, string> = {
     recipientName: 'recipient_name',
     phone: 'phone',
@@ -593,8 +499,14 @@ app.patch('/api/shipments/:id', async (c) => {
     agencyId: 'agency_id',
     notes: 'notes',
     status: 'status',
+    scheduledDate: 'scheduled_date',
+    deliveryZoneId: 'delivery_zone_id',
+    deliveryAddress: 'delivery_address',
+    deliveryReference: 'delivery_reference',
+    deliveryFeeCents: 'delivery_fee_cents',
   };
-  const entries = Object.entries(data);
+  const entries = Object.entries(data) as [string, string | number | null][];
+  if (deliveryFeeCents !== undefined) entries.push(['deliveryFeeCents', deliveryFeeCents]);
   await c.env.DB.batch([
     c.env.DB.prepare(
       `UPDATE shipments SET ${entries.map(([key]) => `${columns[key]}=?`).join(',')},updated_at=? WHERE tenant_id=? AND id=?`,
@@ -652,7 +564,7 @@ app.get('/api/dashboard', async (c) => {
     counts.total += row.count;
   }
   const byCarrier = await c.env.DB.prepare(
-    'SELECT c.name,COUNT(*) AS count FROM shipments s JOIN carriers c ON c.id=s.carrier_id WHERE s.tenant_id=? GROUP BY c.id,c.name ORDER BY count DESC',
+    "SELECT CASE WHEN s.delivery_method='delivery' THEN 'Delivery propio' ELSE c.name END AS name,COUNT(*) AS count FROM shipments s LEFT JOIN carriers c ON c.id=s.carrier_id WHERE s.tenant_id=? GROUP BY s.delivery_method,c.id,c.name ORDER BY count DESC",
   )
     .bind(current.tenant.id)
     .all();
@@ -661,7 +573,17 @@ app.get('/api/dashboard', async (c) => {
   )
     .bind(current.tenant.id)
     .all();
-  return c.json({ counts, byCarrier: byCarrier.results, recent: recent.results });
+  const upcoming = await c.env.DB.prepare(
+    `${shipmentSelect} WHERE s.tenant_id=? AND s.scheduled_date>=date('now','-5 hours') AND s.status NOT IN ('despachado','cancelado') ORDER BY s.scheduled_date,s.created_at LIMIT 10`,
+  )
+    .bind(current.tenant.id)
+    .all();
+  return c.json({
+    counts,
+    byCarrier: byCarrier.results,
+    recent: recent.results,
+    upcoming: upcoming.results,
+  });
 });
 app.get('/api/statistics', async (c) => {
   const current = await authorize(c, 'statistics:read');
@@ -714,6 +636,11 @@ app.get('/api/exports/shipments.csv', async (c) => {
     'district',
     'carrierName',
     'agencyName',
+    'deliveryMethod',
+    'scheduledDate',
+    'deliveryAddress',
+    'deliveryReference',
+    'deliveryFeeCents',
     'notes',
     'status',
     'createdAt',

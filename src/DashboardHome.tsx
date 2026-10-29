@@ -14,11 +14,12 @@ import { useState } from 'react';
 import { brand } from './lib/brand';
 import { Badge, Empty, Notice, PageTitle, Spinner, useLoad } from './components';
 import { useAuth } from './context';
-import { formatDate, type Shipment, type Status } from './lib/api';
+import { formatDate, formatScheduledDate, type Shipment, type Status } from './lib/api';
 export interface DashboardData {
   counts: Record<Status | 'total', number>;
   byCarrier: { name: string; count: number }[];
   recent: Shipment[];
+  upcoming?: Shipment[];
 }
 export default function DashboardHome() {
   const { session } = useAuth();
@@ -107,6 +108,7 @@ export default function DashboardHome() {
                     <th>Destinatario</th>
                     <th>Transportista</th>
                     <th>Estado</th>
+                    <th>Programado</th>
                     <th>Registro</th>
                   </tr>
                 </thead>
@@ -121,14 +123,24 @@ export default function DashboardHome() {
                           <span className="recipient-avatar">{s.recipientName[0]}</span>
                           <span>
                             <strong>{s.recipientName}</strong>
-                            <small>{s.reference}</small>
+                            <small>
+                              {s.reference} · {s.phone}
+                            </small>
                           </span>
                         </Link>
                       </td>
-                      <td>{s.carrierName}</td>
+                      <td>
+                        <strong className="cell-title">
+                          {s.deliveryMethod === 'delivery' ? 'Delivery propio' : s.carrierName}
+                        </strong>
+                        <small className="cell-sub">
+                          {s.deliveryMethod === 'delivery' ? s.district : s.agencyName}
+                        </small>
+                      </td>
                       <td>
                         <Badge status={s.status} />
                       </td>
+                      <td className="muted">{formatScheduledDate(s.scheduledDate)}</td>
                       <td className="muted">{formatDate(s.createdAt)}</td>
                     </tr>
                   ))}
@@ -199,6 +211,65 @@ export default function DashboardHome() {
           </div>
         </section>
       </div>
+      <section className="panel v2-upcoming">
+        <div className="section-heading">
+          <div>
+            <h2>Próximos despachos y entregas</h2>
+            <p>Registros pendientes ordenados por su fecha programada.</p>
+          </div>
+          <Clock3 size={20} />
+        </div>
+        {data.upcoming?.length ? (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha programada</th>
+                  <th>Destinatario</th>
+                  <th>Método / zona</th>
+                  <th>Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.upcoming.map((shipment) => (
+                  <tr key={shipment.id}>
+                    <td>{formatScheduledDate(shipment.scheduledDate)}</td>
+                    <td>
+                      <Link
+                        className="text-link"
+                        to={'/app/envios?buscar=' + encodeURIComponent(shipment.reference)}
+                      >
+                        {shipment.recipientName}
+                        <ArrowUpRight size={14} />
+                      </Link>
+                      <small className="cell-sub">
+                        {shipment.reference} · {shipment.phone}
+                      </small>
+                    </td>
+                    <td>
+                      {shipment.deliveryMethod === 'delivery'
+                        ? 'Delivery propio'
+                        : shipment.carrierName}
+                      <small className="cell-sub">
+                        {shipment.deliveryMethod === 'delivery'
+                          ? shipment.district
+                          : shipment.agencyName}
+                      </small>
+                    </td>
+                    <td>
+                      <Badge status={shipment.status} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="panel-form muted">
+            No hay despachos o entregas pendientes con fecha próxima.
+          </p>
+        )}
+      </section>
       <div className="getting-started">
         <div className="eyebrow">UN BUEN COMIENZO</div>
         <div className="quick-links">
