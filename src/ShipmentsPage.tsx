@@ -233,10 +233,7 @@ export default function ShipmentsPage() {
   const [status, setStatus] = useState('');
   const [carrier, setCarrier] = useState('');
   const [deliveryMethod, setDeliveryMethod] = useState('');
-  const [scheduledFrom, setScheduledFrom] = useState('');
-  const [scheduledTo, setScheduledTo] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [scheduledNear, setScheduledNear] = useState('');
   const [sort, setSort] = useState('createdAt');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string[]>([]);
@@ -249,10 +246,7 @@ export default function ShipmentsPage() {
     status,
     carrierId: carrier,
     deliveryMethod,
-    scheduledFrom,
-    scheduledTo,
-    from,
-    to,
+    scheduledNear,
     sort,
     direction: 'desc',
     page: String(page),
@@ -264,7 +258,7 @@ export default function ShipmentsPage() {
   useEffect(() => {
     setPage(1);
     setSelected([]);
-  }, [q, status, carrier, from, to, sort, deliveryMethod, scheduledFrom, scheduledTo]);
+  }, [q, status, carrier, sort, deliveryMethod, scheduledNear]);
   async function bulk() {
     if (!selected.length) return;
     setBusy(true);
@@ -348,41 +342,44 @@ export default function ShipmentsPage() {
             <option value="delivery">Delivery propio</option>
           </select>
           <input
-            aria-label="Fecha programada desde"
-            title="Fecha programada desde"
+            aria-label="Fecha de referencia"
+            aria-describedby={scheduledNear ? 'shipment-date-help' : undefined}
+            title="Ordenar por cercanía a la fecha programada"
             type="date"
-            value={scheduledFrom}
-            onChange={(event) => setScheduledFrom(event.target.value)}
+            value={scheduledNear}
+            onChange={(event) => {
+              setScheduledNear(event.target.value);
+              setPage(1);
+              setSelected([]);
+            }}
           />
-          <input
-            aria-label="Fecha programada hasta"
-            title="Fecha programada hasta"
-            type="date"
-            min={scheduledFrom}
-            value={scheduledTo}
-            onChange={(event) => setScheduledTo(event.target.value)}
-          />
-          <input
-            aria-label="Fecha de creación inicial"
-            type="date"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-          />
-          <input
-            aria-label="Fecha de creación final"
-            type="date"
-            value={to}
-            min={from}
-            onChange={(e) => setTo(e.target.value)}
-          />
+          {scheduledNear && (
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => {
+                setScheduledNear('');
+                setPage(1);
+                setSelected([]);
+              }}
+            >
+              Limpiar fecha
+            </button>
+          )}
           <select
             aria-label="Ordenar registros"
+            title={scheduledNear ? 'Orden para envíos con la misma fecha programada' : undefined}
             value={sort}
             onChange={(e) => setSort(e.target.value)}
           >
             <option value="createdAt">Más recientes</option>
             <option value="recipientName">Nombre (Z–A)</option>
           </select>
+          {scheduledNear && (
+            <small className="shipment-date-help" id="shipment-date-help">
+              Fecha programada: día elegido, posteriores, anteriores y sin fecha al final.
+            </small>
+          )}
         </div>
         {actionError && <Notice kind="error">{actionError}</Notice>}
         {selected.length > 0 && canWrite && (
@@ -534,12 +531,12 @@ export default function ShipmentsPage() {
         ) : (
           <Empty
             title={
-              q || status || carrier || from || to || deliveryMethod || scheduledFrom || scheduledTo
+              q || status || carrier || deliveryMethod
                 ? 'No hay registros con estos filtros'
                 : 'Tu bandeja está lista'
             }
             description={
-              q || status || carrier || from || to || deliveryMethod || scheduledFrom || scheduledTo
+              q || status || carrier || deliveryMethod
                 ? 'Prueba otros filtros o términos de búsqueda.'
                 : 'Comparte tu formulario para recibir los datos de tu primer cliente.'
             }

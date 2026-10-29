@@ -1,4 +1,4 @@
-import { chromium } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 const base = process.env.RUTANOVA_BASE_URL || 'http://127.0.0.1:5180';
@@ -61,6 +61,19 @@ async function selectDate(customer, date, delivery = false) {
   assert.equal(await day.isEnabled(), true, 'La fecha elegida debe estar disponible.');
   await day.click();
   assert.equal(await customer.locator('[name=scheduledDate]').inputValue(), date);
+}
+async function changeShipmentFilter(change, query) {
+  const responsePromise = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === '/api/shipments' &&
+      response.request().method() === 'GET' &&
+      Object.entries(query).every(([key, value]) => url.searchParams.get(key) === value)
+    );
+  });
+  await change();
+  const response = await responsePromise;
+  assert.equal(response.status(), 200, 'Cambiar los filtros debe cargar los envíos sin errores.');
 }
 page.setDefaultTimeout(30000);
 const errors = [];
@@ -231,6 +244,106 @@ try {
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   await page.getByText('En preparación', { exact: true }).last().waitFor();
+  // The date reorders the complete result; it must not hide the other scheduled day.
+  const rows = page.locator('.shipments-table tbody .recipient-cell strong');
+  const normalOrder = ['Destinatario Delivery Navegador', 'Destinatario Navegador'];
+  const agencyFirst = [...normalOrder].reverse();
+  const referenceDate = page.getByLabel('Fecha de referencia', { exact: true });
+  assert.equal(await page.locator('.filters input[type=date]').count(), 1);
+  assert.equal(await page.getByRole('button', { name: 'Limpiar fecha', exact: true }).count(), 0);
+  await expect(rows).toHaveText(normalOrder);
+  await changeShipmentFilter(() => referenceDate.fill(limaDate(2)), {
+    scheduledNear: limaDate(2),
+  });
+  await expect(rows).toHaveText(agencyFirst);
+  await changeShipmentFilter(() => referenceDate.fill(limaDate(3)), {
+    scheduledNear: limaDate(3),
+  });
+  await expect(rows).toHaveText(agencyFirst);
+  await changeShipmentFilter(() => referenceDate.fill(limaDate()), {
+    scheduledNear: limaDate(),
+  });
+  await expect(rows).toHaveText(normalOrder);
+  await changeShipmentFilter(() => referenceDate.fill(limaDate(2)), {
+    scheduledNear: limaDate(2),
+  });
+  await expect(rows).toHaveText(agencyFirst);
+  await changeShipmentFilter(
+    () => page.getByLabel('Filtrar por estado', { exact: true }).selectOption('preparacion'),
+    { scheduledNear: limaDate(2), status: 'preparacion' },
+  );
+  await expect(rows).toHaveText(['Destinatario Navegador']);
+  await changeShipmentFilter(
+    () => page.getByLabel('Filtrar por estado', { exact: true }).selectOption('recibido'),
+    { scheduledNear: limaDate(2), status: 'recibido' },
+  );
+  await expect(rows).toHaveText(['Destinatario Delivery Navegador']);
+  await changeShipmentFilter(
+    () => page.getByLabel('Filtrar por estado', { exact: true }).selectOption(''),
+    { scheduledNear: limaDate(2), status: '' },
+  );
+  await expect(rows).toHaveText(agencyFirst);
+  await changeShipmentFilter(
+    () => page.getByLabel('Filtrar por transportista', { exact: true }).selectOption('shalom'),
+    { scheduledNear: limaDate(2), carrierId: 'shalom' },
+  );
+  await expect(rows).toHaveText(['Destinatario Navegador']);
+  await changeShipmentFilter(
+    () => page.getByLabel('Filtrar por transportista', { exact: true }).selectOption(''),
+    { scheduledNear: limaDate(2), carrierId: '' },
+  );
+  await expect(rows).toHaveText(agencyFirst);
+  await changeShipmentFilter(
+    () => page.getByLabel('Filtrar por modalidad', { exact: true }).selectOption('delivery'),
+    { scheduledNear: limaDate(2), deliveryMethod: 'delivery' },
+  );
+  await expect(rows).toHaveText(['Destinatario Delivery Navegador']);
+  await changeShipmentFilter(
+    () => page.getByLabel('Filtrar por modalidad', { exact: true }).selectOption(''),
+    { scheduledNear: limaDate(2), deliveryMethod: '' },
+  );
+  await expect(rows).toHaveText(agencyFirst);
+  await changeShipmentFilter(
+    () => page.getByLabel('Buscar envíos', { exact: true }).fill(reference),
+    { scheduledNear: limaDate(2), q: reference },
+  );
+  await expect(rows).toHaveText(['Destinatario Navegador']);
+  await changeShipmentFilter(() => page.getByLabel('Buscar envíos', { exact: true }).fill(''), {
+    scheduledNear: limaDate(2),
+    q: '',
+  });
+  await expect(rows).toHaveText(agencyFirst);
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+    false,
+    'Tus envíos escritorio con desbordamiento horizontal',
+  );
+  await page.screenshot({ path: 'test-results/shipments-date-desktop.png', fullPage: true });
+  await changeShipmentFilter(
+    () => page.getByRole('button', { name: 'Limpiar fecha', exact: true }).click(),
+    { scheduledNear: '' },
+  );
+  assert.equal(await referenceDate.inputValue(), '');
+  await expect(rows).toHaveText(normalOrder);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await changeShipmentFilter(() => referenceDate.fill(limaDate(2)), {
+    scheduledNear: limaDate(2),
+  });
+  await expect(rows).toHaveText(agencyFirst);
+  assert.equal(await page.locator('.filters input[type=date]').count(), 1);
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+    false,
+    'Tus envíos móvil con desbordamiento horizontal',
+  );
+  await page.screenshot({ path: 'test-results/shipments-date-mobile.png', fullPage: true });
+  await changeShipmentFilter(
+    () => page.getByRole('button', { name: 'Limpiar fecha', exact: true }).click(),
+    { scheduledNear: '' },
+  );
+  await expect(rows).toHaveText(normalOrder);
+  assert.equal(await referenceDate.inputValue(), '');
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(base + '/app/configuracion');
   await page
     .getByLabel('Dirección del remitente', { exact: true })
@@ -285,7 +398,7 @@ try {
   await page.screenshot({ path: 'test-results/landing-mobile.png', fullPage: true });
   assert.deepEqual(errors, [], 'El navegador no debe emitir errores de JavaScript.');
   console.log(
-    'OK: landing y formularios escritorio/móvil, registro, sesión, configuración por empresa, agencia y delivery con calendarios diferentes, D1 antes de wa.me, popup bloqueado y botón manual, cierre sin envío, recarga sin duplicados, cobertura y tarifa opcional, estados y navegación. Sin errores JavaScript ni desbordamientos.',
+    'OK: landing y formularios escritorio/móvil, registro, sesión, configuración por empresa, agencia y delivery con calendarios diferentes, D1 antes de wa.me, popup bloqueado y botón manual, cierre sin envío, recarga sin duplicados, cobertura y tarifa opcional, estados, fecha única por proximidad y limpieza en escritorio/móvil, filtros combinados y navegación. Sin errores JavaScript ni desbordamientos.',
   );
 } catch (e) {
   await page

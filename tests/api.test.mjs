@@ -862,6 +862,261 @@ test('V2: listado filtra por modalidad y fecha programada y conserva aislamiento
   ).body;
   assert.equal(foreign.total, 0);
 });
+test('proximidad ordena todos los envíos antes de paginar y conserva filtros, CSV y aislamiento', async () => {
+  const marker = 'Proximidad ' + randomUUID();
+  const near = '2026-10-30';
+  const quote = (value) =>
+    value == null ? 'NULL' : "'" + String(value).replaceAll("'", "''") + "'";
+  const fixture = (label, scheduledDate, extra = {}) => ({
+    id: randomUUID(),
+    label,
+    scheduledDate,
+    tenantId: a.tenant.id,
+    carrierId: 'shalom',
+    agencyId: 'demo-shalom',
+    deliveryMethod: 'agency',
+    status: 'recibido',
+    ...extra,
+  });
+  const legacy = fixture('histórico sin fecha', null);
+  const pastFar = fixture('anterior lejano', '2026-01-01');
+  const futureFar = fixture('posterior lejano', '2030-01-01');
+  const yesterday = fixture('anterior cercano', '2026-10-29');
+  const exactOlder = fixture('fecha elegida antiguo 100%_\\', near);
+  const future = Array.from({ length: 26 }, (_, index) => {
+    const date = new Date('2026-10-30T12:00:00Z');
+    date.setUTCDate(date.getUTCDate() + index + 1);
+    return fixture('posterior ' + (index + 1), date.toISOString().slice(0, 10));
+  });
+  const exactNewer = fixture('fecha elegida reciente', near);
+  const undatedNewer = fixture('sin fecha reciente', null);
+  const main = [
+    legacy,
+    pastFar,
+    futureFar,
+    yesterday,
+    exactOlder,
+    ...future,
+    exactNewer,
+    undatedNewer,
+  ];
+  const cancelled = fixture('cancelado', near, { status: 'cancelado' });
+  const otherCarrier = fixture('otro transportista', near, {
+    carrierId: 'olva',
+    agencyId: 'demo-olva',
+  });
+  const delivery = fixture('delivery', near, {
+    deliveryMethod: 'delivery',
+    carrierId: null,
+    agencyId: null,
+  });
+  const foreign = fixture('otra empresa', near, { tenantId: b.tenant.id });
+  const fixtures = [...main, cancelled, otherCarrier, delivery, foreign];
+  const previousUsage = new Map();
+  for (const owner of [a, b])
+    previousUsage.set(
+      owner.tenant.id,
+      good(await api('/api/me', { cookie: owner.cookie })).body.subscription.used,
+    );
+  const inserts = fixtures.map((row, index) => {
+    const createdAt = '2026-10-01T00:00:' + String(index).padStart(2, '0') + '.000Z';
+    const columns = [
+      'id',
+      'tenant_id',
+      'reference',
+      'recipient_name',
+      'phone',
+      'department',
+      'province',
+      'district',
+      'carrier_id',
+      'agency_id',
+      'notes',
+      'status',
+      'privacy_version',
+      'idempotency_key',
+      'request_hash',
+      'created_at',
+      'updated_at',
+      'delivery_method',
+      'scheduled_date',
+      'delivery_zone_id',
+      'delivery_address',
+    ];
+    const values = [
+      row.id,
+      row.tenantId,
+      'RN-PROX-' + row.id,
+      marker + ' ' + row.label,
+      '999222333',
+      'Lima',
+      'Lima',
+      'Miraflores',
+      row.carrierId,
+      row.agencyId,
+      'Fixture de proximidad',
+      row.status,
+      'qa',
+      row.id,
+      row.id,
+      createdAt,
+      createdAt,
+      row.deliveryMethod,
+      row.scheduledDate,
+      row.deliveryMethod === 'delivery' ? 'qa-lima' : null,
+      row.deliveryMethod === 'delivery' ? 'Dirección sintética 123' : null,
+    ].map(quote);
+    if (row.deliveryMethod === 'agency') {
+      for (const [offset, column] of [
+        [5, 'department'],
+        [6, 'province'],
+        [7, 'district'],
+      ])
+        values[offset] =
+          '(SELECT ' + column + ' FROM agencies WHERE id=' + quote(row.agencyId) + ')';
+    }
+    return 'INSERT INTO shipments(' + columns.join(',') + ') VALUES(' + values.join(',') + ');';
+  });
+  const base = { q: marker, status: 'recibido', carrierId: 'shalom', deliveryMethod: 'agency' };
+  const path = (params) => '/api/shipments?' + new URLSearchParams(params);
+  const ids = (rows) => rows.map((row) => row.id);
+  const expected = [
+    exactNewer,
+    exactOlder,
+    ...future,
+    futureFar,
+    yesterday,
+    pastFar,
+    undatedNewer,
+    legacy,
+  ];
+  try {
+    const fixturePath = join(configDir, 'proximity-fixtures.sql');
+    writeFileSync(fixturePath, inserts.join('\n'));
+    wrangler(['d1', 'execute', 'rutanova-test-db', '--local', '--file', fixturePath]);
+    const pages = [];
+    for (const page of [1, 2]) {
+      const response = good(
+        await api(path({ ...base, scheduledNear: near, page, pageSize: 25 }), { cookie: a.cookie }),
+      ).body;
+      assert.equal(
+        response.total,
+        main.length,
+        'La proximidad no elimina fechas diferentes ni registros históricos.',
+      );
+      assert.equal(response.page, page);
+      assert.equal(response.pageSize, 25);
+      pages.push(...response.shipments);
+    }
+    assert.deepEqual(
+      ids(pages),
+      ids(expected),
+      'Fecha elegida, todas las posteriores, anteriores cercanas y sin fecha al final, incluso entre páginas.',
+    );
+    assert.equal(
+      new Set(ids(pages)).size,
+      main.length,
+      'Las páginas no repiten ni pierden registros.',
+    );
+    const habitual = good(await api(path(base), { cookie: a.cookie })).body.shipments;
+    const cleared = good(await api(path({ ...base, scheduledNear: '' }), { cookie: a.cookie })).body
+      .shipments;
+    assert.deepEqual(ids(habitual), ids([...main].reverse()));
+    assert.deepEqual(
+      ids(cleared),
+      ids(habitual),
+      'Limpiar la fecha recupera el orden habitual por creación.',
+    );
+    const alphabetic = good(
+      await api(path({ ...base, scheduledNear: near, sort: 'recipientName', direction: 'asc' }), {
+        cookie: a.cookie,
+      }),
+    ).body.shipments;
+    assert.deepEqual(
+      ids(alphabetic.slice(0, 2)),
+      [exactOlder.id, exactNewer.id],
+      'El orden habitual resuelve los empates de fecha.',
+    );
+    const nameOrder = { ...base, sort: 'recipientName', direction: 'asc' };
+    const namedHabitual = good(await api(path(nameOrder), { cookie: a.cookie })).body.shipments;
+    const namedCleared = good(
+      await api(path({ ...nameOrder, scheduledNear: '' }), { cookie: a.cookie }),
+    ).body.shipments;
+    assert.deepEqual(ids(namedCleared), ids(namedHabitual), 'Limpiar conserva el orden elegido.');
+    const longSearch = (marker + ' ' + exactOlder.label).toUpperCase();
+    assert.ok(
+      Buffer.byteLength(longSearch, 'utf8') > 50,
+      'La búsqueda supera el límite de LIKE de D1.',
+    );
+    for (const [filter, row] of [
+      [{ status: 'cancelado' }, cancelled],
+      [{ carrierId: 'olva' }, otherCarrier],
+      [{ deliveryMethod: 'delivery' }, delivery],
+      [{ q: longSearch }, exactOlder],
+    ]) {
+      const response = await api(path({ q: marker, scheduledNear: near, ...filter }), {
+        cookie: a.cookie,
+      });
+      assert.equal(response.status, 200, JSON.stringify({ filter, body: response.body }));
+      const filtered = response.body;
+      assert.equal(filtered.total, 1);
+      assert.deepEqual(ids(filtered.shipments), [row.id]);
+    }
+    const otherTenant = good(
+      await api(path({ q: marker, scheduledNear: near, tenant_id: a.tenant.id }), {
+        cookie: b.cookie,
+      }),
+    ).body;
+    assert.equal(otherTenant.total, 1);
+    assert.deepEqual(ids(otherTenant.shipments), [foreign.id]);
+    const csv = good(
+      await api(
+        '/api/exports/shipments.csv?' + new URLSearchParams({ ...base, scheduledNear: near }),
+        { cookie: a.cookie },
+      ),
+    );
+    const references = csv.body
+      .split('\r\n')
+      .slice(1)
+      .map((line) => line.split(',')[0].replaceAll('"', ''));
+    assert.deepEqual(
+      references,
+      expected.map((row) => 'RN-PROX-' + row.id),
+      'La exportación conserva el mismo orden completo.',
+    );
+  } finally {
+    sql(
+      'DELETE FROM shipments WHERE id IN (' +
+        fixtures.map((row) => quote(row.id)).join(',') +
+        ');' +
+        [...previousUsage]
+          .map(
+            ([tenantId, used]) =>
+              'UPDATE monthly_usage SET used=' +
+              used +
+              ' WHERE tenant_id=' +
+              quote(tenantId) +
+              " AND month=strftime('%Y-%m','now','-5 hours');",
+          )
+          .join(''),
+    );
+  }
+});
+
+test('proximidad rechaza fechas inexistentes, formatos ambiguos e intentos de SQL', async () => {
+  for (const scheduledNear of [
+    '2026-02-30',
+    '2026-13-01',
+    '30/10/2026',
+    '2026-10-30T00:00:00Z',
+    "2026-10-30' OR 1=1--",
+  ]) {
+    const query = new URLSearchParams({ scheduledNear });
+    good(await api('/api/shipments?' + query, { cookie: a.cookie }), 422);
+    good(await api('/api/exports/shipments.csv?' + query, { cookie: a.cookie }), 422);
+  }
+});
+
 function xlsxFixture(rows, formula = false) {
   const escape = (value) =>
     String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');

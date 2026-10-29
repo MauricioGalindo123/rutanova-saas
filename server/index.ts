@@ -404,7 +404,7 @@ app.get('/api/shipments', async (c) => {
   const result = await c.env.DB.prepare(
     `${shipmentSelect} WHERE ${filters.where} ORDER BY ${filters.order} LIMIT ? OFFSET ?`,
   )
-    .bind(...filters.values, pageSize, (page - 1) * pageSize)
+    .bind(...filters.values, ...filters.orderValues, pageSize, (page - 1) * pageSize)
     .all();
   const total = await c.env.DB.prepare(
     `SELECT COUNT(*) AS total FROM shipments s WHERE ${filters.where}`,
@@ -623,7 +623,7 @@ app.get('/api/exports/shipments.csv', async (c) => {
   const rows = await c.env.DB.prepare(
     `${shipmentSelect} WHERE ${filters.where} ORDER BY ${filters.order} LIMIT 10000`,
   )
-    .bind(...filters.values)
+    .bind(...filters.values, ...filters.orderValues)
     .all<Record<string, unknown>>();
   const columns = [
     'reference',

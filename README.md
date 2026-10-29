@@ -108,7 +108,7 @@ En **Configuración**, cada empresa elige sus transportistas, activa delivery y 
 
 Cerrar WhatsApp sin enviar no elimina el registro. Regresar o actualizar la confirmación no crea uno nuevo. Los reintentos con la misma clave y contenido devuelven el registro existente; cambiar el contenido con esa clave produce conflicto. WhatsApp no registra estados de envío o entrega. El resumen excluye documento, domicilio, observaciones y enlaces privados; contiene los datos mínimos de coordinación mostrados en la confirmación. El negocio puede volver a abrir el resumen desde el detalle autenticado.
 
-El dashboard y listado conservan estados internos: Recibido, En preparación, Empaquetado, Despachado y Cancelado. Los registros incluyen modalidad, agencia o zona y fecha programada; se pueden filtrar por fecha programada, modalidad, transportista, estado y cliente. Los registros anteriores a esta mejora siguen disponibles y figuran sin fecha programada cuando no la tenían.
+El dashboard y listado conservan estados internos: Recibido, En preparación, Empaquetado, Despachado y Cancelado. Los registros incluyen modalidad, agencia o zona y fecha programada; se pueden filtrar por modalidad, transportista, estado y cliente. En Tus envíos, un único calendario ordena todos los resultados por la fecha programada: primero el día elegido, después todas las fechas posteriores de menor a mayor, luego las anteriores de mayor a menor y al final los envíos sin fecha. El orden se aplica antes de paginar; Limpiar fecha restaura el orden habitual elegido. Los registros anteriores a esta mejora siguen disponibles y figuran sin fecha programada cuando no la tenían.
 
 ## Catálogo CSV y Excel
 
@@ -132,9 +132,9 @@ Si npm devuelve `UNABLE_TO_VERIFY_LEAF_SIGNATURE` en una red con certificados co
 
 ## Resultado de verificación de las mejoras
 
-La suite completa pasó: **33 pruebas** (26 de API con Worker/D1/R2 locales y 7 de calendario, WhatsApp y migraciones). Se verificaron conservación de datos existentes, aislamiento por empresa, restricciones de modalidad/fecha/cobertura, cuotas, codificación wa.me y exclusión de DNI, reintentos, importación transaccional CSV y Excel y rechazo de fórmulas.
+La suite completa pasó: **35 pruebas** (28 de API con Worker/D1/R2 locales y 7 de calendario, WhatsApp y migraciones). Se verificaron conservación de datos existentes, aislamiento por empresa, restricciones de modalidad/fecha/cobertura, cuotas, codificación wa.me y exclusión de DNI, reintentos, importación transaccional CSV y Excel y rechazo de fórmulas. También se verificaron proximidad global entre páginas de 25 registros, fechas anteriores y posteriores, registros sin fecha, limpieza conservando el orden elegido, filtros combinados, exportación CSV y búsquedas literales largas con caracteres especiales.
 
-La prueba de navegador pasó en escritorio y móvil: configuración de WhatsApp, métodos y calendarios, envío por agencia y delivery, persistencia anterior a abrir WhatsApp, ventana emergente bloqueada con botón alternativo, cierre sin enviar, recarga sin duplicados, fechas bloqueadas, filtros y navegación. No hubo errores JavaScript ni desbordamientos horizontales. Las conversaciones de prueba se interceptan y no envían mensajes reales.
+La prueba de navegador pasó en escritorio y móvil: configuración de WhatsApp, métodos y calendarios, envío por agencia y delivery, persistencia anterior a abrir WhatsApp, ventana emergente bloqueada con botón alternativo, cierre sin enviar, recarga sin duplicados, fechas bloqueadas, filtros y navegación. El calendario único de Tus envíos y Limpiar fecha se comprobaron a 1440 px y 390 px, conservando los demás filtros. No hubo errores JavaScript ni desbordamientos horizontales. Las conversaciones de prueba se interceptan y no envían mensajes reales.
 
 TypeScript y la compilación con empaquetado Worker --dry-run pasaron. La instalación reportó cero vulnerabilidades. La migración 0004 se aplicó a D1 local, con copia previa en .local-backups/ (excluida de Git). Los datos anteriores conservan sus fechas históricas; una fecha programada ausente permanece vacía.
 

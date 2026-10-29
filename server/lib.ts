@@ -242,11 +242,11 @@ export function shipmentFilters(c: AppContext, tenantId: string) {
   const values: (string | number)[] = [tenantId];
   const query = c.req.query('q')?.trim().slice(0, 120);
   if (query) {
+    // Literal substring matching avoids D1's 50-byte LIKE pattern limit.
     clauses.push(
-      "(s.recipient_name LIKE ? ESCAPE '\\' OR s.reference LIKE ? ESCAPE '\\' OR s.phone LIKE ? ESCAPE '\\')",
+      '(instr(lower(s.recipient_name),lower(?))>0 OR instr(lower(s.reference),lower(?))>0 OR instr(s.phone,?)>0)',
     );
-    const pattern = `%${query.replace(/[\\%_]/g, '\\$&')}%`;
-    values.push(pattern, pattern, pattern);
+    values.push(query, query, query);
   }
   const status = c.req.query('status');
   if (status) {
@@ -297,5 +297,18 @@ export function shipmentFilters(c: AppContext, tenantId: string) {
     fail(422, 'El rango programado es inválido.');
   const sort = c.req.query('sort') === 'recipientName' ? 's.recipient_name' : 's.created_at';
   const direction = c.req.query('direction') === 'asc' ? 'ASC' : 'DESC';
-  return { where: clauses.join(' AND '), values, order: `${sort} ${direction},s.id ${direction}` };
+  const usualOrder = `${sort} ${direction},s.id ${direction}`;
+  const scheduledNear = c.req.query('scheduledNear');
+  const orderValues: string[] = [];
+  let order = usualOrder;
+  if (scheduledNear) {
+    if (!validDate(scheduledNear)) fail(422, 'Fecha de proximidad inválida.');
+    // Keep every matching shipment: current/future dates, past dates, then unscheduled.
+    order = `CASE WHEN s.scheduled_date>=? THEN 0 WHEN s.scheduled_date<? THEN 1 ELSE 2 END ASC,
+      CASE WHEN s.scheduled_date>=? THEN s.scheduled_date END ASC,
+      CASE WHEN s.scheduled_date<? THEN s.scheduled_date END DESC,
+      ${usualOrder}`;
+    orderValues.push(scheduledNear, scheduledNear, scheduledNear, scheduledNear);
+  }
+  return { where: clauses.join(' AND '), values, order, orderValues };
 }

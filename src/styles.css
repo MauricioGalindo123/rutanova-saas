@@ -2504,6 +2504,11 @@ tbody tr:hover {
   padding: 8px 9px;
   max-width: 180px;
 }
+.shipment-date-help {
+  flex-basis: 100%;
+  color: #8490a3;
+  font-size: 10px;
+}
 .bulk-bar {
   display: flex;
   align-items: center;
