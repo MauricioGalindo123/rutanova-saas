@@ -4,10 +4,7 @@ import {
   ArrowUpRight,
   Check,
   ChevronDown,
-  CircleCheck,
   ClipboardList,
-  Layers3,
-  MapPin,
   Package,
   Route,
   ShieldCheck,
@@ -18,7 +15,6 @@ import {
   Link2,
   LayoutDashboard,
   BarChart3,
-  Settings2,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Logo } from './components';
@@ -99,139 +95,21 @@ export default function Landing() {
             </div>
           </div>
         </div>
-        <div
-          className="hero-visual"
-          aria-label="Vista ilustrativa del producto con datos demostrativos"
-        >
-          <div className="orbit orbit-one" />
-          <div className="orbit orbit-two" />
-          <div className="floating-label">
-            <span className="icon-disc">
-              <CircleCheck size={19} />
-            </span>
-            <div>
-              Todo bajo control<strong>Tu próximo despacho, listo.</strong>
-            </div>
-            <span className="live-dot" />
-          </div>
-          <div className="product-preview">
-            <div className="preview-top">
-              <span className="preview-dots">
-                <i />
-                <i />
-                <i />
-              </span>
-              <span>rutanova · tu espacio de trabajo</span>
-              <ShieldCheck size={13} />
-            </div>
-            <div className="preview-body">
-              <aside className="preview-sidebar">
-                <Logo compact />
-                <span className="mini-nav active">
-                  <LayoutDashboard size={16} />
-                </span>
-                <span className="mini-nav">
-                  <Package size={16} />
-                </span>
-                <span className="mini-nav">
-                  <ClipboardList size={16} />
-                </span>
-                <span className="mini-nav">
-                  <Truck size={16} />
-                </span>
-                <span className="mini-nav bottom">
-                  <Settings2 size={16} />
-                </span>
-              </aside>
-              <div className="preview-content">
-                <div className="preview-kicker">TU OPERACIÓN, EN UN VISTAZO</div>
-                <div className="preview-heading">
-                  <h3>Un buen día para enviar.</h3>
-                  <span className="preview-avatar">N</span>
-                </div>
-                <div className="preview-stats">
-                  <div>
-                    <span>Recibidos</span>
-                    <strong>
-                      24 <Package size={16} />
-                    </strong>
-                    <small>Datos de demostración</small>
-                  </div>
-                  <div>
-                    <span>En preparación</span>
-                    <strong>
-                      08 <Layers3 size={16} />
-                    </strong>
-                    <small>Listos para avanzar</small>
-                  </div>
-                  <div className="orange-stat">
-                    <span>Despachados</span>
-                    <strong>
-                      16 <Truck size={16} />
-                    </strong>
-                    <small>Todo en movimiento</small>
-                  </div>
-                </div>
-                <div className="preview-table">
-                  <div className="preview-table-heading">
-                    <strong>Últimos registros</strong>
-                    <span>
-                      Ver todos <ArrowUpRight size={12} />
-                    </span>
-                  </div>
-                  <div className="preview-row muted">
-                    <span>DESTINATARIO</span>
-                    <span>TRANSPORTISTA</span>
-                    <span>ESTADO</span>
-                  </div>
-                  {[
-                    ['Cliente de ejemplo 01', 'Shalom', 'Empaquetado'],
-                    ['Cliente de ejemplo 02', 'Marvisur', 'Recibido'],
-                    ['Cliente de ejemplo 03', 'Olva Courier', 'En preparación'],
-                  ].map((r, i) => (
-                    <div className="preview-row" key={r[0]}>
-                      <span>
-                        <i className="preview-client">{i + 1}</i>
-                        {r[0]}
-                      </span>
-                      <span>{r[1]}</span>
-                      <b className={'mini-badge color-' + i}>{r[2]}</b>
-                    </div>
-                  ))}
-                </div>
-                <div className="preview-foot">
-                  <span className="live-dot" /> Información organizada. Decisiones más simples.
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="route-card">
-            <div className="route-card-top">
-              <div className="icon-disc orange">
-                <Route size={23} />
-              </div>
-              <div>
-                <small>UN FORMULARIO. MUCHAS POSIBILIDADES.</small>
-                <strong>Tu negocio, conectado.</strong>
-              </div>
-              <ArrowUpRight size={20} />
-            </div>
-            <div className="route-line">
-              <span />
-              <i />
-              <i />
-              <i />
-              <span>
-                <MapPin size={16} />
-              </span>
-            </div>
-            <div className="route-card-bottom">
-              <span>Tus clientes</span>
-              <span>Tu próximo destino</span>
-            </div>
-          </div>
-          <span className="preview-note">Vista ilustrativa · datos de demostración</span>
-        </div>
+
+
+<div className="hero-visual hero-visual-map">
+  <img
+    src="/rutanova-mapa-integrado.webp"
+    alt="Mapa de rutas de envíos de RutaNova en Perú"
+    className="hero-map-image"
+    width={1672}
+    height={941}
+    loading="eager"
+    decoding="async"
+  />
+</div>
+
+
       </section>
       <section className="carriers-strip">
         <div className="wrap">

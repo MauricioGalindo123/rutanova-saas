@@ -4413,3 +4413,61 @@ th {
     width: 100%;
   }
 }
+
+
+
+/* Mapa integrado RutaNova */
+
+.hero .hero-visual.hero-visual-map {
+  position: relative;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  transform: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  overflow: visible;
+}
+
+.hero .hero-visual-map .hero-map-image {
+  display: block;
+  flex: 0 0 auto;
+  width: 150%;
+  max-width: none;
+  height: auto;
+  object-fit: contain;
+  transform: translateX(-15%);
+}
+
+/* Pantallas medianas */
+@media (min-width: 901px) and (max-width: 1180px) {
+  .hero .hero-visual-map .hero-map-image {
+    width: 140%;
+    transform: translateX(-12%);
+  }
+}
+
+/* Tablets y celulares */
+@media (max-width: 900px) {
+  .hero .hero-visual.hero-visual-map {
+    width: 100%;
+    height: auto;
+    margin: 0;
+    transform: none;
+    justify-content: center;
+  }
+
+  .hero .hero-visual-map .hero-map-image {
+    width: 112%;
+    max-width: none;
+    transform: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .hero .hero-visual-map .hero-map-image {
+    width: 120%;
+  }
+}
