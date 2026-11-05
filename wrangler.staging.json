@@ -4,7 +4,7 @@
   "main": "server/index.ts",
   "compatibility_date": "2026-10-28",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true,
+  "workers_dev": false,
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
@@ -19,16 +19,28 @@
       "migrations_dir": "migrations"
     }
   ],
-  "r2_buckets": [{ "binding": "FILES", "bucket_name": "rutanova-staging-files" }],
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "rutanova-staging-files"
+    }
+  ],
   "vars": {
     "ENVIRONMENT": "production",
-    "APP_ORIGIN": "https://rutanova-staging.REPLACE_SUBDOMAIN.workers.dev",
-    "BETTER_AUTH_URL": "https://rutanova-staging.REPLACE_SUBDOMAIN.workers.dev",
+    "APP_ORIGIN": "https://rutanova-staging.tiendamm.workers.dev",
+    "BETTER_AUTH_URL": "https://rutanova-staging.tiendamm.workers.dev",
     "RETENTION_MODE": "dry-run",
     "RUTANOVA_COMMERCIAL_WHATSAPP": "51924868826",
     "LOGISTICS_CATALOG_CACHE_APPROVED": "false",
     "LOGISTICS_LICENSE_REFERENCE": ""
   },
-  "observability": { "enabled": false },
-  "triggers": { "crons": ["0 * * * *"] }
+  "observability": {
+    "enabled": false
+  },
+  "triggers": {
+    "crons": []
+  },
+  "account_id": "55dfd9d16af8272ce9a973331b648c83",
+  "preview_urls": false,
+  "routes": []
 }

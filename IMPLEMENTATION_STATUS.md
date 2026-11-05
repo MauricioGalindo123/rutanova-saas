@@ -14,3 +14,7 @@ Actualizado: 4 de noviembre de 2026. Proyecto: C:/BD/RutaNova-SaaS/rutanova-saas
 ## Fase logística y staging — 05/11/2026
 
 Integración backend preparada y bloqueada sin clave/licencia, selección sin distrito obligatorio, promoción central autorizada 51924868826, corte por minuto y configuración exclusiva staging. Ver docs/LOGISTICS_STAGING_REPORT.md, LOGISTICS.md y STAGING_SETUP.md. RUC/login/WhatsApp de tenants y mapa conservados; retención dry-run. No se creó servicio remoto, contrató proveedor ni activó facturación. La clave y permiso de catálogo, correo, Turnstile y validación de sesión/recursos siguen pendientes del propietario.
+
+## Autenticación Cloudflare verificada — 05/11/2026
+
+Wrangler OAuth válido. Se verificaron solo metadatos: existen Worker/D1 mm-barber-supply, sin recursos RutaNova todavía. Se fijó account_id, origen futuro rutanova-staging.tiendamm.workers.dev, workers_dev=false, preview_urls=false, routes=[] y cron vacío. Preflight ahora valida UUID+nombre D1 y no consulta SQL si falla identidad/Worker/secretos. Billing API403: plan y creación de D1 pendientes de confirmación del propietario; R2 y cualquier gasto requieren autorización. Ver docs/CLOUDFLARE_NEXT_STEPS.md. No se modificaron recursos ajenos ni se publicó un Worker.

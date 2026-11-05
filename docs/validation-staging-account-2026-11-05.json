@@ -1,0 +1,49 @@
+{
+  "date": "2026-11-05",
+  "authentication": {
+    "wranglerWhoami": "success",
+    "mode": "OAuth",
+    "tokenPrinted": false
+  },
+  "account": "55dfd9d16af8272ce9a973331b648c83",
+  "readOnlyInventory": {
+    "existingWorkerNames": ["mm-barber-supply"],
+    "existingD1Names": ["mm-barber-supply"],
+    "unrelatedDatabaseRowsRead": false,
+    "unrelatedResourcesModified": false
+  },
+  "billing": {
+    "subscriptionQueryStatus": 403,
+    "planVerified": false,
+    "standardUsageModelIsNotPlanEvidence": true
+  },
+  "prepared": {
+    "worker": "rutanova-staging",
+    "database": "rutanova-staging-db",
+    "bucketReserved": "rutanova-staging-files",
+    "futureHostname": "rutanova-staging.tiendamm.workers.dev",
+    "workersDev": false,
+    "previewUrls": false,
+    "routes": [],
+    "crons": [],
+    "retention": "dry-run"
+  },
+  "created": {
+    "worker": false,
+    "d1": false,
+    "r2": false,
+    "subscriptions": false
+  },
+  "validation": {
+    "newIsolationTests": 5,
+    "passed": 5,
+    "failed": 0,
+    "stagingBuild": "passed; dry-run only",
+    "readiness": "configuration safe; deployment blocked by pending approvals and controls"
+  },
+  "pending": [
+    "Owner confirmation of Workers plan and permission for empty D1.",
+    "Explicit authorization before R2 or chargeable services.",
+    "Turnstile, mail, catalogue licence/key and legal identity."
+  ]
+}
