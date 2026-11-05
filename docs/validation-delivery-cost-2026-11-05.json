@@ -1,0 +1,111 @@
+{
+  "date": "2026-11-05",
+  "scope": "Delivery propio: public prices withheld; cost pending business confirmation",
+  "status": "prepared-for-staging-not-deployed",
+  "publicFormNotice": "Costo de delivery por confirmar. El negocio te informará el costo de entrega según tu dirección.",
+  "confirmationAndWhatsApp": "Costo del delivery: pendiente de confirmación por el negocio",
+  "validation": {
+    "automatedTestsPassed": 105,
+    "automatedTestsFailed": 0,
+    "skipped": 0,
+    "normalBuildDryRun": true,
+    "stagingBuildDryRun": true,
+    "browserSuites": {
+      "browser-check.mjs": "passed",
+      "browser-logistics-check.mjs": "passed",
+      "browser-turnstile-check.mjs": "passed",
+      "browser-delivery-cost-check.mjs": "passed"
+    },
+    "browserCases": [
+      {
+        "view": "desktop",
+        "internalFeeCents": null,
+        "noPublicPrices": true,
+        "saved": true,
+        "pendingConfirmationAndWhatsApp": true,
+        "reloadedConfirmation": true
+      },
+      {
+        "view": "desktop",
+        "internalFeeCents": 0,
+        "noPublicPrices": true,
+        "saved": true,
+        "pendingConfirmationAndWhatsApp": true,
+        "reloadedConfirmation": true
+      },
+      {
+        "view": "desktop",
+        "internalFeeCents": 1250,
+        "noPublicPrices": true,
+        "saved": true,
+        "pendingConfirmationAndWhatsApp": true,
+        "reloadedConfirmation": true
+      },
+      {
+        "view": "mobile",
+        "internalFeeCents": null,
+        "noPublicPrices": true,
+        "saved": true,
+        "pendingConfirmationAndWhatsApp": true,
+        "reloadedConfirmation": true
+      },
+      {
+        "view": "mobile",
+        "internalFeeCents": 0,
+        "noPublicPrices": true,
+        "saved": true,
+        "pendingConfirmationAndWhatsApp": true,
+        "reloadedConfirmation": true
+      },
+      {
+        "view": "mobile",
+        "internalFeeCents": 1250,
+        "noPublicPrices": true,
+        "saved": true,
+        "pendingConfirmationAndWhatsApp": true,
+        "reloadedConfirmation": true
+      }
+    ],
+    "visualScreenshotsReviewed": true
+  },
+  "publicApi": {
+    "zoneFeeCentsOmitted": true,
+    "deliveryConfirmationFeeOmitted": true,
+    "idempotentConfirmationFeeOmitted": true,
+    "clientSuppliedFeeRejected": true
+  },
+  "persistence": {
+    "unknownRemainsNull": true,
+    "explicitZeroRemainsZero": true,
+    "configuredFeePreserved": true,
+    "zoneChangePreservesNullAndZero": true,
+    "internalZoneSettingsUnchanged": true,
+    "schemaChanged": false,
+    "migrationsRequired": false
+  },
+  "preserved": {
+    "agencyMethod": true,
+    "optionalRuc": true,
+    "calendar": true,
+    "brandStyles": true,
+    "mapSha256": "4369c90428ca3f3d6f1ce4ad1cb1addfd9a78d1c691d39597d09c045e86308da",
+    "authenticationAndStagingGate": true,
+    "tenantIsolation": true
+  },
+  "environment": {
+    "localOnly": true,
+    "realBackendAndD1": true,
+    "realTurnstileProvider": false,
+    "realMessagesSent": 0,
+    "remoteMigrationsApplied": false,
+    "workerDeployed": false,
+    "paidServicesActivated": false,
+    "otherProjectResourcesModified": false
+  },
+  "localScreenshots": [
+    "test-results/delivery-cost-form-desktop.png",
+    "test-results/delivery-cost-form-mobile.png",
+    "test-results/delivery-cost-confirmation-desktop.png",
+    "test-results/delivery-cost-confirmation-mobile.png"
+  ]
+}

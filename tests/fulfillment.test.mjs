@@ -149,6 +149,40 @@ test('WhatsApp normaliza país y teléfono, codifica Unicode y no incorpora DNI 
   assert.ok(!/WhatsApp (entregado|enviado)/i.test(message));
 });
 
+test('resumen delivery indica costo pendiente para tarifa desconocida, cero o configurada; agencia conserva su resumen', () => {
+  const shipment = {
+    reference: 'RN-COST-PENDING',
+    recipientName: 'Cliente sintético',
+    phone: '999111222',
+    department: 'Lima',
+    province: 'Lima',
+    district: 'Miraflores',
+    scheduledDate: '2026-11-06',
+    status: 'recibido',
+    carrierName: 'Shalom',
+    agencyName: 'Agencia DEMO',
+  };
+  const pending = 'Costo del delivery: pendiente de confirmación por el negocio';
+  for (const deliveryFeeCents of [null, 0, 1250]) {
+    const summary = buildShipmentSummary('Negocio sintético', {
+      ...shipment,
+      deliveryMethod: 'delivery',
+      deliveryFeeCents,
+    });
+    assert.ok(summary.includes(pending));
+    assert.doesNotMatch(summary, /S\/|12[.,]50|0[.,]00/);
+    assert.equal(
+      new URL(buildWhatsAppUrl('51', '999444555', summary)).searchParams.get('text'),
+      summary,
+    );
+  }
+  const agency = buildShipmentSummary('Negocio sintético', {
+    ...shipment,
+    deliveryMethod: 'agency',
+  });
+  assert.ok(agency.includes('Agencia: Agencia DEMO'));
+  assert.ok(!agency.includes(pending));
+});
 test('migración V2 conserva filas existentes, asociaciones, cuotas e invariantes', () => {
   const db = new DatabaseSync(':memory:');
   try {

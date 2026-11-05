@@ -13,7 +13,13 @@ import {
 } from 'lucide-react';
 import { Field, Logo, Notice, Spinner, useLoad, useDebouncedValue } from './components';
 import { api, json, ApiError, type Agency, type Carrier, type WhatsAppSummary } from './lib/api';
-import { availability, defaultFulfillment, type FulfillmentSettings } from '../shared/fulfillment';
+import {
+  availability,
+  defaultFulfillment,
+  DELIVERY_COST_NOTICE,
+  DELIVERY_COST_PENDING,
+  type PublicFulfillmentSettings,
+} from '../shared/fulfillment';
 import FulfillmentCalendar from './FulfillmentCalendar';
 import { TurnstileChallenge } from './TurnstileChallenge';
 interface SubmissionProtection {
@@ -38,7 +44,7 @@ interface PublicData {
     slug: string;
     phone: string;
     logoUrl?: string;
-    fulfillment: FulfillmentSettings;
+    fulfillment: PublicFulfillmentSettings;
   };
   serverNow: string;
   carriers: Carrier[];
@@ -51,6 +57,13 @@ function storedReference(key: string): string {
     return sessionStorage.getItem(key + ':reference') || '';
   } catch {
     return '';
+  }
+}
+function storedDelivery(key: string): boolean {
+  try {
+    return sessionStorage.getItem(key + ':deliveryMethod') === 'delivery';
+  } catch {
+    return false;
   }
 }
 function storedRetry(key: string): { signature: string; key: string } {
@@ -88,11 +101,15 @@ export default function PublicForm() {
   const [agencyPage, setAgencyPage] = useState(1);
   const [selectedAgency, setSelectedAgency] = useState<Agency | null>(null);
   const [confirmation, setConfirmation] = useState(() => storedReference(storageKey));
+  const [confirmationDelivery, setConfirmationDelivery] = useState(() =>
+    storedDelivery(storageKey),
+  );
   const [summary, setSummary] = useState<WhatsAppSummary | null>(null);
   const [copyStatus, setCopyStatus] = useState('');
   const retry = useRef(storedRetry(storageKey));
   useEffect(() => {
     setConfirmation(storedReference(storageKey));
+    setConfirmationDelivery(storedDelivery(storageKey));
     setSummary(null);
     setLocation(emptyLocation);
     setMethod('');
@@ -274,9 +291,11 @@ export default function PublicForm() {
       );
       protection.current = null;
       setConfirmation(result.shipment.reference);
+      setConfirmationDelivery(body.deliveryMethod === 'delivery');
       setSummary(result.whatsapp);
       try {
         sessionStorage.setItem(storageKey + ':reference', result.shipment.reference);
+        sessionStorage.setItem(storageKey + ':deliveryMethod', body.deliveryMethod);
       } catch {
         /* The saved record remains valid without browser storage. */
       }
@@ -309,6 +328,7 @@ export default function PublicForm() {
   function restart() {
     try {
       sessionStorage.removeItem(storageKey + ':reference');
+      sessionStorage.removeItem(storageKey + ':deliveryMethod');
       sessionStorage.removeItem(storageKey + ':retry');
     } catch {
       /* Memory state is sufficient to start a new request. */
@@ -317,6 +337,7 @@ export default function PublicForm() {
     setFieldErrors({});
     setSubmitError('');
     setConfirmation('');
+    setConfirmationDelivery(false);
     setSummary(null);
     setCopyStatus('');
     setDocumentType('');
@@ -386,6 +407,7 @@ export default function PublicForm() {
             </div>
             <h2>¡Envío registrado!</h2>
             <p>El negocio ya tiene la información de tu envío.</p>
+            {confirmationDelivery && <p>{DELIVERY_COST_PENDING}</p>}
             <div className="reference-box">
               <small>TU CÓDIGO DE REGISTRO</small>
               <strong>{confirmation}</strong>
@@ -703,14 +725,7 @@ export default function PublicForm() {
                           placeholder="Un punto de referencia para encontrar tu domicilio"
                         />
                       </Field>
-                      {zone && (
-                        <Notice>
-                          {zone.feeCents == null
-                            ? 'Este negocio coordinará contigo el costo de delivery.'
-                            : 'Tarifa de delivery para esta zona: S/ ' +
-                              (zone.feeCents / 100).toFixed(2)}
-                        </Notice>
-                      )}
+                      <Notice>{DELIVERY_COST_NOTICE}</Notice>
                     </>
                   ) : (
                     <>

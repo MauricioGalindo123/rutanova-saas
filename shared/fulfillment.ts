@@ -1,5 +1,8 @@
 import { z } from 'zod';
 export const TIME_ZONE = 'America/Lima' as const;
+export const DELIVERY_COST_NOTICE =
+  'Costo de delivery por confirmar. El negocio te informará el costo de entrega según tu dirección.';
+export const DELIVERY_COST_PENDING = 'Costo del delivery: pendiente de confirmación por el negocio';
 export function validDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + 'T12:00:00Z');
@@ -119,6 +122,12 @@ export const fulfillmentSchema = z
   })
   .strict();
 export type FulfillmentSettings = z.infer<typeof fulfillmentSchema>;
+// Public coverage never includes the business's internal delivery fees.
+export type PublicFulfillmentSettings = Omit<FulfillmentSettings, 'delivery'> & {
+  delivery: Omit<FulfillmentSettings['delivery'], 'zones'> & {
+    zones: Omit<DeliveryZone, 'feeCents'>[];
+  };
+};
 export function defaultSchedule(): Schedule {
   return {
     weekdays: [1, 2, 3, 4, 5, 6, 7],
@@ -229,6 +238,7 @@ export function buildShipmentSummary(tenantName: string, s: SummaryShipment): st
     `Provincia: ${s.province}`,
     `Distrito: ${s.district}`,
     delivery ? `Zona de entrega: ${s.district}` : `Agencia: ${s.agencyName || 'Sin agencia'}`,
+    ...(delivery ? [DELIVERY_COST_PENDING] : []),
     `${delivery ? 'Entrega programada (sujeta a confirmación)' : 'Fecha de despacho a la transportista'}: ${formatScheduledDate(s.scheduledDate)}`,
     `Estado: ${labels[s.status] || s.status}`,
     '',

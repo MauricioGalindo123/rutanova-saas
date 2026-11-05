@@ -153,6 +153,7 @@ async function confirmation(c: AppContext, tenant: TenantRow, shipmentId: string
   if (!saved) fail(404, 'Registro no encontrado.');
   // Only this response carries confirmation data. There is no unauthenticated lookup by ID.
   const { documentNumber: _number, documentType: _type, ...safe } = saved;
+  if (saved.deliveryMethod === 'delivery') delete safe.deliveryFeeCents;
   return { shipment: safe, whatsapp: whatsappFor(tenant, saved) };
 }
 export function registerFulfillment(app: Hono<AppEnvironment>) {
@@ -176,7 +177,13 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
         slug: tenant.slug,
         phone: tenant.phone,
         logoUrl: tenant.logo_key ? `/api/logos/${tenant.id}` : null,
-        fulfillment,
+        fulfillment: {
+          ...fulfillment,
+          delivery: {
+            ...fulfillment.delivery,
+            zones: fulfillment.delivery.zones.map(({ feeCents: _feeCents, ...zone }) => zone),
+          },
+        },
       },
       submissionProtection: await submissionProtection(c, tenant.id),
       serverNow: new Date().toISOString(),

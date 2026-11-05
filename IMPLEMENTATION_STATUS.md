@@ -57,3 +57,7 @@ Propietario autorizó migraciones D1 y Worker con acceso restringido, publicaci�
 ## Propuesta de demo compartible — 05/11/2026
 
 Propietario confirmó acceso a la barrera privada tras separar sus credenciales de la contraseña SaaS. Solicita una demo por invitación sin acceso administrativo. Alcance revisable en docs/SHAREABLE_DEMO_PROPOSAL_2026-11-05.md: Worker y D1 propios, fichas sintéticas e invitaciones temporales; cuenta exclusiva si se exige separar también cuotas de M&M. Propuesta únicamente, sin cambios de código/acceso ni recursos nuevos. Turnstile positivo en navegador habitual continúa pendiente.
+
+## Delivery propio sin precios públicos — 05/11/2026
+
+Corrección implementada y preparada para staging, sin despliegue remoto. Formulario solo con aviso de costo por confirmar; confirmación y WhatsApp con costo pendiente. Tarifas omitidas en respuestas públicas y conservadas en configuración/D1 privada, distinguiendo null,0 e importe. 105/105 pruebas, cuatro suites de navegador y seis escenarios de costo escritorio/móvil aprobados, más builds normal/staging dry-run. Agencia, RUC, calendario, mapa, diseño y seguridad conservados. Detalle en docs/DELIVERY_COST_PRIVACY_2026-11-05.md.

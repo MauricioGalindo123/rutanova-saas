@@ -662,6 +662,13 @@ const settings = () => ({
         district: 'Santiago de Surco',
         feeCents: 1250,
       },
+      {
+        id: 'qa-barranco',
+        department: 'Lima',
+        province: 'Lima',
+        district: 'Barranco',
+        feeCents: 0,
+      },
     ],
     schedule: allDays(),
   },
@@ -683,7 +690,12 @@ const deliveryPayload = (zoneId = 'qa-lima') => ({
   deliveryZoneId: zoneId,
   department: 'Lima',
   province: 'Lima',
-  district: zoneId === 'qa-surco' ? 'Santiago de Surco' : 'Miraflores',
+  district:
+    zoneId === 'qa-surco'
+      ? 'Santiago de Surco'
+      : zoneId === 'qa-barranco'
+        ? 'Barranco'
+        : 'Miraflores',
   deliveryAddress: 'Dirección sintética 123',
   deliveryReference: 'Referencia sintética',
   notes: 'Datos sintéticos de delivery',
@@ -721,6 +733,19 @@ test('V2: WhatsApp y calendarios se guardan por empresa con validación de confi
     );
 });
 
+test('delivery: configuración pública omite precios y configuración interna conserva null, cero e importe', async () => {
+  const config = good(await api('/api/public/' + a.tenant.slug)).body.tenant.fulfillment;
+  assert.equal(config.delivery.zones.length, 3);
+  for (const zone of config.delivery.zones) {
+    assert.equal(Object.hasOwn(zone, 'feeCents'), false);
+    assert.ok(zone.id && zone.department && zone.province && zone.district);
+  }
+  const internal = good(await api('/api/tenant', { cookie: a.cookie })).body.tenant.fulfillment;
+  assert.deepEqual(
+    internal.delivery.zones.map((zone) => zone.feeCents),
+    [null, 1250, 0],
+  );
+});
 test('V2: wa.me usa registro persistido, codifica Unicode y omite DNI y enlaces privados', async () => {
   const result = good(
     await submit(a, {
@@ -804,29 +829,38 @@ test('V2: backend rechaza fechas pasadas, bloqueos, vacaciones, anticipación y 
   await configure(a, settings());
 });
 
-test('V2: delivery valida cobertura y conserva tarifa nula o configurada sin agencias', async () => {
-  const free = good(await submit(a, deliveryPayload()), 201).body;
+test('V2: delivery conserva null, cero e importe internamente y confirma costo pendiente sin precios públicos', async () => {
+  const unknown = good(await submit(a, deliveryPayload()), 201).body;
   const paid = good(await submit(a, deliveryPayload('qa-surco')), 201).body;
-  for (const created of [free, paid]) {
+  const zero = good(await submit(a, deliveryPayload('qa-barranco')), 201).body;
+  const pending = 'Costo del delivery: pendiente de confirmación por el negocio';
+  for (const [created, fee] of [
+    [unknown, null],
+    [zero, 0],
+    [paid, 1250],
+  ]) {
     const saved = good(await api('/api/shipments/' + created.shipment.id, { cookie: a.cookie }))
       .body.shipment;
     assert.equal(saved.deliveryMethod, 'delivery');
     assert.equal(saved.carrierId, null);
     assert.equal(saved.agencyId, null);
     assert.equal(saved.deliveryAddress, 'Dirección sintética 123');
-    assert.match(created.whatsapp.message, /Delivery/);
-    assert.ok(!created.whatsapp.message.includes('Agencia:'));
+    assert.equal(saved.deliveryFeeCents, fee);
+    assert.equal(Object.hasOwn(created.shipment, 'deliveryFeeCents'), false);
+    assert.ok(created.whatsapp.message.includes(pending));
+    assert.doesNotMatch(created.whatsapp.message, /S\/|12[.,]50|0[.,]00|Agencia:/);
+    assert.equal(new URL(created.whatsapp.url).searchParams.get('text'), created.whatsapp.message);
+    const recovered = good(
+      await api('/api/shipments/' + saved.id + '/whatsapp', { cookie: a.cookie }),
+    ).body;
+    assert.equal(recovered.message, created.whatsapp.message);
   }
-  assert.equal(
-    good(await api('/api/shipments/' + free.shipment.id, { cookie: a.cookie })).body.shipment
-      .deliveryFeeCents,
-    null,
-  );
-  assert.equal(
-    good(await api('/api/shipments/' + paid.shipment.id, { cookie: a.cookie })).body.shipment
-      .deliveryFeeCents,
-    1250,
-  );
+  const key = randomUUID();
+  const first = good(await submit(a, deliveryPayload('qa-barranco'), key), 201).body;
+  const retry = good(await submit(a, deliveryPayload('qa-barranco'), key)).body;
+  assert.equal(retry.shipment.id, first.shipment.id);
+  assert.equal(Object.hasOwn(retry.shipment, 'deliveryFeeCents'), false);
+  assert.equal(retry.whatsapp.message, first.whatsapp.message);
   invalid(await submit(a, deliveryPayload('no-existe')));
   invalid(await submit(a, { ...deliveryPayload(), district: 'Distrito fuera de cobertura' }));
   invalid(await submit(a, { ...deliveryPayload(), carrierId: 'shalom', agencyId: 'demo-shalom' }));
@@ -837,6 +871,31 @@ test('V2: delivery valida cobertura y conserva tarifa nula o configurada sin age
       deliveryAddress: 'Mezcla inválida',
     }),
   );
+  // The internal editing path preserves real zero and unknown instead of coalescing them.
+  const path = '/api/shipments/' + paid.shipment.id;
+  good(await api(path, { method: 'PATCH', cookie: a.cookie, data: { status: 'preparacion' } }));
+  assert.equal(good(await api(path, { cookie: a.cookie })).body.shipment.deliveryFeeCents, 1250);
+  for (const [zoneId, district, expected] of [
+    ['qa-barranco', 'Barranco', 0],
+    ['qa-lima', 'Miraflores', null],
+  ]) {
+    good(
+      await api(path, {
+        method: 'PATCH',
+        cookie: a.cookie,
+        data: { deliveryZoneId: zoneId, district },
+      }),
+    );
+    assert.equal(
+      good(await api(path, { cookie: a.cookie })).body.shipment.deliveryFeeCents,
+      expected,
+    );
+  }
+});
+
+test('delivery: el cliente no puede introducir ni convertir una tarifa desconocida en cero', async () => {
+  for (const field of ['feeCents', 'deliveryFeeCents'])
+    invalid(await submit(a, { ...deliveryPayload(), [field]: 0 }));
 });
 
 test('V2: calendarios por modalidad y métodos habilitados se aplican en servidor y público', async () => {
