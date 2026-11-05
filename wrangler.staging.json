@@ -15,7 +15,7 @@
     {
       "binding": "DB",
       "database_name": "rutanova-staging-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "6d0ef446-60bf-4528-b14e-8b6d16dbcfd1",
       "migrations_dir": "migrations"
     }
   ],

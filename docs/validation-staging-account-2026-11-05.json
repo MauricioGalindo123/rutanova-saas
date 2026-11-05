@@ -7,15 +7,22 @@
   },
   "account": "55dfd9d16af8272ce9a973331b648c83",
   "readOnlyInventory": {
-    "existingWorkerNames": ["mm-barber-supply"],
-    "existingD1Names": ["mm-barber-supply"],
+    "existingWorkerNames": [
+      "mm-barber-supply"
+    ],
+    "existingD1Names": [
+      "mm-barber-supply"
+    ],
     "unrelatedDatabaseRowsRead": false,
     "unrelatedResourcesModified": false
   },
   "billing": {
     "subscriptionQueryStatus": 403,
-    "planVerified": false,
-    "standardUsageModelIsNotPlanEvidence": true
+    "standardUsageModelIsNotPlanEvidence": true,
+    "ownerConfirmedWorkersFree": true,
+    "confirmation": "Dashboard reported 81/100000 daily requests, Upgrade, $0.00 billable usage.",
+    "planVerifiedViaApi": false,
+    "costBasis": "Workers Free confirmed by owner; official D1 limits checked; 1 existing database before creation and 2 afterward; zero SQL queries on new database."
   },
   "prepared": {
     "worker": "rutanova-staging",
@@ -30,7 +37,7 @@
   },
   "created": {
     "worker": false,
-    "d1": false,
+    "d1": true,
     "r2": false,
     "subscriptions": false
   },
@@ -42,9 +49,22 @@
     "readiness": "configuration safe; deployment blocked by pending approvals and controls"
   },
   "pending": [
-    "Cloud resource creation deferred by owner; plan confirmation only when resuming.",
+    "Remote migrations and all other Cloudflare resources remain unauthorized.",
     "Explicit authorization before R2 or chargeable services.",
     "Turnstile, mail, catalogue licence/key and legal identity."
   ],
-  "ownerDecision": "Files and local validation only; defer all Cloudflare resource creation."
+  "ownerDecision": "Create only one empty D1; no R2, Worker, remote migrations or paid services.",
+  "d1": {
+    "name": "rutanova-staging-db",
+    "uuid": "6d0ef446-60bf-4528-b14e-8b6d16dbcfd1",
+    "createdAt": "2026-11-05T20:08:20.890Z",
+    "region": "ENAM",
+    "tables": 0,
+    "sqlReadQueries24h": 0,
+    "sqlWriteQueries24h": 0,
+    "rowsRead24h": 0,
+    "rowsWritten24h": 0,
+    "remoteMigrationsApplied": false,
+    "otherDatabaseIdAndSizeUnchanged": true
+  }
 }

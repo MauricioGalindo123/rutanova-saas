@@ -20,3 +20,7 @@ Integración backend preparada y bloqueada sin clave/licencia, selección sin di
 Wrangler OAuth válido. Se verificaron solo metadatos: existen Worker/D1 mm-barber-supply, sin recursos RutaNova todavía. Se fijó account_id, origen futuro rutanova-staging.tiendamm.workers.dev, workers_dev=false, preview_urls=false, routes=[] y cron vacío. Preflight ahora valida UUID+nombre D1 y no consulta SQL si falla identidad/Worker/secretos. Billing API403: plan y creación de D1 pendientes de confirmación del propietario; R2 y cualquier gasto requieren autorización. Ver docs/CLOUDFLARE_NEXT_STEPS.md. No se modificaron recursos ajenos ni se publicó un Worker.
 
 Decisión posterior explícita del propietario: **solo preparar archivos por ahora**. No crear D1/R2/Worker ni ejecutar migraciones remotas. La verificación de plan/costos se retoma solo cuando el propietario decida continuar con recursos.
+
+## D1 staging vacía autorizada y creada — 05/11/2026
+
+El propietario confirmó Workers Free y autorizó únicamente rutanova-staging-db vacía. Tras comprobar ausencia del nombre, cuenta y límites gratuitos, se creó con UUID 6d0ef446-60bf-4528-b14e-8b6d16dbcfd1 (ENAM). d1 info:0 tablas y0 lecturas/escrituras SQL; no se ejecutó SQL ni migraciones remotas. wrangler.staging.json actualizado con binding DB. D1 M&M conserva UUID/tamaño; Worker, R2 y servicios de pago no se crearon ni activaron. Rutas, previews y cron siguen deshabilitados. Las restricciones anteriores se mantienen salvo esta autorización puntual de D1.
