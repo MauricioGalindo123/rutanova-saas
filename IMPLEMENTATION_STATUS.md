@@ -53,3 +53,7 @@ El propietario confirmó llegada de ambos mensajes a Gmail. Evidencia de recepci
 ## Despliegue privado autorizado — 05/11/2026
 
 Propietario autorizó migraciones D1 y Worker con acceso restringido, publicación segura develop y ningún pago. Plan Workers Free reconfirmado; Resend rotado y clave Sending access verificada al único Gmail. Gate HTTPS para todos los documentos/assets/API preparado, falla cerrado; logos D1 de hasta2MiB en staging preservan R2 normal sin activación. Ocho migraciones remotas exclusivamente en UUID6d0ef446-60bf-4528-b14e-8b6d16dbcfd1: quick_checkok/FK0, usuarios/empresas/pedidos0 y tres agencias DEMO excluidas en producción. 102/102 pruebas, tres suites navegador y builds correctos. Mapa/RUC/diseño conservados. Worker todavía no desplegado en esta entrada; resultados efectivos posteriores en docs/PRIVATE_STAGING_DEPLOYMENT_2026-11-05.md.
+
+## Propuesta de demo compartible — 05/11/2026
+
+Propietario confirmó acceso a la barrera privada tras separar sus credenciales de la contraseña SaaS. Solicita una demo por invitación sin acceso administrativo. Alcance revisable en docs/SHAREABLE_DEMO_PROPOSAL_2026-11-05.md: Worker y D1 propios, fichas sintéticas e invitaciones temporales; cuenta exclusiva si se exige separar también cuotas de M&M. Propuesta únicamente, sin cambios de código/acceso ni recursos nuevos. Turnstile positivo en navegador habitual continúa pendiente.

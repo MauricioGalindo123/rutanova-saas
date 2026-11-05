@@ -61,7 +61,9 @@
       "previousSessionRevoked": true
     },
     "controlledResetTokenKeptOnlyInMemory": true,
-    "laterOwnerPersonalRecoveryRequested": true
+    "additionalOwnerRecoveryRequestAccepted": true,
+    "ownerClarifiedIssueWasHttpGate": true,
+    "ownerConfirmedHttpGateAccess": true
   },
   "isolation": {
     "foreignReadDenied": true,
@@ -98,7 +100,12 @@
     ],
     "allBindingsSecretText": true,
     "currentSecretsPublished": false,
-    "valuesIncluded": false
+    "valuesIncluded": false,
+    "finalScan": {
+      "filesScanned": 176,
+      "privateValuesChecked": 7,
+      "safe": true
+    }
   },
   "providers": {
     "resendOnlyAuthorizedGmail": true,
@@ -126,5 +133,10 @@
     "Verified sender domain before sending to third parties",
     "Tracking Peru key and storage/use permission before presenting real agencies",
     "Owner approval and final legal/security/operational review before public registration"
-  ]
+  ],
+  "shareableDemo": {
+    "status": "proposal-only",
+    "accessChangesDeployed": false,
+    "proposal": "SHAREABLE_DEMO_PROPOSAL_2026-11-05.md"
+  }
 }

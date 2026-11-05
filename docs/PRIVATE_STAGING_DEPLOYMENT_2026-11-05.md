@@ -12,7 +12,7 @@ La URL es accesible por Internet con autenticación obligatoria para cada docume
 2. Iniciar sesión dentro de RutaNova con el mismo correo y la contraseña de la cuenta SaaS. Tras la recuperación personal, utilizar la contraseña elegida por el propietario; STAGING_APP_TEST_PASSWORD solo refleja el último valor guardado localmente y no se sincroniza automáticamente. No confundirla con STAGING_HTTP_PASSWORD ni con una variable NEXT de un ensayo anterior.
 3. Usar únicamente el negocio sintético y su formulario. El acceso al formulario requiere sesión verificada del propietario del mismo negocio. No compartir credenciales ni cargar datos reales.
 
-La activación por correo sigue obligatoria. Activación y recuperación remotas se comprobaron con Resend real, solo hacia el Gmail autorizado. El propietario confirmó los correos y abrió sus enlaces. Un ensayo controlado posterior utilizó un token generado por el backend, leído de la D1 exclusiva y mantenido solo en memoria, para verificar restablecimiento, rechazo de reutilización y revocación de la sesión anterior. Una nueva recuperación personal fue solicitada después para que el propietario elija su contraseña. No se publicaron enlaces ni contraseñas.
+La activación por correo sigue obligatoria. Activación y recuperación remotas se comprobaron con Resend real, solo hacia el Gmail autorizado. El propietario confirmó los correos y abrió sus enlaces. Un ensayo controlado posterior utilizó un token generado por el backend, leído de la D1 exclusiva y mantenido solo en memoria, para verificar restablecimiento, rechazo de reutilización y revocación de la sesión anterior. Se aceptó una solicitud adicional de recuperación; después el propietario aclaró que su dificultad correspondía a la barrera HTTP, no a la contraseña SaaS. Las credenciales locales de esa barrera se verificaron con HTTP200 y el propietario confirmó que ya ve la página de RutaNova. No se publicaron enlaces ni contraseñas.
 
 ## Recursos y plan
 
@@ -44,3 +44,7 @@ Tracking Perú permanece deshabilitado sin clave ni autorización de uso/caché 
 Completar la comprobación positiva pendiente de Turnstile si todavía figura así en la evidencia. Mantener las dos barreras de acceso durante la demostración. Antes de registrar clientes reales: verificar dominio remitente en Resend y DNS correspondiente, revisar identidad/documentación legal y conservación/recuperación, obtener clave/licencia del catálogo cuando se usen agencias reales y autorizar expresamente la apertura. Comprar dominio, activar R2 o cambiar de plan requiere revisión de costos y autorización; no se realizó ninguna de esas acciones.
 
 [Evidencia HTTPS saneada](validation-private-staging-https-2026-11-05.json) · [Verificación previa al despliegue](validation-private-staging-predeploy-2026-11-05.json). Los informes anteriores conservan sus estados históricos locales; el documento actual describe el entorno publicado.
+
+## Solicitud posterior: compartir pruebas
+
+El propietario solicitó una demo por invitación sin credenciales de administrador, con alcance y autorización antes de cualquier cambio de acceso. Se preparó la [propuesta de demo aislada](SHAREABLE_DEMO_PROPOSAL_2026-11-05.md). No se implementó ni desplegó esa apertura; la barrera actual permanece vigente.
