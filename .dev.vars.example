@@ -7,3 +7,15 @@ ENVIRONMENT=development
 # EMAIL_API_URL=https://correo.example.invalid/send
 # EMAIL_API_TOKEN=REEMPLAZAR_LOCALMENTE
 # EMAIL_FROM=RutaNova <no-reply@example.invalid>
+
+# Mantener simulación hasta aprobar política y validar respaldos en el entorno autorizado.
+RETENTION_MODE=dry-run
+# En producción el formulario requiere ambas claves Turnstile del widget autorizado.
+# TURNSTILE_SITE_KEY=CLAVE_PUBLICA_DEL_WIDGET
+# TURNSTILE_SECRET_KEY=SECRETO_LOCAL_NO_PUBLICAR
+# Identidad real del operador y canal de titulares; no completar con datos ficticios.
+# LEGAL_OPERATOR_NAME=
+# LEGAL_OPERATOR_RUC=
+# LEGAL_OPERATOR_ADDRESS=
+# LEGAL_CONTACT_EMAIL=
+# LEGAL_CONTACT_URL=

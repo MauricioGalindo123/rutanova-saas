@@ -18,13 +18,13 @@ La prueba de navegador escribe empresas sintéticas en D1 de desarrollo; la suit
 
 ## Retención y solicitudes
 
-El negocio configura 30–1825 días. El manejador scheduled elimina registros vencidos por lotes de hasta 5000, limpia sesiones, tokens y contadores vencidos, y registra la ejecución. No hay disparador cron configurado. Debe revisarse su frecuencia, probarse con datos sintéticos y activarse por un operador antes de prometer eliminación automática. Definir además retención de auditorías y copias. El administrador puede eliminar pedidos de su empresa y exportar bajo su plan; la devolución integral y cierre de una empresa requieren procedimiento adicional.
+El negocio configura 30–1825 días como límites técnicos, no como plazo legal universal. La programación horaria está preparada y usa simulación por defecto. Solo elimina con RETENTION_MODE=delete y aprobación expresa de la política del tenant; la migración no habilita a empresas existentes. Revalida autorización y vencimiento en cada lote, mantiene lease por hora y reintenta de forma acotada. La vista previa nunca elimina. Ver docs/OPERATIONS.md. Auditorías, expedientes y copias requieren políticas separadas. La devolución integral y cierre de una empresa requieren procedimiento adicional.
 
-Antes de producción, completar responsable legal y canal para solicitudes de titulares, procedimientos de identidad, plazos, incidentes y transferencias/subencargados. Revisar los borradores legal/PRIVACY.md, TERMS.md y DPA.md conforme a Ley 29733 y DS 016-2024-JUS. Fuente ANPD: https://www.gob.pe/institucion/anpd/normas-legales/6554453-16-2024-jus . No se declara cumplimiento definitivo.
+Antes de producción, completar responsable legal y canal para solicitudes de titulares, procedimientos de identidad, plazos, incidentes y transferencias/subencargados. El canal técnico de solicitudes guarda recepción y revisión por tenant; requiere verificar identidad para tramitar/completar y no entrega ni elimina pedidos automáticamente. Revisar los borradores legal/PRIVACY.md, TERMS.md y DPA.md conforme a Ley 29733 y DS 016-2024-JUS. Fuente ANPD: https://www.gob.pe/institucion/anpd/normas-legales/6554453-16-2024-jus . No se declara cumplimiento definitivo.
 
 ## Copias y restauración
 
-No hay backup automático configurado por este proyecto. Para una copia D1 local, detener el Worker, crear una carpeta protegida fuera de Git y ejecutar desde la raíz:
+No hay un respaldo remoto periódico contratado o activado por el proyecto. Se agregaron herramientas locales de respaldo/verificación/restauración y utilidades de exportación R2 con metadatos; ver docs/RECOVERY.md. Su ensayo automatizado usa datos sintéticos y no demuestra recuperación productiva. Para una exportación SQL local complementaria, detener el Worker, crear una carpeta protegida fuera de Git y ejecutar desde la raíz:
 
     npx wrangler d1 export rutanova-db --local --output <ruta-protegida>/rutanova.sql
 
@@ -39,3 +39,13 @@ WhatsApp funciona con una URL wa.me validada. No hay secretos de Meta, automatiz
 La opción de copiar y la confirmación pueden permanecer visibles en el navegador del comprador; evitar dispositivos compartidos sin cerrar la pantalla. La retención en D1 no controla copias, portapapeles ni conversaciones de WhatsApp. El negocio debe revisar su aviso, base jurídica y políticas de conversación con asesoría legal. Abrir un enlace no permite verificar que el mensaje se envió ni que el número tiene una cuenta activa.
 
 La configuración de métodos, horarios, excepciones y zonas está vinculada al tenant. No basta con ocultar un método en el frontend: el servidor valida el método habilitado, fecha civil de Lima, zona y asociación del catálogo. La importación Excel es exclusiva del superadministrador y tiene límites de archivo y contenido; no ejecuta fórmulas ni macros.
+
+## Endurecimiento del formulario y operaciones masivas
+
+Cada intento nuevo requiere un ticket HMAC ligado a empresa e IP, válido 30 minutos, con espera mínima de un segundo y nonce de un solo uso protegido por índice único D1. El ticket no sustituye una prueba contra bots: en producción se exige configurar Turnstile y se valida en servidor su hostname y action shipment. Los fallos del proveedor cierran el alta de pedidos sin consumir cuota; el contenido válido se conserva en la interfaz. Los reintentos idempotentes de pedidos guardados no vuelven a consumir cuota ni requieren una nueva comprobación. No publicar ni registrar los tokens.
+
+Los límites persistentes por cliente/empresa son 3/minuto y 6/hora en Gratis, 6/minuto y 20/hora en Pro, y 15/minuto y 60/hora en Empresa. Son controles técnicos iniciales para revisar con tráfico legítimo; la protección distribuida no elimina todo abuso. No se bloquea globalmente la empresa por actividad de una sola IP. Se audita el límite sin almacenar el cuerpo de la solicitud ni la IP en claro.
+
+La recuperación de cupo por spam requiere administrador activo, confirmación y motivo de 10–300 caracteres. Solo admite pedidos Recibidos de los últimos siete días del mes actual, una devolución por pedido y ledger atómico. Como freno técnico conservador, el cupo directo mensual es el 10 % del límite del plan (mínimo uno); superar ese freno requiere revisión del operador. Esta política operativa debe ser revisada por el propietario antes de producción. El pedido queda Cancelado y marcado; no se borra, no inicia cobros y no altera los límites contratados. Borrar, cancelar o ejecutar retención fuera de este procedimiento no devuelve cupo.
+
+Los lotes y etiquetas aceptan como máximo 100 IDs, deduplican y usan json_each con un único parámetro JSON además del tenant. La comprobación de propiedad y las modificaciones son atómicas; un ID ajeno o ausente rechaza el lote completo. Los snapshots nuevos conservan catálogo al crear o reasignar una agencia. Los pedidos anteriores se rellenan con el catálogo disponible al migrar: no se pueden reconstruir nombres históricos que ya se hubieran sobrescrito.

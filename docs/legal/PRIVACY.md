@@ -1,33 +1,43 @@
 # Política de privacidad de RutaNova
 
-BORRADOR — PENDIENTE DE REVISIÓN LEGAL. No utilizar como documento legal definitivo ni como declaración de cumplimiento.
+BORRADOR — PENDIENTE DE REVISIÓN LEGAL. Versión técnica de referencia: 2026-10-30-draft-v2. No constituye declaración de cumplimiento certificado.
 
 Responsables y contacto
 
-El operador legal de RutaNova, su domicilio, RUC y canal para ejercer derechos están pendientes de definición antes de la operación comercial. Cada negocio usuario debe identificar su razón social y contacto y completar la información que corresponde a su propio tratamiento de datos. El nombre comercial visible en el formulario identifica al negocio receptor.
+La identidad legal del operador, RUC, domicilio y canal de derechos deben ser proporcionados por el propietario y validados antes del uso comercial. El sistema muestra estos datos desde la configuración legal cuando están completos; no los deduce ni inventa. Cada negocio debe identificar también su razón social, contacto y responsabilidades. El nombre comercial visible identifica al negocio receptor, pero no sustituye esa información legal.
 
 Datos y finalidades
 
-RutaNova recibe datos de responsables y colaboradores para crear cuentas, proteger sesiones y administrar empresas. Los negocios reciben nombre, teléfono, ubicación, modalidad, transportista o zona de delivery, domicilio y referencia cuando corresponde, fecha programada, observaciones y, si corresponde, documento del destinatario para preparar y coordinar despachos. No se solicita una cuenta al comprador. Evita incluir información sensible en observaciones.
+Para administrar cuentas se tratan nombre, correo, credenciales protegidas y datos de sesión. Para preparar y coordinar un envío se reciben nombre y teléfono del destinatario, ubicación, modalidad, agencia o zona, fecha programada y, cuando corresponde, domicilio, referencia y documento opcional. Las observaciones deben limitarse a coordinación y no contener datos sensibles. El comprador no necesita una cuenta.
 
-Acceso y encargados
+El formulario no recopila información para publicidad. La base jurídica, necesidad y proporcionalidad de cada finalidad deben revisarse según el tratamiento efectivo; aceptar el aviso de envío no autoriza marketing ni finalidades adicionales. Si el registro lo realiza otra persona, el negocio debe revisar cómo informa al destinatario y con qué base trata sus datos.
 
-El negocio accede a sus registros conforme a sus permisos. El operador dispone de funciones administrativas limitadas y auditadas. La plataforma utiliza infraestructura Cloudflare D1 y R2; la selección de una transportista no envía automáticamente datos a esa empresa. Los destinatarios, subencargados, ubicaciones y transferencias internacionales deben evaluarse y documentarse antes del uso comercial. Un proveedor de correo solo se habilita mediante configuración autorizada.
+Acceso y servicios involucrados
 
-Conservación y seguridad
+El negocio consulta sus datos según permisos. La administración de plataforma no concede por sí misma acceso transversal a destinatarios. Se utiliza infraestructura Cloudflare D1 y R2 y, cuando se configure, un proveedor de correo. La selección de una transportista no le transmite automáticamente datos ni crea una reserva o guía. Los proveedores, subencargados, ubicaciones y transferencias deben documentarse y revisarse antes de operar.
 
-El negocio configura una retención de 30 a 1825 días. El proceso de eliminación programada está preparado, pero requiere activación y verificación operativa. Las exportaciones descargadas tienen su propio ciclo de conservación bajo responsabilidad del negocio. Se aplican separación de empresas, permisos, sesiones protegidas, validación, límites de solicitudes y auditoría; estas medidas no constituyen una certificación de cumplimiento. Debe definirse la retención de auditorías y copias de seguridad y probarse la recuperación.
+Conservación y eliminación
 
-Derechos y consentimiento
+La empresa configura un plazo técnico de 30 a 1825 días para pedidos. No se presenta como plazo legal universal. La programación se entrega en modo de simulación; para eliminar se requieren tanto habilitación del operador del entorno como aprobación expresa de la empresa y su plazo. El panel permite revisar el modo efectivo y simular el alcance. La eliminación no devuelve cupo de uso ni suprime exportaciones o conversaciones de terceros.
 
-Antes de operar deben habilitarse los canales para información, acceso, rectificación, cancelación y oposición y los demás derechos aplicables; así como procedimientos, plazos, verificación de identidad y atención de incidentes. El negocio debe informar la base jurídica de cada finalidad. El formulario registra la aceptación de su aviso para la preparación del envío; no autoriza publicidad ni finalidades adicionales. La revocación y solicitudes deben coordinarse con el negocio y operador mediante los canales legales que se definan.
+Cuentas, solicitudes de titulares, auditorías y copias tienen finalidades y políticas de conservación distintas, pendientes de definición y aprobación operativa. Debe existir un procedimiento de restauración comprobado y de expiración de copias. No se promete que borrar un pedido elimine inmediatamente todos sus rastros de respaldo.
 
-Marco de referencia
+Derechos y atención
 
-Ley N.º 29733 y Decreto Supremo N.º 016-2024-JUS, que aprueba su nuevo reglamento. Fuente oficial ANPD: https://www.gob.pe/institucion/anpd/normas-legales/6554453-16-2024-jus . El texto debe ser revisado por asesoría legal peruana y adaptarse a la operación, contratos y tratamientos efectivos.
+Se prepara un canal por negocio para recibir solicitudes de información, acceso, rectificación, supresión y oposición. Entrega una referencia de recepción; no publica pedidos ni actúa sobre ellos automáticamente. Antes de entregar o modificar datos se verifica la identidad por un canal adecuado y proporcional. No incluir DNI completo, credenciales ni datos sensibles en el formulario de solicitudes.
+
+El negocio y el operador deben definir responsables, plazos aplicables, canales seguros, escalamiento y registro de atención. El canal de contacto definitivo requiere información del propietario. La recepción técnica de una solicitud no equivale a su cumplimiento; se comunica una respuesta tras la actuación autorizada y revisión que corresponda.
+
+Seguridad e incidentes
+
+Se aplican separación por empresa, permisos, validación, idempotencia, límites de solicitudes y registro de acciones sin contenido personal innecesario en logs. Estas medidas no eliminan todo riesgo. Deben establecerse responsables de incidentes, documentación, evaluación y comunicaciones conforme al marco aplicable. El reglamento contempla notificaciones dentro de 48 horas en los supuestos de su artículo 34; su aplicación concreta requiere evaluación, no una regla automática para cualquier evento.
 
 Coordinación voluntaria mediante WhatsApp
 
-Si el negocio activa esta opción, RutaNova prepara después del registro un enlace oficial wa.me dirigido al número configurado por ese negocio. El resumen contiene nombre del negocio, código, nombre y teléfono del destinatario, modalidad, ubicación, agencia o zona, fecha programada y estado interno. Excluye documento, domicilio y observaciones. El comprador puede revisar el mensaje y confirma manualmente su envío en WhatsApp; abrir o cerrar el enlace no afecta al registro guardado y RutaNova no confirma entrega del mensaje.
+Si el negocio activa esta opción, después de guardar el registro se prepara un enlace wa.me al número configurado por ese negocio. Contiene negocio, referencia, destinatario, teléfono, modalidad, ubicación, agencia o zona, fecha y estado interno; excluye documento, domicilio y observaciones. El cliente revisa y envía manualmente en WhatsApp. Abrir o cerrar el enlace no confirma envío o entrega ni elimina el pedido guardado.
 
-El uso de WhatsApp queda sujeto a las condiciones y política de privacidad de ese servicio. El operador y el negocio deben informar y revisar los destinatarios, transferencias y base jurídica aplicables antes de activar esta opción para clientes reales. La eliminación del registro en RutaNova no borra mensajes, capturas, exportaciones ni copias de terceros. No se autoriza publicidad por el mero uso del enlace.
+WhatsApp tiene condiciones y política propias. Operador y negocio deben revisar la información al titular, destinatarios y transferencias de ese uso. Eliminar en RutaNova no borra mensajes, portapapeles, capturas, exportaciones ni copias ajenas. No se autoriza publicidad por usar el enlace.
+
+Marco y pendientes
+
+Revisión requerida conforme a Ley N.º 29733 y su reglamento aprobado por D.S. N.º 016-2024-JUS, con las disposiciones vigentes aplicables. Deben revisarse inscripción de bancos de datos, roles, contratos, transferencias y procedimientos. Fuente oficial del reglamento: https://www3.congreso.gob.pe/Docs/DGP/DIDP/files/ds_016-2024-jus.pdf . La asesoría peruana debe adaptar este borrador a la operación efectiva.

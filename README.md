@@ -14,7 +14,7 @@ npm run dev
 
 `setup` crea `.dev.vars` con un secreto aleatorio cuando no existe y aplica migraciones D1 **locales**. No necesita credenciales Cloudflare ni despliega servicios. Abrir [RutaNova local](http://localhost:5180). API: `http://127.0.0.1:8787`. Se eligió 5180 porque 5173 puede estar ocupado por otros proyectos. Detener ambos procesos con Ctrl+C. También están disponibles las tareas de VS Code y la configuración F5 del frontend.
 
-Registrar una empresa nueva desde la landing, iniciar sesión, configurar sus datos y abrir la URL pública `/form/<slug>` en otra ventana. Un envío válido aparecerá en la cuenta del comercio. No hay cuentas con contraseña predefinida. Las agencias iniciales se identifican como **DEMO**, no son sucursales verificadas.
+Registrar una empresa nueva desde la landing, verificar el enlace recibido por correo y después iniciar sesión y configurar sus datos y abrir la URL pública `/form/<slug>` en otra ventana. Un envío válido aparecerá en la cuenta del comercio. No hay cuentas con contraseña predefinida. Las agencias iniciales se identifican como **DEMO**, no son sucursales verificadas.
 
 ## Comandos
 
@@ -45,7 +45,7 @@ No ejecutar migraciones con `--remote` durante el desarrollo local. El estado de
 | `ENVIRONMENT`                                    | `development` local; `production` en servicio público      |
 | `EMAIL_API_URL`, `EMAIL_API_TOKEN`, `EMAIL_FROM` | Adaptador HTTP de correo opcional; ver seguridad           |
 
-El correo real necesita un endpoint HTTPS autorizado que acepte `POST {from,to,subject,text}` con `Authorization: Bearer <token>`. No hay proveedor contratado. En desarrollo, `/api/dev/mail` permite revisar recuperaciones recientes en el host local; nunca habilitarlo en producción. Sin correo configurado, el restablecimiento no puede entregar un mensaje real y producción rechaza esa operación.
+El correo real necesita un endpoint HTTPS autorizado que acepte `POST {from,to,subject,text}` con `Authorization: Bearer <token>`. No hay proveedor contratado. En desarrollo, `/api/dev/mail` permite revisar enlaces de verificación y recuperación recientes en el host local; nunca habilitarlo en producción. Sin correo configurado, producción rechaza altas, reenvíos y recuperaciones que no podrían entregar un mensaje real. Los enlaces de verificación vencen en una hora y no inician sesión automáticamente.
 
 ## Arquitectura y carpetas
 
@@ -66,7 +66,7 @@ wrangler.jsonc       Worker, bindings DB/FILES y valores locales
 
 ## Funcionalidad disponible
 
-- Registro de responsable y empresa, inicio/cierre de sesión y recuperación de contraseña con adaptador de correo o bandeja local de desarrollo.
+- Registro de responsable y empresa con verificación de correo, inicio/cierre de sesión y recuperación de contraseña con adaptador de correo o bandeja local de desarrollo.
 - Membresías y permisos, aislamiento por empresa, configuración del negocio y logo validado en R2.
 - Formulario público por slug, validación, consentimiento, catálogo permitido, protección de abuso e idempotencia de reintentos.
 - Recepción real en D1, listado, filtros, detalle y cambios de estados internos.
@@ -74,9 +74,10 @@ wrangler.jsonc       Worker, bindings DB/FILES y valores locales
 - Catálogo global administrable y carga CSV o Excel `.xlsx` autorizada; agencias DEMO claramente identificadas.
 - Planes Gratis, Pro y Empresa, límites mensuales atómicos de 30/500/3000 registros y capacidades según plan, sin pagos.
 - Endpoints de exportación CSV y datos para etiquetas internas, sujetos al plan; la interfaz permite las operaciones expuestas por cada pantalla.
-- Auditoría sin DNI ni teléfonos y retención configurable con manejador preparado; no hay cron activado.
+- Auditoría sin DNI ni teléfonos, solicitudes de privacidad por empresa y retención con cron horario en modo simulación; eliminar exige aprobación expresa de entorno y empresa.
+- Etiquetas con búsqueda/paginación y selección entre páginas de hasta 100 pedidos; snapshots conservan nombres y direcciones de catálogo históricos.
 
-Los precios S/ 0, S/ 39 y S/ 79 son provisionales. Los cupos usan mes de Lima (UTC-5) y no se reembolsan al borrar un pedido. Listado: página predeterminada de hasta 1000 registros y metadatos de paginación. CSV: máximo 10000 registros por exportación.
+Los planes y precios se consultan desde D1, igual que sus límites y funciones; los valores iniciales siguen siendo provisionales. Los cupos usan mes de Lima (UTC-5) y no se reembolsan al borrar un pedido. Existe recuperación de cupo por spam reciente, exclusiva de administradores y auditada; ver docs/SECURITY.md. Listado: página predeterminada de hasta 1000 registros y metadatos de paginación. CSV: máximo 10000 registros por exportación.
 
 ## Superadministrador local
 
@@ -92,7 +93,7 @@ Sustituir el correo por el de la cuenta creada y volver a iniciar sesión. Este 
 
 La suite HTTP cubre autenticación, permisos, separación de empresas, formularios, registro, duplicados por reintentos, cupos concurrentes, catálogo, colaboradores, logos y recursos privados. Ver los resultados de la ejecución en el informe final; una lista de pruebas no certifica por sí sola seguridad de producción.
 
-Pendientes: integración oficial con transportistas y seguimiento; guías oficiales; pagos; directorios reales autorizados; soporte excepcional con autorización y auditoría; revisión de recuperación, despliegue, accesibilidad y seguridad en un entorno contratado. Las etiquetas son documentos internos y los estados no representan seguimiento logístico oficial. La retención no se ejecuta automáticamente mientras no se configure y pruebe un disparador autorizado.
+Pendientes: integración oficial con transportistas y seguimiento; guías oficiales; pagos; directorios reales autorizados; soporte excepcional con autorización y auditoría; revisión de recuperación, despliegue, accesibilidad y seguridad en un entorno contratado. Las etiquetas son documentos internos y los estados no representan seguimiento logístico oficial. El cron de retención permanece en simulación mientras el operador no habilite delete y la empresa no apruebe expresamente su período; ver docs/OPERATIONS.md.
 
 No se ha comprado un dominio ni desplegado en producción. El respaldo GitHub es independiente del despliegue. Antes de operar revisar [arquitectura](docs/ARCHITECTURE.md), [seguridad y recuperación](docs/SECURITY.md), [despliegue manual](docs/DEPLOYMENT.md) y los tres borradores legales de `docs/legal/`. La privacidad, términos y acuerdo de tratamiento están **pendientes de revisión legal**, sin declaración definitiva de cumplimiento.
 
@@ -108,7 +109,7 @@ En **Configuración**, cada empresa elige sus transportistas, activa delivery y 
 
 Cerrar WhatsApp sin enviar no elimina el registro. Regresar o actualizar la confirmación no crea uno nuevo. Los reintentos con la misma clave y contenido devuelven el registro existente; cambiar el contenido con esa clave produce conflicto. WhatsApp no registra estados de envío o entrega. El resumen excluye documento, domicilio, observaciones y enlaces privados; contiene los datos mínimos de coordinación mostrados en la confirmación. El negocio puede volver a abrir el resumen desde el detalle autenticado.
 
-El dashboard y listado conservan estados internos: Recibido, En preparación, Empaquetado, Despachado y Cancelado. Los registros incluyen modalidad, agencia o zona y fecha programada; se pueden filtrar por modalidad, transportista, estado y cliente. En Tus envíos, un único calendario ordena todos los resultados por la fecha programada: primero el día elegido, después todas las fechas posteriores de menor a mayor, luego las anteriores de mayor a menor y al final los envíos sin fecha. El orden se aplica antes de paginar; Limpiar fecha restaura el orden habitual elegido. Los registros anteriores a esta mejora siguen disponibles y figuran sin fecha programada cuando no la tenían.
+El dashboard y listado conservan estados internos: Recibido, En preparación, Empaquetado, Despachado y Cancelado. Los registros incluyen modalidad, agencia o zona y fecha programada; se pueden filtrar por modalidad, transportista, estado y cliente. La acción explícita «Ir a la próxima fecha disponible» muestra y enfoca el primer día habilitado, sin seleccionarlo. En Tus envíos, un único calendario independiente ordena todos los resultados por la fecha programada: primero el día elegido, después todas las fechas posteriores de menor a mayor, luego las anteriores de mayor a menor y al final los envíos sin fecha. El orden se aplica antes de paginar; Limpiar fecha restaura el orden habitual elegido. Los registros anteriores a esta mejora siguen disponibles y figuran sin fecha programada cuando no la tenían.
 
 ## Catálogo CSV y Excel
 

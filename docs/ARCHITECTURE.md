@@ -10,7 +10,7 @@ Hono valida los cuerpos con Zod. Better Auth usa el adaptador Drizzle D1 para cu
 
 ## Modelo
 
-user, session, account, verification: autenticación. tenants, memberships: empresa y permisos. plans, subscriptions, monthly_usage: capacidades y uso. carriers, agencies, locations: catálogo con fuente, fecha y DEMO. shipments: datos y estados internos. audit_events: eventos sensibles sin datos de destinatarios. rate_limits: control compartido entre instancias. dev_mail: solo pruebas locales de recuperación.
+user, session, account, verification: autenticación. tenants, memberships: empresa y permisos. plans, subscriptions, monthly_usage: capacidades y uso. carriers, agencies, locations: catálogo con fuente, fecha y DEMO. shipments: datos y estados internos. audit_events: eventos sensibles sin datos de destinatarios. maintenance_runs: control de concurrencia, intentos y resultado de mantenimiento. privacy_requests: solicitudes de titulares restringidas al administrador del tenant. rate_limits: control compartido entre instancias. dev_mail: solo pruebas locales de recuperación.
 
 Una persona tiene una membresía de empresa en este MVP. Una empresa tiene administrador y colaboradores. El superadministrador es un rol de plataforma leído desde la base; no se acepta desde el cliente ni concede acceso transversal a destinatarios.
 
@@ -26,7 +26,7 @@ La selección de agencias requiere coincidencia del transportista, estado activo
 
 ## Límites del MVP
 
-Catálogo inicial DEMO. No pagos, seguimiento oficial, guías ni APIs oficiales de transportistas. Las etiquetas se preparan con autorización del servidor y se imprimen o guardan como PDF mediante el navegador. La importación admite CSV y un subconjunto seguro de Excel .xlsx sin fórmulas ni macros; no se genera XLSX. No hay impersonación de soporte. La retención tiene manejador scheduled y configuración por empresa, con cron sin activar. No se han implementado borrado integral de empresa ni estadísticas avanzadas. Los enlaces legales son borradores.
+Catálogo inicial DEMO. No pagos, seguimiento oficial, guías ni APIs oficiales de transportistas. Las etiquetas se preparan con autorización del servidor y se imprimen o guardan como PDF mediante el navegador. La importación admite CSV y un subconjunto seguro de Excel .xlsx sin fórmulas ni macros; no se genera XLSX. No hay impersonación de soporte. La retención tiene programación horaria preparada, con simulación por defecto y doble autorización para eliminar (entorno y política expresa del tenant). Las solicitudes de titulares tienen recepción y seguimiento por tenant con verificación manual, sin divulgación ni borrado automático. No se han implementado borrado integral de empresa ni estadísticas avanzadas. Los enlaces legales son borradores.
 
 ## Reglas de entrega y WhatsApp
 
@@ -35,3 +35,9 @@ Catálogo inicial DEMO. No pagos, seguimiento oficial, guías ni APIs oficiales 
 Los envíos distinguen `agency` y `delivery`. Agencia requiere asociación válida del catálogo y transportista habilitado. Delivery requiere zona del tenant, dirección y calendario correspondiente; no admite campos de agencia. La tarifa y zona se guardan con el registro para preservar lo pactado aunque el negocio cambie su configuración. La migración versionada conserva pedidos previos, sin inventar fechas, y restaura las restricciones y triggers de cuota.
 
 El POST público devuelve una confirmación limitada y un resumen construido desde la fila persistida. La URL wa.me se genera con número internacional validado y encodeURIComponent. La apertura ocurre tras guardar; el envío del mensaje exige una acción del comprador en WhatsApp. El resumen privado de un pedido existente exige sesión y permiso de lectura del mismo tenant. No hay callback de entrega ni estado de WhatsApp.
+
+## Carga y consultas
+
+Las rutas privadas y el formulario público se cargan con React.lazy/Suspense; la landing conserva su composición y mapa aprobado. Las búsquedas usan debounce, AbortController y protección contra respuestas obsoletas. Las agencias se filtran en SQL por transportista/ubicación, se paginan y el formulario carga facetas progresivas. Los planes públicos, límites y permisos se derivan de D1; no se deducen las funciones por el nombre del plan.
+
+El dashboard agrupa cuatro lecturas independientes en un batch D1. El orden de proximidad de Tus envíos se aplica en SQL antes de LIMIT/OFFSET: fecha elegida, posteriores ascendentes, anteriores descendentes y sin fecha al final. Limpiar la referencia conserva los demás filtros y restaura el orden habitual.

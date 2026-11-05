@@ -1,27 +1,35 @@
 # Acuerdo de tratamiento de datos para empresas
 
-BORRADOR — PENDIENTE DE REVISIÓN LEGAL Y FIRMA. Las partes, sus representantes, domicilios, RUC, contactos y anexos están pendientes de completar.
+BORRADOR — PENDIENTE DE REVISIÓN LEGAL Y FIRMA. Versión técnica: 2026-10-30-draft-v2. Faltan partes, representantes, RUC, domicilios, contactos, anexos y aprobación contractual.
 
 Objeto y roles
 
-El negocio determina las finalidades de recepción de datos y coordinación de envíos de sus clientes. El rol contractual del operador RutaNova y los tratamientos en los que actúa por cuenta del negocio deben confirmarse según la operación efectiva. No se presume una asignación jurídica definitiva a partir del diseño técnico.
+El negocio determina las finalidades de recepción y coordinación de pedidos. El rol del operador RutaNova en cada tratamiento debe confirmarse según la operación efectiva; no se presume una asignación jurídica definitiva a partir de la arquitectura. Ambas partes deben identificar los tratamientos en que actúan por cuenta propia o por instrucciones.
 
-Instrucciones y categorías
+Instrucciones y datos
 
-El tratamiento previsto comprende almacenamiento, organización, consulta, actualización, exportación y eliminación de datos de destinatarios: nombre, teléfono, ubicación, transportista, agencia, observaciones y documento cuando sea necesario. Las instrucciones válidas, la duración, bases jurídicas, categorías de titulares y datos permitidos deben constar en un anexo. No se usarán estos datos para publicidad sin una base jurídica e información separadas.
+El alcance previsto incluye almacenamiento, consulta, actualización, organización, exportación y eliminación de datos de destinatarios y responsables. Se tratan únicamente categorías necesarias para la finalidad aprobada. Un anexo debe precisar titulares, campos, bases, finalidades, duración y restricciones. No se autoriza publicidad por el aviso de envío ni se incluyen datos sensibles sin evaluación específica.
 
-Medidas y confidencialidad
+Control de acceso y confidencialidad
 
-El operador mantendrá medidas proporcionales: separación por empresa, control de accesos y permisos, sesiones protegidas, validación, limitación de solicitudes, protección de archivos y registro de acciones sensibles. Las personas autorizadas deben estar sujetas a confidencialidad. El operador y negocio deben revisar periódicamente accesos, cambios de personal y exportaciones. La implementación del MVP no equivale a una auditoría independiente.
+La plataforma delimita acceso por empresa y permisos; se revisan altas, bajas y exportaciones. Las personas autorizadas deben asumir confidencialidad. Las acciones sensibles se auditan sin incorporar datos de destinatarios innecesarios en logs. Un rol administrativo no constituye autorización para acceso excepcional entre empresas.
+
+Solicitudes de titulares
+
+Se registra recepción, referencia, estado y revisión por la empresa. Entregar, corregir o eliminar datos exige verificar identidad y alcance, ejecutar la actuación autorizada y responder por un canal seguro. El expediente no debe acumular DNI completo o información excesiva. Las partes acuerdan responsables, cooperación, plazos aplicables, conservación y escalamiento. El estado completado en el panel no sustituye la evidencia de atención.
+
+Conservación, devolución y copias
+
+El plazo de pedidos debe aprobarse expresamente; no se activa eliminación por defecto. El operador revisa el modo de ejecución y la empresa su plazo. Auditorías, expedientes y copias tienen políticas separadas que deben anexarse. La eliminación ordinaria de pedidos no suprime conversaciones, exportaciones ni copias de terceros. Deben acordarse devolución, formato, plazo, terminación y cierre integral de empresa.
 
 Subencargados y transferencias
 
-Debe aprobarse una lista con Cloudflare y cualquier proveedor de correo que se habilite, sus funciones y ubicación efectiva. El procedimiento de autorización, notificación de cambios y requisitos para transferencias internacionales deberán revisarse conforme al marco peruano. No existe envío automático a transportistas ni uso de sus APIs privadas.
+Documentar Cloudflare, proveedor de correo y cualquier tercero efectivamente habilitado, funciones, ubicación, transferencias y procedimientos de autorización o cambio. No existe envío automático a transportistas por su selección. WhatsApp es una coordinación opcional mediante enlace que exige acción manual; requiere evaluación de información, destinatarios y base aplicable.
 
-Incidentes, derechos y cooperación
+Incidentes y continuidad
 
-Las partes definirán canales, responsables y plazos contractuales compatibles con las obligaciones legales vigentes para comunicar incidentes, apoyar solicitudes de titulares y aportar evidencia. La solicitud debe verificarse antes de exportar o eliminar datos. Los accesos excepcionales de soporte requieren una futura implementación con autorización, alcance limitado, vencimiento y auditoría.
+Definir canales y responsabilidades de aviso inmediato entre partes, evaluación y documentación del incidente y notificación conforme a las obligaciones aplicables. El D.S. N.º 016-2024-JUS contiene supuestos de notificación en 48 horas; la asesoría debe determinar su aplicación. Acordar objetivos de recuperación y ensayos D1/R2 en entornos aislados antes de prometer niveles de servicio. No se restauran ni modifican recursos productivos sin autorización específica.
 
-Devolución, eliminación y continuidad
+Anexos pendientes
 
-Al terminar el servicio deben acordarse formato y plazo de devolución, supresión, excepciones legales, conservación de auditorías, ciclo de copias y prueba de recuperación. La retención es configurable y su ejecución automática requiere activación operativa. Los niveles de servicio, mecanismos de supervisión y anexos de seguridad quedan pendientes de revisión y aprobación.
+Identidad y firmas; inventario de tratamientos; medidas técnicas y organizativas; lista de subencargados; transferencias; conservación y copias; atención de derechos; incidentes; continuidad; devolución y terminación. La implementación técnica no certifica cumplimiento ni reemplaza esos anexos.

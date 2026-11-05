@@ -1,0 +1,74 @@
+{
+  "date": "2026-11-04",
+  "baselineCommit": "e445627",
+  "environment": "Local, synthetic data; no production deployment",
+  "bundle": {
+    "baselineCommit": "e445627",
+    "before": {
+      "entry": "/assets/index-Cjx0e2Fm.js",
+      "bytes": 478791,
+      "gzipBytes": 141292,
+      "jsChunks": 1
+    },
+    "after": {
+      "entry": "/assets/index-Bm7AzQSG.js",
+      "bytes": 380191,
+      "gzipBytes": 117930,
+      "jsChunks": 24
+    },
+    "reductionPercent": 20.593536637071285
+  },
+  "dashboard": {
+    "samplesPerVersion": 9,
+    "warmupPerVersion": 1,
+    "records": 2,
+    "beforeMedianMs": 113.89810000000034,
+    "afterMedianMs": 57.366499999999974,
+    "identicalResponse": true,
+    "limits": "Small local comparison; not a load benchmark or a production estimate"
+  },
+  "map": {
+    "sha256": "4369c90428ca3f3d6f1ce4ad1cb1addfd9a78d1c691d39597d09c045e86308da",
+    "cssPreserved": true,
+    "views": {
+      "desktop": {
+        "src": "/rutanova-mapa-integrado.webp",
+        "naturalWidth": 1672,
+        "naturalHeight": 941,
+        "x": 603.8250122070312,
+        "y": 220.265625,
+        "width": 874.4999389648438,
+        "height": 492.15625,
+        "viewport": 1440,
+        "scrollWidth": 1440,
+        "heroPngIdentical": true
+      },
+      "mobile": {
+        "src": "/rutanova-mapa-integrado.webp",
+        "naturalWidth": 1672,
+        "naturalHeight": 941,
+        "x": -11.390625,
+        "y": 630.796875,
+        "width": 412.796875,
+        "height": 232.3125,
+        "viewport": 390,
+        "scrollWidth": 390,
+        "heroPngIdentical": true
+      }
+    }
+  },
+  "tests": {
+    "total": 54,
+    "passed": 54,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "durationMs": 161642.2962,
+    "api": 38,
+    "configuration": 2,
+    "fulfillment": 7,
+    "operations": 7,
+    "browser": "passed",
+    "build": "passed; Worker dry-run only"
+  }
+}

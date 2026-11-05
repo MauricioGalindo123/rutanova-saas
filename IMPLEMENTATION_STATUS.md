@@ -1,0 +1,12 @@
+# RutaNova — estado de implementación
+
+Actualizado: 4 de noviembre de 2026. Proyecto: C:/BD/RutaNova-SaaS/rutanova-saas, rama develop.
+
+- Implementación técnica de los hallazgos A1–A4, M1–M11 y B1–B3 integrada. El informe detallado, clasificación, archivos y dependencias están en docs/IMPLEMENTATION_REPORT.md.
+- Cambios aprobados del mapa protegidos en e445627. SHA-256 de la imagen: 4369c90428ca3f3d6f1ce4ad1cb1addfd9a78d1c691d39597d09c045e86308da. CSS y capturas finales del hero de escritorio/móvil idénticos a los originales. No volver a 5af9e17 como referencia visual.
+- Copias locales, diff previo, capturas, mediciones y respaldo D1/R2 en .local-backups/, ignorado por Git. No publicar su contenido.
+- Migraciones aditivas 0005_hardening.sql y 0006_operations.sql verificadas localmente; respaldo anterior, integridad y relaciones correctas, conteos preexistentes conservados. No se aplicaron migraciones remotas.
+- Build final correcto: TypeScript app/server/config, Vite y Worker dry-run. Navegador final correcto; WhatsApp interceptado sin mensajes reales. Resultado final de API se registra en el informe.
+- Retención: cron horario, RETENTION_MODE=dry-run por defecto y aprobación explícita por empresa; no activar eliminación real por iniciativa del agente.
+- Correo real, Turnstile del dominio, identidad/documentos legales, política de conservación y recuperación remota requieren configuración/decisión externa. No hay servicios pagos contratados ni despliegue productivo.
+- Publicación autorizada en GitHub privado develop, por commits y sin force push. La respuesta final informa los hashes y comprobación remota.

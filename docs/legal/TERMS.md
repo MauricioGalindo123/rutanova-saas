@@ -1,23 +1,31 @@
 # Términos y condiciones de RutaNova
 
-BORRADOR — PENDIENTE DE REVISIÓN LEGAL. Operador, RUC, domicilio, jurisdicción contractual, contactos y procedimiento de reclamos pendientes de definición.
+BORRADOR — PENDIENTE DE REVISIÓN LEGAL. Versión técnica: 2026-10-30-draft-v2. El propietario debe completar operador, RUC, domicilio, contactos, jurisdicción y procedimiento de reclamos antes de ofrecer contratación comercial.
 
 Servicio y alcance
 
-RutaNova ofrece herramientas para recibir datos de clientes, organizar registros y preparar despachos. Cada negocio administra su propia cuenta y es responsable de los datos que registra, sus permisos y la información que comunica a sus clientes. El comprador no necesita una cuenta para usar el formulario del negocio.
+RutaNova ofrece herramientas para recibir solicitudes, organizar pedidos y preparar despachos. Cada negocio administra su empresa, colaboradores, permisos, configuración y datos que comunica a clientes. El comprador puede utilizar el formulario sin cuenta. La aceptación del registro se conserva con versión y fecha; cambios materiales requieren revisar la información y aceptación que corresponda.
 
 Catálogo y documentos
 
-Las agencias marcadas DEMO son ficticias y solo sirven para pruebas. Los directorios reales requieren fuente autorizada y verificación del operador. Seleccionar una agencia no reserva un envío ni crea una guía de transporte. Las etiquetas son documentos internos. Los estados de los pedidos son internos y no constituyen seguimiento oficial. No se afirma integración directa ni relación comercial con las transportistas.
+Las agencias identificadas DEMO son ficticias. Usar datos reales requiere fuente autorizada y verificación. Elegir una agencia no reserva un envío ni genera guía oficial. Las etiquetas son documentos internos, y los estados son internos del negocio. No se afirma integración oficial ni relación comercial con transportistas.
 
-Cuentas y uso permitido
+Cuentas y acceso
 
-Cada usuario debe proteger sus credenciales y usar únicamente datos sobre los que tenga autorización. Se prohíbe intentar acceder a otra empresa, abusar de los formularios o cargar contenido ilícito. La empresa administra colaboradores y permisos conforme a su plan. Las operaciones sensibles pueden quedar auditadas sin incluir documentos ni teléfonos en los registros técnicos innecesarios.
+El alta de nuevas cuentas requiere verificar propiedad del correo mediante enlace con vencimiento. Cada persona debe proteger sus credenciales y actuar sobre datos autorizados. La empresa revisa permisos al incorporar o retirar colaboradores. Los controles de abuso pueden limitar solicitudes sospechosas; deben existir canales para revisar falsos positivos y casos de spam.
 
-Planes y disponibilidad
+Planes y cobros
 
-Los precios S/ 0, S/ 39 y S/ 79 son provisionales. El MVP no procesa pagos ni activa cobros. Los planes y cupos se configuran desde la administración; el mes de uso sigue la hora de Lima. Eliminar un registro no devuelve su cupo mensual. Las condiciones de facturación, renovación, cancelación, soporte y disponibilidad deberán definirse y aceptarse antes de contratar servicios comerciales.
+Las capacidades y precios de referencia se muestran desde los planes habilitados por la administración. No se crean nuevos planes ni cobros automáticos por este documento. El MVP no procesa pagos. Facturación, renovación, cancelación, disponibilidad, soporte y condiciones comerciales deben definirse y aceptarse antes de contratar. El uso mensual sigue Lima; borrar un pedido no devuelve cupo, salvo un procedimiento de revisión de spam expresamente autorizado y auditado.
 
-Datos, terminación y responsabilidades
+Datos y solicitudes
 
-La empresa debe revisar el aviso de privacidad y el acuerdo de tratamiento, atender solicitudes de titulares y conservar y eliminar datos conforme a una política definida. Deben acordarse los mecanismos de exportación, devolución, terminación y supresión y las obligaciones de cada parte. Cualquier limitación de responsabilidad y solución de controversias requiere revisión específica conforme a la legislación aplicable; este borrador no excluye derechos inderogables.
+La empresa debe revisar el aviso de privacidad y acuerdo de tratamiento, informar a los titulares y atender solicitudes verificadas. El canal técnico de solicitudes registra recepción y revisión, pero no constituye cumplimiento automático de un derecho. La conservación de pedidos depende del plazo aprobado y del modo efectivo de mantenimiento. La conservación de auditorías, expedientes y copias debe definirse por separado.
+
+WhatsApp y servicios de terceros
+
+El resumen mediante wa.me es opcional y requiere que el cliente lo envíe en WhatsApp. RutaNova no confirma la entrega del mensaje ni ofrece una integración pagada con Meta por este mecanismo. Abrir el enlace no altera el pedido ya guardado. Deben revisarse condiciones, destinatarios y tratamientos de los servicios de terceros utilizados.
+
+Terminación y continuidad
+
+Antes de contratar deben acordarse exportación, devolución, conservación, supresión y cierre de la empresa. La recuperación exige respaldos y ensayos comprobados; no se promete disponibilidad ilimitada ni recuperación sin pérdida sin un acuerdo y evidencia operativa. Cualquier cláusula de responsabilidad o controversias requiere revisión conforme a los derechos aplicables y no puede sustituirse por este borrador técnico.
