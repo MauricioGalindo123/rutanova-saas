@@ -1,0 +1,90 @@
+import type { Hono } from 'hono';
+import { z } from 'zod';
+import { audit, body, fail, superadmin } from './lib';
+import type { AppEnvironment } from './types';
+import {
+  advanceCatalogSync,
+  logisticsReady,
+  LogisticsError,
+  logisticsCarriers,
+  startCatalogSync,
+} from './logistics';
+
+export const RUTANOVA_COMMERCIAL_MESSAGE =
+  'Hola, vi RutaNova en un formulario de envíos y estoy interesado en utilizar el sistema para mi negocio. ¿Podrían explicarme qué otras funcionalidades ofrece y cuáles son sus planes?';
+export function commercialContact(number?: string) {
+  const phone = (number || '').replace(/[+ ()-]/g, '');
+  return {
+    whatsappUrl: /^[1-9][0-9]{7,14}$/.test(phone)
+      ? 'https://wa.me/' + phone + '?text=' + encodeURIComponent(RUTANOVA_COMMERCIAL_MESSAGE)
+      : null,
+  };
+}
+export function registerLogistics(app: Hono<AppEnvironment>) {
+  app.get('/api/platform/contact', (c) =>
+    c.json(commercialContact(c.env.RUTANOVA_COMMERCIAL_WHATSAPP)),
+  );
+  app.get('/api/admin/logistics', async (c) => {
+    await superadmin(c);
+    const counts = await c.env.DB.prepare(
+      "SELECT carrier_id AS carrierId,count(*) AS total,sum(active) AS active,max(synced_at) AS syncedAt,max(upstream_synced_at) AS upstreamSyncedAt FROM agencies WHERE external_provider='tracking-peru' GROUP BY carrier_id",
+    ).all();
+    const runs = await c.env.DB.prepare(
+      'SELECT id,carrier_id AS carrierId,status,next_page AS nextPage,total_pages AS totalPages,received,expected_total AS expectedTotal,unique_count AS uniqueCount,error_code AS errorCode,next_attempt_at AS nextAttemptAt,started_at AS startedAt,completed_at AS completedAt FROM catalog_sync_runs ORDER BY started_at DESC LIMIT 20',
+    ).all();
+    return c.json({
+      configured: logisticsReady(c.env),
+      keyConfigured: Boolean(c.env.TRACKING_PERU_API_KEY),
+      cacheApproved:
+        c.env.LOGISTICS_CATALOG_CACHE_APPROVED === 'true' &&
+        Boolean(c.env.LOGISTICS_LICENSE_REFERENCE),
+      counts: counts.results,
+      runs: runs.results,
+    });
+  });
+  app.post('/api/admin/logistics/sync', async (c) => {
+    const actor = await superadmin(c);
+    const data = await body(
+      c,
+      z.object({ carrier: z.enum(logisticsCarriers), confirm: z.literal(true) }).strict(),
+    );
+    try {
+      const run = await startCatalogSync(c.env, data.carrier, actor.user.id);
+      await audit(c, 'catalog.sync_requested', run.id, { carrier: data.carrier });
+      return c.json({ runId: run.id, status: run.status }, 202);
+    } catch (error) {
+      if (error instanceof LogisticsError)
+        fail(
+          503,
+          'Completa la clave y la autorización de uso del catálogo antes de sincronizar.',
+          error.code,
+        );
+      throw error;
+    }
+  });
+  app.post('/api/admin/logistics/sync/:id/advance', async (c) => {
+    await superadmin(c);
+    try {
+      const run = await advanceCatalogSync(c.env, c.req.param('id'));
+      return c.json({
+        runId: run.id,
+        status: run.status,
+        page: run.next_page,
+        totalPages: run.total_pages,
+        received: run.received,
+        total: run.expected_total,
+        uniqueCount: run.unique_count,
+        errorCode: run.error_code,
+        nextAttemptAt: run.next_attempt_at,
+      });
+    } catch (error) {
+      if (error instanceof LogisticsError)
+        fail(
+          error.code === 'SYNC_NOT_FOUND' ? 404 : 503,
+          'La sincronización requiere revisar su configuración.',
+          error.code,
+        );
+      throw error;
+    }
+  });
+}

@@ -4,7 +4,7 @@ import { audit, authorize, body, fail, id, now, rateLimit } from './lib';
 import { retentionPreview } from './maintenance';
 import type { AppEnvironment, Env } from './types';
 
-export const CONSENT_VERSION = '2026-10-30-draft-v2';
+export const CONSENT_VERSION = '2026-11-05-draft-v3';
 export const TERMS_VERSION = CONSENT_VERSION;
 const requestTypes = ['access', 'rectification', 'erasure', 'objection', 'information'] as const;
 const statuses = ['pending_verification', 'in_progress', 'completed', 'rejected'] as const;

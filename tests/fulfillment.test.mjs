@@ -225,3 +225,28 @@ test('migración V2 conserva filas existentes, asociaciones, cuotas e invariante
     db.close();
   }
 });
+
+test('corte del lunes a las 18:00 en Lima bloquea hoy y mantiene el próximo miércoles', () => {
+  const schedule = {
+    ...defaultSchedule(),
+    weekdays: [1, 3, 5],
+    cutoffTime: '18:00',
+    allowSameDay: true,
+  };
+  assert.equal(
+    availability(schedule, '2026-11-02', new Date('2026-11-02T22:59:00Z')).available,
+    true,
+  );
+  assert.equal(
+    availability(schedule, '2026-11-02', new Date('2026-11-02T23:00:00Z')).available,
+    false,
+  );
+  assert.equal(
+    availability(schedule, '2026-11-03', new Date('2026-11-02T23:00:00Z')).available,
+    false,
+  );
+  assert.equal(
+    availability(schedule, '2026-11-04', new Date('2026-11-02T23:00:00Z')).available,
+    true,
+  );
+});

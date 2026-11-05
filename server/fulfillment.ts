@@ -36,9 +36,9 @@ export const shipmentFields = z.object({
     .max(20)
     .regex(/^[a-zA-Z0-9-]*$/)
     .optional(),
-  department: z.string().trim().min(2).max(100),
-  province: z.string().trim().min(2).max(100),
-  district: z.string().trim().min(2).max(100),
+  department: z.string().trim().max(100),
+  province: z.string().trim().max(100),
+  district: z.string().trim().max(100),
   carrierId: z.string().min(1).max(80).optional(),
   agencyId: z.string().min(1).max(100).optional(),
   deliveryMethod: z.enum(['agency', 'delivery']).default('agency'),
@@ -74,9 +74,9 @@ export async function validateAgency(
   if (!(JSON.parse(tenant.enabled_carriers) as string[]).includes(data.carrierId))
     fail(422, 'Transportista no habilitado.');
   const agency = await c.env.DB.prepare(
-    'SELECT a.department,a.province,a.district FROM agencies a JOIN carriers c ON c.id=a.carrier_id WHERE a.id=? AND a.carrier_id=? AND a.active=1 AND c.active=1',
+    'SELECT a.department,a.province,a.district FROM agencies a JOIN carriers c ON c.id=a.carrier_id WHERE a.id=? AND a.carrier_id=? AND a.active=1 AND c.active=1 AND (?=0 OR a.is_demo=0)',
   )
-    .bind(data.agencyId, data.carrierId)
+    .bind(data.agencyId, data.carrierId, Number(c.env.ENVIRONMENT === 'production'))
     .first<{ department: string; province: string; district: string }>();
   if (
     !agency ||

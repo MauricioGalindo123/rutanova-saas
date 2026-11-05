@@ -1885,6 +1885,69 @@ test('correo exige activación válida, rechaza token vencido/manipulado y limit
   assert.equal(denied.body.code, 'EMAIL_NOT_VERIFIED');
 });
 
+test('integración preparada protege sincronización y permite agencias sin distrito sin inventar ubicación', async () => {
+  const status = good(await api('/api/admin/logistics', { cookie: a.cookie })).body;
+  assert.equal(status.configured, false);
+  assert.equal(status.keyConfigured, false);
+  good(await api('/api/admin/logistics', { cookie: b.cookie }), 403);
+  const denied = good(
+    await api('/api/admin/logistics/sync', {
+      method: 'POST',
+      cookie: a.cookie,
+      data: { carrier: 'shalom', confirm: true },
+    }),
+    503,
+  );
+  assert.equal(denied.body.code, 'LOGISTICS_KEY_MISSING');
+  assert.equal(
+    good(await api('/api/admin/logistics', { cookie: a.cookie })).body.runs.length,
+    status.runs.length,
+  );
+  const contact = good(
+    await api('/api/platform/contact?recipient=private-value&phone=999222333'),
+  ).body;
+  assert.ok(!JSON.stringify(contact).includes('private-value'));
+  assert.ok(!JSON.stringify(contact).includes('999222333'));
+  const used = await usage(a);
+  const agencyId = 'synthetic-no-district';
+  let saved;
+  sqlFile(
+    "INSERT INTO locations(id,department,province,district) VALUES ('synthetic-location-empty','LIMA','LIMA','');INSERT INTO agencies(id,carrier_id,name,location_id,department,province,district,address,is_demo,source,locality) VALUES ('synthetic-no-district','shalom','Agencia sintética sin distrito','synthetic-location-empty','LIMA','LIMA','','Dirección sintética de prueba',0,'Fixture explícito sin proveedor real','Ciudad sintética');",
+  );
+  try {
+    const list = good(
+      await api(
+        '/api/public/' +
+          a.tenant.slug +
+          '/agencies?carrierId=shalom&browse=1&q=Ciudad%20sint%C3%A9tica',
+      ),
+    ).body;
+    assert.equal(list.total, 1);
+    assert.equal(list.agencies[0].district, '');
+    const data = {
+      ...payload('Cliente sintético sin distrito'),
+      department: 'LIMA',
+      province: 'LIMA',
+      district: '',
+      agencyId,
+    };
+    saved = good(await submit(a, data), 201).body.shipment;
+    assert.equal(saved.district, '');
+    assert.equal(saved.agencyId, agencyId);
+    invalid(await submit(a, { ...data, district: 'DISTRITO INVENTADO' }));
+  } finally {
+    sqlFile(
+      (saved ? 'DELETE FROM shipments WHERE id=' + quoteSql(saved.id) + ';' : '') +
+        "DELETE FROM agencies WHERE id='synthetic-no-district';DELETE FROM locations WHERE id='synthetic-location-empty';" +
+        'UPDATE monthly_usage SET used=' +
+        used +
+        ' WHERE tenant_id=' +
+        quoteSql(a.tenant.id) +
+        " AND month=strftime('%Y-%m','now','-5 hours');",
+    );
+  }
+});
+
 test('restablecimiento de contraseña usa token de un solo uso y revoca sesiones', async () => {
   const reset = good(
     await api('/api/auth/request-password-reset', {

@@ -1,3 +1,4 @@
+import { registerLogistics } from './logistics-routes';
 import { agencyPage, getCarriers } from './catalog';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
@@ -784,6 +785,7 @@ app.get('/api/exports/shipments.csv', async (c) => {
 });
 
 registerManagement(app);
+registerLogistics(app);
 app.notFound((c) => c.json({ error: 'Ruta no encontrada.' }, 404));
 export { app };
 export default {

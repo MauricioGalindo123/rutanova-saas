@@ -13,6 +13,10 @@ export interface Env {
   LEGAL_OPERATOR_ADDRESS?: string;
   LEGAL_CONTACT_EMAIL?: string;
   LEGAL_CONTACT_URL?: string;
+  TRACKING_PERU_API_KEY?: string;
+  LOGISTICS_CATALOG_CACHE_APPROVED?: string;
+  LOGISTICS_LICENSE_REFERENCE?: string;
+  RUTANOVA_COMMERCIAL_WHATSAPP?: string;
   EMAIL_FROM?: string;
   EMAIL_API_URL?: string;
   EMAIL_API_TOKEN?: string;

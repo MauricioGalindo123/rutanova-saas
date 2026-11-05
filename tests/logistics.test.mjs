@@ -1,0 +1,510 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync, readdirSync } from 'node:fs';
+import {
+  TrackingPeruClient,
+  normalizeAgency,
+  startCatalogSync,
+  advanceCatalogSync,
+} from '../server/logistics.ts';
+import { agencyPage, getCarriers } from '../server/catalog.ts';
+function fixture() {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys=ON');
+  for (const file of readdirSync(new URL('../migrations/', import.meta.url))
+    .filter((x) => x.endsWith('.sql'))
+    .sort())
+    db.exec(readFileSync(new URL('../migrations/' + file, import.meta.url), 'utf8'));
+  db.exec(
+    "INSERT INTO user(id,name,email,created_at,updated_at) VALUES ('operator','Prueba sintética','sync@example.test',1,1)",
+  );
+  const prepare = (sql) => {
+    let values = [];
+    return {
+      sql,
+      bind(...args) {
+        values = args;
+        return this;
+      },
+      async first() {
+        return db.prepare(sql).get(...values) || null;
+      },
+      async all() {
+        return { results: db.prepare(sql).all(...values) };
+      },
+      async run() {
+        return { meta: db.prepare(sql).run(...values) };
+      },
+    };
+  };
+  const DB = {
+    prepare,
+    async batch(statements) {
+      db.exec('BEGIN');
+      try {
+        const results = [];
+        for (const statement of statements) results.push(await statement.all());
+        db.exec('COMMIT');
+        return results;
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  };
+  return {
+    db,
+    env: {
+      DB,
+      TRACKING_PERU_API_KEY: 'synthetic-server-only-key',
+      LOGISTICS_CATALOG_CACHE_APPROVED: 'true',
+      LOGISTICS_LICENSE_REFERENCE: 'Autorización sintética solo para pruebas',
+      ENVIRONMENT: 'development',
+    },
+  };
+}
+const sample = (id, overrides = {}) => ({
+  carrier: 'shalom',
+  id: String(id),
+  name: 'Agencia sintética ' + id,
+  location: {
+    department: id % 2 ? 'LIMA' : 'AREQUIPA',
+    province: id % 2 ? 'LIMA' : 'AREQUIPA',
+    address: 'Dirección sintética ' + id,
+  },
+  services: { pickup: true },
+  synced_at: '2026-11-05T12:00:00Z',
+  ...overrides,
+});
+function provider(records, calls = []) {
+  return async (url, options) => {
+    calls.push({ url: String(url), key: options.headers['X-API-Key'] });
+    const parsed = new URL(url);
+    if (parsed.pathname === '/v1/carriers')
+      return Response.json({
+        carriers: [
+          { id: 'shalom', enabled: true },
+          { id: 'marvisur', enabled: true },
+        ],
+      });
+    const page = Number(parsed.searchParams.get('page'));
+    return Response.json({
+      agencies: records.slice((page - 1) * 100, page * 100),
+      pagination: {
+        page,
+        per_page: 100,
+        total: records.length,
+        total_pages: Math.ceil(records.length / 100),
+      },
+      meta: {
+        sources: [{ carrier: records[0]?.carrier || 'shalom', version_token: 'synthetic-v1' }],
+      },
+    });
+  };
+}
+async function complete(env, run, request, clockStart = Date.parse('2026-11-05T15:00:00Z')) {
+  let state = run;
+  for (let i = 0; i < 220 && !['completed', 'failed'].includes(state.status); i++)
+    state = await advanceCatalogSync(env, run.id, request, new Date(clockStart + i * 3000));
+  return state;
+}
+
+test('normalización no inventa distrito/coordenadas y conserva IDs externos estables', async () => {
+  const first = await normalizeAgency(sample('1'), 'shalom');
+  const later = await normalizeAgency(
+    sample('1', { name: 'Nombre sintético modificado' }),
+    'shalom',
+  );
+  assert.equal(first.id, later.id);
+  assert.equal(first.district, '');
+  assert.equal(first.latitude, null);
+  assert.equal(first.longitude, null);
+  assert.equal(first.externalId, '1');
+  assert.equal(first.carrierId, 'shalom');
+  await assert.rejects(
+    normalizeAgency(sample('1', { carrier: 'marvisur' }), 'shalom'),
+    /PROVIDER_INVALID_AGENCY/,
+  );
+  await assert.rejects(
+    normalizeAgency(sample('1', { geo: { lat: 100, lng: 0 } }), 'shalom'),
+    /PROVIDER_INVALID_AGENCY/,
+  );
+  const locality = await normalizeAgency(
+    sample('2', { extra: { ciudad: 'Localidad sintética' } }),
+    'shalom',
+  );
+  assert.equal(locality.locality, 'Localidad sintética');
+  assert.equal(locality.district, '');
+});
+
+test('cliente limita origen/ruta y mantiene la clave en headers, nunca en URL ni datos normalizados', async () => {
+  const calls = [];
+  const client = new TrackingPeruClient('synthetic-secret', provider([sample(1)], calls));
+  await client.carriers();
+  const response = await client.page('shalom', 1);
+  assert.ok(calls.every((c) => c.url.startsWith('https://api.tracking-peru.com/v1/')));
+  assert.ok(
+    calls.every((c) => c.key === 'synthetic-secret' && !c.url.includes('synthetic-secret')),
+  );
+  assert.ok(!JSON.stringify(response).includes('synthetic-secret'));
+});
+
+test('proveedor 401/403/429/5xx y caída se manejan sin exponer respuestas o credenciales', async () => {
+  for (const [status, code] of [
+    [401, 'PROVIDER_UNAUTHORIZED'],
+    [403, 'PROVIDER_FORBIDDEN'],
+    [429, 'PROVIDER_RATE_LIMITED'],
+    [503, 'PROVIDER_UNAVAILABLE'],
+  ]) {
+    const client = new TrackingPeruClient(
+      'synthetic-secret',
+      async () =>
+        new Response('sensitive upstream text', { status, headers: { 'retry-after': '50' } }),
+    );
+    await assert.rejects(
+      client.carriers(),
+      (e) =>
+        e.code === code &&
+        !e.message.includes('sensitive') &&
+        (![429, 503].includes(status) || e.retryAfterSeconds === 50),
+    );
+  }
+  await assert.rejects(
+    new TrackingPeruClient('synthetic-secret', async () => {
+      throw Error('private network details');
+    }).carriers(),
+    /PROVIDER_UNAVAILABLE/,
+  );
+});
+
+test('licencia y clave ausentes impiden crear trabajos o contactar al proveedor', async () => {
+  const { db, env } = fixture();
+  try {
+    await assert.rejects(
+      startCatalogSync({ ...env, TRACKING_PERU_API_KEY: '' }, 'shalom', 'operator'),
+      /LOGISTICS_KEY_MISSING/,
+    );
+    await assert.rejects(
+      startCatalogSync({ ...env, LOGISTICS_CATALOG_CACHE_APPROVED: 'false' }, 'shalom', 'operator'),
+      /LOGISTICS_LICENSE_NOT_APPROVED/,
+    );
+    assert.equal(db.prepare('SELECT count(*) AS n FROM catalog_sync_runs').get().n, 0);
+  } finally {
+    db.close();
+  }
+});
+
+test('sincroniza todas las páginas (>100), publica atómicamente y mantiene el catálogo previo durante la descarga', async () => {
+  const { db, env } = fixture();
+  try {
+    const rows = Array.from({ length: 201 }, (_, i) => sample(i + 1));
+    const calls = [];
+    const run = await startCatalogSync(env, 'shalom', 'operator');
+    await advanceCatalogSync(env, run.id, provider(rows, calls), new Date('2026-11-05T15:00:00Z'));
+    await advanceCatalogSync(env, run.id, provider(rows, calls), new Date('2026-11-05T15:00:03Z'));
+    assert.equal(
+      db.prepare("SELECT count(*) AS n FROM agencies WHERE external_provider='tracking-peru'").get()
+        .n,
+      0,
+    );
+    const state = await complete(
+      env,
+      run,
+      provider(rows, calls),
+      Date.parse('2026-11-05T15:00:06Z'),
+    );
+    assert.equal(state.status, 'completed');
+    assert.equal(state.unique_count, 201);
+    assert.equal(state.received, 201);
+    assert.equal(
+      db.prepare("SELECT count(*) AS n FROM agencies WHERE external_provider='tracking-peru'").get()
+        .n,
+      201,
+    );
+    assert.deepEqual(
+      calls
+        .filter((c) => c.url.includes('/agencies?'))
+        .map((c) => new URL(c.url).searchParams.get('page')),
+      ['1', '2', '3'],
+    );
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+    const secretInDb = db
+      .prepare(
+        "SELECT count(*) AS n FROM catalog_sync_runs WHERE license_reference LIKE '%synthetic-server-only-key%'",
+      )
+      .get().n;
+    assert.equal(secretInDb, 0);
+  } finally {
+    db.close();
+  }
+});
+
+test('sincronización conserva referencias y snapshots históricos ante cambios y bajas, sin borrar agencias', async () => {
+  const { db, env } = fixture();
+  try {
+    const run = await startCatalogSync(env, 'shalom', 'operator');
+    let state = await complete(env, run, provider([sample(1), sample(2)]));
+    assert.equal(state.status, 'completed');
+    const agency = await normalizeAgency(sample(1), 'shalom');
+    db.exec(
+      "INSERT INTO tenants(id,name,slug,phone) VALUES('tenant','Empresa sintética','synthetic','999111222');INSERT INTO subscriptions(tenant_id,plan_id) VALUES('tenant','gratis')",
+    );
+    db.prepare(
+      "INSERT INTO shipments(id,tenant_id,reference,recipient_name,phone,department,province,district,carrier_id,agency_id,privacy_version,idempotency_key,request_hash) VALUES('history','tenant','RN-SYNTH','Cliente sintético','999222333',?,?,?,'shalom',?,'test','key-synthetic','hash')",
+    ).run(agency.department, agency.province, agency.district, agency.id);
+    const next = await startCatalogSync(env, 'shalom', 'operator');
+    state = await complete(
+      env,
+      next,
+      provider([sample(1, { name: 'Nueva sede sintética' })]),
+      Date.parse('2026-11-05T16:00:00Z'),
+    );
+    assert.equal(state.status, 'completed');
+    assert.equal(
+      db.prepare('SELECT name FROM agencies WHERE id=?').get(agency.id).name,
+      'Nueva sede sintética',
+    );
+    assert.equal(
+      db
+        .prepare(
+          "SELECT carrier_name_snapshot,agency_name_snapshot FROM shipments WHERE id='history'",
+        )
+        .get().agency_name_snapshot,
+      'Agencia sintética 1',
+    );
+    assert.equal(
+      db.prepare("SELECT count(*) AS n FROM agencies WHERE external_provider='tracking-peru'").get()
+        .n,
+      2,
+    );
+    assert.equal(
+      db
+        .prepare(
+          "SELECT count(*) AS n FROM agencies WHERE external_provider='tracking-peru' AND active=1",
+        )
+        .get().n,
+      1,
+    );
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally {
+    db.close();
+  }
+});
+
+test('duplicados idénticos se deduplican y duplicados contradictorios no publican cambios parciales', async () => {
+  const { db, env } = fixture();
+  try {
+    let run = await startCatalogSync(env, 'shalom', 'operator');
+    let state = await complete(env, run, provider([sample(1), sample(1)]));
+    assert.equal(state.status, 'completed');
+    assert.equal(state.unique_count, 1);
+    run = await startCatalogSync(env, 'shalom', 'operator');
+    state = await complete(
+      env,
+      run,
+      provider([sample(1), sample(1, { name: 'Conflicto sintético' })]),
+      Date.parse('2026-11-05T16:00:00Z'),
+    );
+    assert.equal(state.status, 'failed');
+    assert.equal(state.error_code, 'PROVIDER_DUPLICATE_CONFLICT');
+    assert.equal(
+      db.prepare("SELECT count(*) AS n FROM agencies WHERE external_provider='tracking-peru'").get()
+        .n,
+      1,
+    );
+  } finally {
+    db.close();
+  }
+});
+
+test('429 conserva catálogo y estado retomable; lease y ritmo global evitan llamadas concurrentes', async () => {
+  const { db, env } = fixture();
+  try {
+    const run = await startCatalogSync(env, 'shalom', 'operator');
+    const request = async () =>
+      new Response('error', { status: 429, headers: { 'retry-after': '30' } });
+    const at = new Date('2026-11-05T15:00:00Z');
+    let state = await advanceCatalogSync(env, run.id, request, at);
+    assert.equal(state.status, 'retrying');
+    assert.equal(state.error_code, 'PROVIDER_RATE_LIMITED');
+    let calls = 0;
+    state = await advanceCatalogSync(
+      env,
+      run.id,
+      async () => {
+        calls++;
+        throw Error('should not run');
+      },
+      new Date(at.getTime() + 1000),
+    );
+    assert.equal(calls, 0);
+    const good = provider([sample(1)]);
+    const both = await Promise.all([
+      advanceCatalogSync(
+        env,
+        run.id,
+        async (...args) => {
+          calls++;
+          return good(...args);
+        },
+        new Date(at.getTime() + 31000),
+      ),
+      advanceCatalogSync(
+        env,
+        run.id,
+        async (...args) => {
+          calls++;
+          return good(...args);
+        },
+        new Date(at.getTime() + 31000),
+      ),
+    ]);
+    assert.equal(calls, 1);
+    assert.ok(both.every((r) => ['pending', 'running'].includes(r.status)));
+    assert.equal(
+      db.prepare("SELECT count(*) AS n FROM agencies WHERE external_provider='tracking-peru'").get()
+        .n,
+      0,
+    );
+  } finally {
+    db.close();
+  }
+});
+
+test('catálogo flexible permite distrito ausente y búsqueda por localidad; producción excluye DEMO y transportistas ajenos', async () => {
+  const { db, env } = fixture();
+  try {
+    const run = await startCatalogSync(env, 'shalom', 'operator');
+    await complete(
+      env,
+      run,
+      provider([
+        sample(1, { extra: { ciudad: 'Localidad sintética' } }),
+        sample(2, {
+          location: {
+            department: 'LIMA',
+            province: 'LIMA',
+            district: 'MIRAFLORES',
+            address: 'Dirección sintética 2',
+          },
+        }),
+      ]),
+    );
+    const context = (query, prod = false) => ({
+      env: { ...env, ENVIRONMENT: prod ? 'production' : 'development' },
+      req: { query: (name) => query[name] },
+    });
+    const first = await agencyPage(
+      context({ carrierId: 'shalom', browse: '1', department: 'LIMA' }),
+      ['shalom'],
+      false,
+      true,
+    );
+    assert.equal(first.total, 2);
+    assert.equal(first.agencies.find((a) => !a.district).district, '');
+    const search = await agencyPage(
+      context({ carrierId: 'shalom', browse: '1', q: 'Localidad sintética' }),
+      ['shalom'],
+      false,
+      true,
+    );
+    assert.equal(search.total, 1);
+    assert.equal(
+      (await agencyPage(context({ carrierId: 'shalom', browse: '1' }), ['marvisur'], false, true))
+        .total,
+      0,
+    );
+    const live = await agencyPage(
+      context({ carrierId: 'shalom', browse: '1' }, true),
+      ['shalom'],
+      false,
+      true,
+    );
+    assert.ok(live.agencies.every((a) => !a.isDemo));
+    assert.equal(live.total, 2);
+    assert.equal(
+      (await getCarriers({ ...env, ENVIRONMENT: 'production' }, ['marvisur'])).length,
+      0,
+    );
+  } finally {
+    db.close();
+  }
+});
+
+test('Marvisur recorre páginas y conserva provincia o coordenadas ausentes como desconocidas', async () => {
+  const { db, env } = fixture();
+  try {
+    const records = Array.from({ length: 101 }, (_, i) =>
+      sample(i + 1, {
+        carrier: 'marvisur',
+        location: { department: 'PUNO', address: 'Dirección sintética sin provincia' },
+        extra: { ciudad: 'JULIACA' },
+      }),
+    );
+    const run = await startCatalogSync(env, 'marvisur', 'operator');
+    const state = await complete(env, run, provider(records));
+    assert.equal(state.status, 'completed');
+    assert.equal(state.unique_count, 101);
+    const row = db
+      .prepare(
+        "SELECT province,district,latitude,longitude,locality FROM agencies WHERE external_provider='tracking-peru' LIMIT 1",
+      )
+      .get();
+    assert.equal(row.province, '');
+    assert.equal(row.district, '');
+    assert.equal(row.latitude, null);
+    assert.equal(row.longitude, null);
+    assert.equal(row.locality, 'JULIACA');
+  } finally {
+    db.close();
+  }
+});
+
+test('paginación inconsistente, catálogo cambiante o página incompleta abortan sin sustituir el último catálogo', async () => {
+  const client = new TrackingPeruClient('synthetic', async () =>
+    Response.json({
+      agencies: [sample(1)],
+      pagination: { page: 1, per_page: 100, total: 101, total_pages: 2 },
+    }),
+  );
+  await assert.rejects(client.page('shalom', 1), /PROVIDER_INCOMPLETE_PAGE/);
+  const { db, env } = fixture();
+  try {
+    const rows = Array.from({ length: 101 }, (_, i) => sample(i + 1));
+    const normal = provider(rows);
+    const request = async (url, options) => {
+      const response = await normal(url, options);
+      if (String(url).includes('page=2&')) {
+        const data = await response.json();
+        data.meta.sources[0].version_token = 'changed';
+        return Response.json(data);
+      }
+      return response;
+    };
+    const run = await startCatalogSync(env, 'shalom', 'operator');
+    const state = await complete(env, run, request);
+    assert.equal(state.status, 'failed');
+    assert.equal(state.error_code, 'PROVIDER_CATALOG_CHANGED');
+    assert.equal(
+      db.prepare("SELECT count(*) AS n FROM agencies WHERE external_provider='tracking-peru'").get()
+        .n,
+      0,
+    );
+  } finally {
+    db.close();
+  }
+});
+
+test('detalle documentado codifica ID externo y valida transportista sin enviar datos de compradores', async () => {
+  let called;
+  const client = new TrackingPeruClient('synthetic-secret', async (url, options) => {
+    called = { url: String(url), options };
+    return Response.json(sample('external/id'));
+  });
+  const agency = await client.agency('shalom', 'external/id');
+  assert.equal(agency.externalId, 'external/id');
+  assert.equal(called.url, 'https://api.tracking-peru.com/v1/agencies/shalom/external%2Fid');
+  assert.equal(called.options.headers['X-API-Key'], 'synthetic-secret');
+  assert.equal(called.options.body, undefined);
+});

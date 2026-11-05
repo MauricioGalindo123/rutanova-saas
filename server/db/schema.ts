@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { integer, real, sqliteTable, text, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 // Auth dates use millisecond timestamps, as expected by Better Auth's Drizzle adapter.
 export const user = sqliteTable('user', {
@@ -142,6 +142,14 @@ export const agencies = sqliteTable('agencies', {
   active: integer('active').notNull().default(1),
   isDemo: integer('is_demo').notNull().default(0),
   source: text('source').notNull(),
+  externalProvider: text('external_provider'),
+  externalId: text('external_id'),
+  locality: text('locality').notNull().default(''),
+  latitude: real('latitude'),
+  longitude: real('longitude'),
+  services: text('services').notNull().default('{}'),
+  upstreamSyncedAt: text('upstream_synced_at'),
+  syncedAt: text('synced_at'),
   updatedAt: text('updated_at').notNull(),
 });
 export const shipments = sqliteTable(
@@ -262,4 +270,43 @@ export const privacyRequests = sqliteTable('privacy_requests', {
   reviewNotes: text('review_notes').notNull().default(''),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
+});
+
+export const catalogSyncRuns = sqliteTable('catalog_sync_runs', {
+  id: text('id').primaryKey(),
+  provider: text('provider').notNull(),
+  carrierId: text('carrier_id')
+    .notNull()
+    .references(() => carriers.id),
+  status: text('status').notNull(),
+  nextPage: integer('next_page').notNull().default(1),
+  totalPages: integer('total_pages'),
+  expectedTotal: integer('expected_total'),
+  received: integer('received').notNull().default(0),
+  uniqueCount: integer('unique_count').notNull().default(0),
+  attempts: integer('attempts').notNull().default(0),
+  errorCode: text('error_code'),
+  leaseId: text('lease_id'),
+  leaseUntil: text('lease_until'),
+  nextAttemptAt: text('next_attempt_at'),
+  sourceVersion: text('source_version'),
+  startedAt: text('started_at').notNull(),
+  completedAt: text('completed_at'),
+  actorId: text('actor_id').references(() => user.id),
+  licenseReference: text('license_reference').notNull(),
+});
+export const catalogSyncItems = sqliteTable(
+  'catalog_sync_items',
+  {
+    runId: text('run_id')
+      .notNull()
+      .references(() => catalogSyncRuns.id, { onDelete: 'cascade' }),
+    externalId: text('external_id').notNull(),
+    payload: text('payload').notNull(),
+  },
+  (table) => [uniqueIndex('catalog_sync_items_unique').on(table.runId, table.externalId)],
+);
+export const catalogProviderGate = sqliteTable('catalog_provider_gate', {
+  provider: text('provider').primaryKey(),
+  nextRequestAt: text('next_request_at').notNull(),
 });
