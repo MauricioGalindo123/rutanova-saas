@@ -75,6 +75,8 @@ export const tenants = sqliteTable('tenants', {
   legalName: text('legal_name').notNull().default(''),
   logoKey: text('logo_key'),
   retentionDays: integer('retention_days').notNull().default(365),
+  retentionEnabled: integer('retention_enabled').notNull().default(0),
+  retentionApprovedAt: text('retention_approved_at'),
   enabledCarriers: text('enabled_carriers').notNull(),
   fulfillmentSettings: text('fulfillment_settings').notNull().default('{}'),
   active: integer('active').notNull().default(1),
@@ -161,6 +163,12 @@ export const shipments = sqliteTable(
     agencyId: text('agency_id').references(() => agencies.id),
     deliveryMethod: text('delivery_method').notNull().default('agency'),
     scheduledDate: text('scheduled_date'),
+    carrierNameSnapshot: text('carrier_name_snapshot'),
+    agencyNameSnapshot: text('agency_name_snapshot'),
+    agencyAddressSnapshot: text('agency_address_snapshot'),
+    submissionNonce: text('submission_nonce'),
+    quotaMonth: text('quota_month'),
+    spamMarkedAt: text('spam_marked_at'),
     deliveryZoneId: text('delivery_zone_id'),
     deliveryAddress: text('delivery_address'),
     deliveryReference: text('delivery_reference'),
@@ -208,4 +216,50 @@ export const devMail = sqliteTable('dev_mail', {
   recipient: text('recipient').notNull(),
   url: text('url').notNull(),
   createdAt: text('created_at').notNull(),
+});
+
+export const quotaAdjustments = sqliteTable('quota_adjustments', {
+  shipmentId: text('shipment_id').primaryKey(),
+  tenantId: text('tenant_id')
+    .notNull()
+    .references(() => tenants.id),
+  actorId: text('actor_id')
+    .notNull()
+    .references(() => user.id),
+  month: text('month').notNull(),
+  reason: text('reason').notNull(),
+  createdAt: text('created_at').notNull(),
+});
+export const maintenanceRuns = sqliteTable('maintenance_runs', {
+  runKey: text('run_key').primaryKey(),
+  runId: text('run_id').notNull(),
+  mode: text('mode').notNull(),
+  status: text('status').notNull(),
+  attempts: integer('attempts').notNull().default(1),
+  leaseExpiresAt: text('lease_expires_at').notNull(),
+  startedAt: text('started_at').notNull(),
+  completedAt: text('completed_at'),
+  scanned: integer('scanned').notNull().default(0),
+  deleted: integer('deleted').notNull().default(0),
+  errorCode: text('error_code'),
+});
+export const privacyRequests = sqliteTable('privacy_requests', {
+  id: text('id').primaryKey(),
+  reference: text('reference').notNull().unique(),
+  tenantId: text('tenant_id')
+    .notNull()
+    .references(() => tenants.id),
+  type: text('type').notNull(),
+  email: text('email').notNull(),
+  name: text('name').notNull().default(''),
+  shipmentReference: text('shipment_reference').notNull().default(''),
+  details: text('details').notNull(),
+  consentVersion: text('consent_version').notNull(),
+  acceptedAt: text('accepted_at').notNull(),
+  status: text('status').notNull().default('pending_verification'),
+  identityVerifiedAt: text('identity_verified_at'),
+  reviewedBy: text('reviewed_by').references(() => user.id),
+  reviewNotes: text('review_notes').notNull().default(''),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
 });

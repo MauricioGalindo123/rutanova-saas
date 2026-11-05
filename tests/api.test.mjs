@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { resolve, join } from 'node:path';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID, createHmac } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { zipSync, strToU8 } from 'fflate';
@@ -17,6 +17,7 @@ const state = mkdtempSync(join(tmpdir(), 'rutanova-tests-'));
 const configDir = join(root, '.test-state', randomUUID());
 mkdirSync(configDir, { recursive: true });
 const config = join(configDir, 'wrangler.json');
+const authSecret = randomBytes(48).toString('hex');
 writeFileSync(
   config,
   JSON.stringify({
@@ -37,7 +38,7 @@ writeFileSync(
       ENVIRONMENT: 'development',
       APP_ORIGIN: origin,
       BETTER_AUTH_URL: origin,
-      BETTER_AUTH_SECRET: randomBytes(48).toString('hex'),
+      BETTER_AUTH_SECRET: authSecret,
     },
   }),
 );
@@ -114,12 +115,31 @@ async function register(email, businessName) {
     }),
     201,
   );
-  assert.ok(result.cookie, 'El registro debe crear una sesión.');
-  assert.match(result.headers.get('set-cookie'), /HttpOnly/i);
-  assert.match(result.headers.get('set-cookie'), /SameSite=Lax/i);
-  const me = good(await api('/api/me', { cookie: result.cookie })).body;
-  return { ...me, cookie: result.cookie };
+  assert.equal(result.body.requiresVerification, true);
+  assert.equal(result.cookie, '', 'El alta no crea una sesión antes de verificar el correo.');
+  good(await api('/api/auth/sign-in/email', { method: 'POST', data: { email, password } }), 403);
+  await verifyEmail(email);
+  const login = good(
+    await api('/api/auth/sign-in/email', { method: 'POST', data: { email, password } }),
+  );
+  assert.ok(login.cookie, 'Solo el correo verificado puede iniciar sesión.');
+  assert.match(login.headers.get('set-cookie'), /HttpOnly/i);
+  assert.match(login.headers.get('set-cookie'), /SameSite=Lax/i);
+  const me = good(await api('/api/me', { cookie: login.cookie })).body;
+  return { ...me, cookie: login.cookie };
 }
+async function verifyEmail(email) {
+  const mailbox = good(await api('/api/dev/mail')).body.messages;
+  const message = mailbox.find(
+    (item) => item.recipient === email && new URL(item.url).pathname === '/api/auth/verify-email',
+  );
+  assert.ok(message, 'Debe existir un enlace de verificación sintético.');
+  const url = new URL(message.url);
+  const result = await api(url.pathname + url.search);
+  assert.ok([200, 302, 303].includes(result.status), JSON.stringify(result.body));
+  assert.equal(result.cookie, '', 'Verificar el correo no inicia sesión automáticamente.');
+}
+
 function localDate(offset = 1) {
   const lima = new Date(Date.now() - 5 * 60 * 60 * 1000);
   lima.setUTCDate(lima.getUTCDate() + offset);
@@ -139,12 +159,32 @@ const payload = (name = 'Destinatario de prueba') => ({
   privacyAccepted: true,
   website: '',
 });
-const submit = (owner, data = payload(), key = randomUUID()) =>
-  api(`/api/public/${owner.tenant.slug}/shipments`, {
+let submissionClient = 0;
+const submissions = new Map();
+async function submit(owner, data = payload(), key = randomUUID()) {
+  const cacheKey = owner.tenant.slug + ':' + key;
+  if (!submissions.has(cacheKey)) {
+    submissions.set(
+      cacheKey,
+      (async () => {
+        const number = ++submissionClient;
+        const client = '198.18.' + Math.floor(number / 250) + '.' + ((number % 250) + 1);
+        const headers = { 'CF-Connecting-IP': client };
+        const ticket = good(
+          await api('/api/public/' + owner.tenant.slug + '/challenge', { headers }),
+        ).body;
+        await delay(1100);
+        return { ticket, headers };
+      })(),
+    );
+  }
+  const { ticket, headers } = await submissions.get(cacheKey);
+  return api('/api/public/' + owner.tenant.slug + '/shipments', {
     method: 'POST',
-    data,
-    headers: { 'Idempotency-Key': key },
+    data: { ...data, formToken: ticket.formToken },
+    headers: { ...headers, 'Idempotency-Key': key },
   });
+}
 
 before(
   async () => {
@@ -532,6 +572,7 @@ test('colaboradores solo acceden a funciones autorizadas y se pueden desactivar'
     }),
     201,
   ).body;
+  await verifyEmail('colaborador@example.test');
   const login = good(
     await api('/api/auth/sign-in/email', {
       method: 'POST',
@@ -1186,6 +1227,664 @@ test('V2: importación Excel autorizada conserva catálogo y rechaza fórmulas s
   directory = good(await api('/api/admin/agencies', { cookie: a.cookie })).body;
   assert.ok(!directory.agencies.some((agency) => agency.id === 'formula-demo'));
 });
+const quoteSql = (value) =>
+  value === null ? 'NULL' : "'" + String(value).replaceAll("'", "''") + "'";
+function sqlFile(statement, name = 'hardening') {
+  const path = join(configDir, name + '.sql');
+  writeFileSync(path, statement);
+  wrangler(['d1', 'execute', 'rutanova-test-db', '--local', '--file', path]);
+}
+function syntheticShipmentStatements(owner, ids, marker = 'QA historial') {
+  return ids
+    .map(
+      (
+        id,
+        index,
+      ) => `INSERT INTO shipments(id,tenant_id,reference,recipient_name,phone,department,province,district,carrier_id,agency_id,privacy_version,idempotency_key,request_hash,created_at)
+    VALUES (${[id, owner.tenant.id, 'RN-QA-' + id, marker + ' ' + String(index).padStart(3, '0'), '999222333', 'DEMO — departamento', 'DEMO — provincia', 'DEMO — distrito', 'shalom', 'demo-shalom', 'qa', id, id, new Date(Date.now() - index * 60000).toISOString()].map(quoteSql).join(',')});`,
+    )
+    .join('\n');
+}
+const usage = async (owner) =>
+  good(await api('/api/me', { cookie: owner.cookie })).body.subscription.used;
+
+test('lotes y etiquetas admiten 1/50/97/98/99/100, historial >100 y fallan sin cambios parciales', async () => {
+  const marker = 'Lotes ' + randomUUID();
+  const ids = Array.from({ length: 105 }, () => randomUUID());
+  const used = await usage(a);
+  sqlFile(syntheticShipmentStatements(a, ids, marker));
+  try {
+    for (const size of [1, 50, 97, 98, 99, 100]) {
+      const result = good(
+        await api('/api/shipments/bulk-status', {
+          method: 'POST',
+          cookie: a.cookie,
+          data: { ids: ids.slice(0, size), status: 'preparacion' },
+        }),
+      );
+      assert.equal(result.body.updated, size);
+      const labels = good(
+        await api('/api/labels', {
+          method: 'POST',
+          cookie: a.cookie,
+          data: { ids: ids.slice(0, size) },
+        }),
+      ).body;
+      assert.equal(labels.shipments.length, size);
+    }
+    assert.equal(
+      good(
+        await api('/api/shipments/bulk-status', {
+          method: 'POST',
+          cookie: a.cookie,
+          data: { ids: [ids[0], ids[0]], status: 'empaquetado' },
+        }),
+      ).body.updated,
+      1,
+    );
+    assert.equal(
+      good(
+        await api('/api/labels', {
+          method: 'POST',
+          cookie: a.cookie,
+          data: { ids: [ids[0], ids[0]] },
+        }),
+      ).body.shipments.length,
+      1,
+    );
+    for (const unavailable of [randomUUID(), shipmentB.id]) {
+      good(
+        await api('/api/shipments/bulk-status', {
+          method: 'POST',
+          cookie: a.cookie,
+          data: { ids: [ids[0], unavailable], status: 'despachado' },
+        }),
+        404,
+      );
+      assert.equal(
+        good(await api('/api/shipments/' + ids[0], { cookie: a.cookie })).body.shipment.status,
+        'empaquetado',
+      );
+      good(
+        await api('/api/labels', {
+          method: 'POST',
+          cookie: a.cookie,
+          data: { ids: [ids[0], unavailable] },
+        }),
+        404,
+      );
+    }
+    invalid(
+      await api('/api/shipments/bulk-status', {
+        method: 'POST',
+        cookie: a.cookie,
+        data: { ids: ids.slice(0, 101), status: 'cancelado' },
+      }),
+    );
+    invalid(
+      await api('/api/labels', {
+        method: 'POST',
+        cookie: a.cookie,
+        data: { ids: ids.slice(0, 101) },
+      }),
+    );
+    const all = [];
+    for (let page = 1; page <= 5; page++) {
+      const result = good(
+        await api('/api/shipments?' + new URLSearchParams({ q: marker, page, pageSize: 25 }), {
+          cookie: a.cookie,
+        }),
+      ).body;
+      assert.equal(result.total, 105);
+      all.push(...result.shipments.map((row) => row.id));
+    }
+    assert.equal(new Set(all).size, 105);
+    assert.ok(all.includes(ids.at(-1)));
+    good(
+      await api('/api/labels', { method: 'POST', cookie: a.cookie, data: { ids: [all.at(-1)] } }),
+    );
+    sql(
+      "UPDATE memberships SET active=1 WHERE user_id=(SELECT id FROM user WHERE email='colaborador@example.test')",
+    );
+    const collaborator = good(
+      await api('/api/auth/sign-in/email', {
+        method: 'POST',
+        data: { email: 'colaborador@example.test', password },
+      }),
+    ).cookie;
+    for (const [path, data] of [
+      ['/api/shipments/bulk-status', { ids: [ids[0]], status: 'despachado' }],
+      ['/api/labels', { ids: [ids[0]] }],
+      [
+        '/api/shipments/' + ids[0] + '/spam',
+        { confirm: true, reason: 'Revisión sintética autorizada' },
+      ],
+    ])
+      good(await api(path, { method: 'POST', cookie: collaborator, data }), 403);
+    good(await api('/api/privacy/requests', { cookie: collaborator }), 403);
+  } finally {
+    sqlFile(
+      'DELETE FROM shipments WHERE id IN (' +
+        ids.map(quoteSql).join(',') +
+        ');' +
+        `UPDATE monthly_usage SET used=${used} WHERE tenant_id=${quoteSql(a.tenant.id)} AND month=strftime('%Y-%m','now','-5 hours');` +
+        "UPDATE memberships SET active=0 WHERE user_id=(SELECT id FROM user WHERE email='colaborador@example.test');",
+      'bulk-cleanup',
+    );
+  }
+});
+
+test('nombres y dirección históricos permanecen al editar catálogo; nuevos envíos toman el cambio', async () => {
+  const ids = [randomUUID(), randomUUID()];
+  const used = await usage(a);
+  const initial = good(await api('/api/shipments/' + shipmentA.id, { cookie: a.cookie })).body
+    .shipment;
+  sqlFile(syntheticShipmentStatements(a, [ids[0]], 'Snapshot anterior'));
+  const renamed = {
+    name: 'DEMO — agencia renombrada QA',
+    address: 'Dirección ficticia actualizada QA',
+  };
+  try {
+    good(
+      await api('/api/admin/carriers/shalom', {
+        method: 'PATCH',
+        cookie: a.cookie,
+        data: { name: 'Shalom DEMO QA renombrado' },
+      }),
+    );
+    good(
+      await api('/api/admin/agencies/demo-shalom', {
+        method: 'PATCH',
+        cookie: a.cookie,
+        data: renamed,
+      }),
+    );
+    const historical = good(await api('/api/shipments/' + shipmentA.id, { cookie: a.cookie })).body
+      .shipment;
+    assert.equal(historical.carrierName, initial.carrierName);
+    assert.equal(historical.agencyName, initial.agencyName);
+    assert.equal(historical.agencyAddress, initial.agencyAddress);
+    const label = good(
+      await api('/api/labels', { method: 'POST', cookie: a.cookie, data: { ids: [shipmentA.id] } }),
+    ).body.shipments[0];
+    assert.equal(label.agencyName, initial.agencyName);
+    assert.equal(label.agencyAddress, initial.agencyAddress);
+    sqlFile(syntheticShipmentStatements(a, [ids[1]], 'Snapshot posterior'));
+    const current = good(await api('/api/shipments/' + ids[1], { cookie: a.cookie })).body.shipment;
+    assert.equal(current.carrierName, 'Shalom DEMO QA renombrado');
+    assert.equal(current.agencyName, renamed.name);
+    assert.equal(current.agencyAddress, renamed.address);
+  } finally {
+    good(
+      await api('/api/admin/carriers/shalom', {
+        method: 'PATCH',
+        cookie: a.cookie,
+        data: { name: initial.carrierName },
+      }),
+    );
+    good(
+      await api('/api/admin/agencies/demo-shalom', {
+        method: 'PATCH',
+        cookie: a.cookie,
+        data: { name: initial.agencyName, address: initial.agencyAddress },
+      }),
+    );
+    sqlFile(
+      'DELETE FROM shipments WHERE id IN (' +
+        ids.map(quoteSql).join(',') +
+        ');' +
+        `UPDATE monthly_usage SET used=${used} WHERE tenant_id=${quoteSql(a.tenant.id)} AND month=strftime('%Y-%m','now','-5 hours');`,
+      'snapshot-cleanup',
+    );
+  }
+});
+
+test('catálogo público progresa por ubicación, pagina y respeta transportistas habilitados', async () => {
+  const base = '/api/public/' + a.tenant.slug + '/agencies?';
+  const query = {
+    carrierId: 'shalom',
+    department: 'DEMO — departamento',
+    province: 'DEMO — provincia',
+    district: 'DEMO — distrito',
+    pageSize: 1,
+  };
+  const initial = good(await api(base + new URLSearchParams({ carrierId: 'shalom' }))).body;
+  assert.equal(initial.agencies.length, 0);
+  assert.ok(initial.departments.includes(query.department));
+  assert.equal(initial.provinces.length, 0);
+  const department = good(
+    await api(base + new URLSearchParams({ carrierId: 'shalom', department: query.department })),
+  ).body;
+  assert.ok(department.provinces.includes(query.province));
+  const first = good(await api(base + new URLSearchParams(query))).body;
+  assert.ok(first.total >= 1);
+  assert.equal(first.agencies.length, 1);
+  const last = good(await api(base + new URLSearchParams({ ...query, page: 100000 }))).body;
+  assert.equal(last.agencies.length, 0);
+  assert.equal(last.total, first.total);
+  assert.equal(
+    good(await api(base + new URLSearchParams({ ...query, carrierId: 'olva' }))).body.total,
+    0,
+  );
+  const literal = good(
+    await api(base + new URLSearchParams({ ...query, q: "%_' OR 1=1 --" })),
+  ).body;
+  assert.equal(literal.total, 0);
+  const privatePage = good(await api('/api/catalog?pageSize=1&page=2', { cookie: a.cookie })).body;
+  assert.equal(privatePage.pageSize, 1);
+  assert.equal(privatePage.page, 2);
+  assert.ok(privatePage.agencies.length <= 1);
+  const adminPage = good(
+    await api('/api/admin/agencies?pageSize=1&page=2', { cookie: a.cookie }),
+  ).body;
+  assert.equal(adminPage.page, 2);
+  assert.ok(adminPage.agencies.length <= 1);
+  sql(`UPDATE tenants SET active=0 WHERE id=${quoteSql(a.tenant.id)}`);
+  try {
+    good(await api(base), 404);
+  } finally {
+    sql(`UPDATE tenants SET active=1 WHERE id=${quoteSql(a.tenant.id)}`);
+  }
+});
+
+test('planes públicos y administración usan los mismos valores persistidos sin alterar cobros', async () => {
+  const before = good(await api('/api/plans')).body.plans.find((plan) => plan.id === 'pro');
+  const changed = {
+    name: 'Pro QA sintético',
+    price: before.price + 1,
+    monthlyLimit: before.monthlyLimit + 1,
+    maxUsers: before.maxUsers,
+    features: before.features,
+  };
+  try {
+    good(await api('/api/admin/plans/pro', { method: 'PATCH', cookie: a.cookie, data: changed }));
+    const publicPlan = good(await api('/api/plans')).body.plans.find((plan) => plan.id === 'pro');
+    const adminPlan = good(await api('/api/admin/plans', { cookie: a.cookie })).body.plans.find(
+      (plan) => plan.id === 'pro',
+    );
+    assert.deepEqual(publicPlan, adminPlan);
+    for (const [key, value] of Object.entries(changed)) assert.deepEqual(publicPlan[key], value);
+    good(
+      await api('/api/admin/plans/pro', { method: 'PATCH', cookie: b.cookie, data: { price: 0 } }),
+      403,
+    );
+  } finally {
+    const { id, ...original } = before;
+    good(await api('/api/admin/plans/pro', { method: 'PATCH', cookie: a.cookie, data: original }));
+  }
+});
+
+const signed = (data, secret = authSecret) => {
+  const body = Buffer.from(JSON.stringify(data)).toString('base64url');
+  return body + '.' + createHmac('sha256', secret).update(body).digest('base64url');
+};
+async function challenge(owner, client) {
+  const headers = { 'CF-Connecting-IP': client };
+  const ticket = good(
+    await api('/api/public/' + owner.tenant.slug + '/challenge', { headers }),
+  ).body;
+  return {
+    headers,
+    ticket,
+    parsed: JSON.parse(Buffer.from(ticket.formToken.split('.')[0], 'base64url').toString()),
+  };
+}
+const protectedSubmit = (owner, ticket, headers, key = randomUUID(), data = payload()) =>
+  api('/api/public/' + owner.tenant.slug + '/shipments', {
+    method: 'POST',
+    headers: { ...headers, 'Idempotency-Key': key },
+    data: { ...data, formToken: ticket.formToken },
+  });
+
+test('tickets de formulario rechazan manipulación, vencimiento, otro tenant/IP y envío instantáneo sin consumir cupo', async () => {
+  const used = await usage(a);
+  const { headers, ticket, parsed } = await challenge(a, '198.19.10.1');
+  assert.equal((await protectedSubmit(a, ticket, headers)).body.code, 'FORM_TOO_FAST');
+  await delay(1100);
+  const variants = [
+    { formToken: ticket.formToken.slice(0, -8) + 'invalidx' },
+    {
+      formToken: signed({
+        ...parsed,
+        issued: Date.now() - 31 * 60000,
+        expires: Date.now() - 60000,
+      }),
+    },
+    { formToken: signed({ ...parsed, tenant: b.tenant.id }) },
+    { formToken: signed({ ...parsed, client: 'different-client' }) },
+  ];
+  for (const variant of variants) {
+    const result = good(await protectedSubmit(a, variant, headers), 422);
+    assert.equal(result.body.code, 'FORM_TOKEN_INVALID');
+  }
+  assert.equal(
+    (await protectedSubmit(a, ticket, { 'CF-Connecting-IP': '198.19.10.2' })).body.code,
+    'FORM_TOKEN_INVALID',
+  );
+  assert.equal(await usage(a), used);
+  const missingKey = good(
+    await api('/api/public/' + a.tenant.slug + '/shipments', {
+      method: 'POST',
+      headers,
+      data: { ...payload(), formToken: ticket.formToken },
+    }),
+    422,
+  );
+  assert.equal(missingKey.body.code, 'IDEMPOTENCY_REQUIRED');
+});
+
+test('nonce único y reintentos simultáneos conservan un registro y un solo consumo de cupo', async () => {
+  const before = await usage(a);
+  const { headers, ticket } = await challenge(a, '198.19.11.1');
+  await delay(1100);
+  const results = await Promise.all([
+    protectedSubmit(a, ticket, headers),
+    protectedSubmit(a, ticket, headers),
+  ]);
+  assert.deepEqual(results.map((result) => result.status).sort(), [201, 409]);
+  assert.equal(await usage(a), before + 1);
+  const second = await challenge(a, '198.19.11.2');
+  await delay(1100);
+  const key = randomUUID();
+  const retries = await Promise.all([
+    protectedSubmit(a, second.ticket, second.headers, key),
+    protectedSubmit(a, second.ticket, second.headers, key),
+  ]);
+  assert.ok(
+    retries.every((result) => [200, 201].includes(result.status)),
+    JSON.stringify(retries),
+  );
+  assert.equal(retries[0].body.shipment.id, retries[1].body.shipment.id);
+  assert.equal(await usage(a), before + 2);
+});
+
+test('límite persistente de ráfaga por IP en plan gratis protege cuota y deja auditoría sin datos personales', async () => {
+  const used = await usage(b);
+  const challenges = await Promise.all(
+    Array.from({ length: 4 }, () => challenge(b, '198.19.12.1')),
+  );
+  await delay(1100);
+  const results = await Promise.all(
+    challenges.map(({ headers, ticket }) => protectedSubmit(b, ticket, headers)),
+  );
+  assert.deepEqual(results.map((result) => result.status).sort(), [201, 201, 201, 429]);
+  const limited = results.find((result) => result.status === 429);
+  assert.ok(Number(limited.headers.get('retry-after')) > 0);
+  assert.equal(await usage(b), used + 3);
+  const events = good(await api('/api/admin/audit', { cookie: a.cookie })).body.events.filter(
+    (event) => event.action === 'public.submission_limited',
+  );
+  assert.ok(events.length >= 1);
+  assert.ok(events.every((event) => !JSON.stringify(event.metadata).includes('999222333')));
+});
+
+test('recuperar cupo por spam exige revisión, es atómico y respeta identidad, estado y tope mensual', async () => {
+  const ids = Array.from({ length: 5 }, () => randomUUID());
+  const used = await usage(b);
+  const reason = 'Spam confirmado mediante revisión sintética';
+  sqlFile(syntheticShipmentStatements(b, ids, 'Spam sintético'));
+  try {
+    invalid(
+      await api('/api/shipments/' + ids[0] + '/spam', {
+        method: 'POST',
+        cookie: b.cookie,
+        data: { confirm: false, reason },
+      }),
+    );
+    good(
+      await api('/api/shipments/' + ids[0] + '/spam', {
+        method: 'POST',
+        cookie: a.cookie,
+        data: { confirm: true, reason },
+      }),
+      404,
+    );
+    const results = await Promise.all(
+      [1, 2].map(() =>
+        api('/api/shipments/' + ids[0] + '/spam', {
+          method: 'POST',
+          cookie: b.cookie,
+          data: { confirm: true, reason },
+        }),
+      ),
+    );
+    assert.equal(results.filter((result) => result.status === 200).length, 1);
+    assert.ok(
+      results.every((result) => [200, 409, 422].includes(result.status)),
+      JSON.stringify(results),
+    );
+    assert.equal(await usage(b), used + ids.length - 1);
+    assert.equal(
+      good(await api('/api/shipments/' + ids[0], { cookie: b.cookie })).body.shipment.status,
+      'cancelado',
+    );
+    for (const id of ids.slice(1, 3))
+      good(
+        await api('/api/shipments/' + id + '/spam', {
+          method: 'POST',
+          cookie: b.cookie,
+          data: { confirm: true, reason },
+        }),
+      );
+    const cap = good(
+      await api('/api/shipments/' + ids[3] + '/spam', {
+        method: 'POST',
+        cookie: b.cookie,
+        data: { confirm: true, reason },
+      }),
+      409,
+    );
+    assert.equal(cap.body.code, 'SPAM_REFUND_REVIEW_REQUIRED');
+    good(
+      await api('/api/shipments/' + ids[4], {
+        method: 'PATCH',
+        cookie: b.cookie,
+        data: { status: 'despachado' },
+      }),
+    );
+    const state = good(
+      await api('/api/shipments/' + ids[4] + '/spam', {
+        method: 'POST',
+        cookie: b.cookie,
+        data: { confirm: true, reason },
+      }),
+      422,
+    );
+    assert.equal(state.body.code, 'SPAM_REFUND_INELIGIBLE');
+  } finally {
+    sqlFile(
+      'DELETE FROM quota_adjustments WHERE shipment_id IN (' +
+        ids.map(quoteSql).join(',') +
+        ');DELETE FROM shipments WHERE id IN (' +
+        ids.map(quoteSql).join(',') +
+        ');' +
+        `UPDATE monthly_usage SET used=${used} WHERE tenant_id=${quoteSql(b.tenant.id)} AND month=strftime('%Y-%m','now','-5 hours');`,
+      'spam-cleanup',
+    );
+  }
+});
+
+test('privacidad aísla solicitudes y exige verificación de identidad y aprobación expresa de retención', async () => {
+  const legal = good(await api('/api/legal/config')).body;
+  assert.equal(legal.configured, false);
+  assert.equal(legal.operator.ruc, '');
+  assert.ok(legal.pendingFields.includes('name'));
+  const data = {
+    type: 'access',
+    email: 'titular-sintetico@example.test',
+    details: 'Solicitud sintética de acceso a datos personales',
+    privacyAccepted: true,
+  };
+  invalid(
+    await api('/api/public/' + a.tenant.slug + '/privacy-requests', {
+      method: 'POST',
+      data: { ...data, privacyAccepted: false },
+    }),
+  );
+  const created = good(
+    await api('/api/public/' + a.tenant.slug + '/privacy-requests', { method: 'POST', data }),
+    201,
+  ).body;
+  assert.equal(created.status, 'pending_verification');
+  const list = good(await api('/api/privacy/requests', { cookie: a.cookie })).body;
+  const row = list.requests.find((request) => request.reference === created.reference);
+  assert.ok(row?.acceptedAt);
+  assert.equal(row.consentVersion, legal.consentVersion);
+  assert.equal(
+    good(await api('/api/privacy/requests', { cookie: b.cookie })).body.requests.length,
+    0,
+  );
+  good(
+    await api('/api/privacy/requests/' + row.id, {
+      method: 'PATCH',
+      cookie: b.cookie,
+      data: { status: 'completed', identityVerified: true },
+    }),
+    404,
+  );
+  const blocked = good(
+    await api('/api/privacy/requests/' + row.id, {
+      method: 'PATCH',
+      cookie: a.cookie,
+      data: { status: 'completed', identityVerified: false },
+    }),
+    422,
+  );
+  assert.equal(blocked.body.code, 'IDENTITY_VERIFICATION_REQUIRED');
+  good(
+    await api('/api/privacy/requests/' + row.id, {
+      method: 'PATCH',
+      cookie: a.cookie,
+      data: {
+        status: 'in_progress',
+        identityVerified: true,
+        notes: 'Identidad comprobada en escenario sintético.',
+      },
+    }),
+  );
+  good(
+    await api('/api/privacy/requests/' + row.id, {
+      method: 'PATCH',
+      cookie: a.cookie,
+      data: { status: 'completed', identityVerified: false },
+    }),
+  );
+  const initial = good(await api('/api/privacy/retention', { cookie: a.cookie })).body;
+  assert.equal(initial.mode, 'dry-run');
+  assert.equal(initial.enabled, false);
+  const policy = { retentionDays: 90, enabled: true };
+  const unapproved = good(
+    await api('/api/privacy/retention', { method: 'PATCH', cookie: a.cookie, data: policy }),
+    422,
+  );
+  assert.equal(unapproved.body.code, 'RETENTION_APPROVAL_REQUIRED');
+  const enabled = good(
+    await api('/api/privacy/retention', {
+      method: 'PATCH',
+      cookie: a.cookie,
+      data: { ...policy, acknowledgement: 'CONFIRMAR RETENCION' },
+    }),
+  ).body;
+  assert.equal(enabled.enabled, true);
+  assert.ok(enabled.approvedAt);
+  assert.equal(enabled.automaticDeletionActive, false);
+  const preview = good(
+    await api('/api/privacy/retention/preview', { method: 'POST', cookie: a.cookie }),
+  ).body;
+  assert.equal(preview.deleted, 0);
+  assert.equal(preview.simulation, true);
+  good(
+    await api('/api/tenant', { method: 'PATCH', cookie: a.cookie, data: { retentionDays: 91 } }),
+  );
+  const changed = good(await api('/api/privacy/retention', { cookie: a.cookie })).body;
+  assert.equal(changed.enabled, false);
+  assert.equal(changed.approvedAt, null);
+  good(
+    await api('/api/privacy/retention', {
+      method: 'PATCH',
+      cookie: a.cookie,
+      data: { retentionDays: initial.retentionDays, enabled: false },
+    }),
+  );
+});
+
+test('correo exige activación válida, rechaza token vencido/manipulado y limita reenvíos sin crear sesión', async () => {
+  const email = 'activacion-controlada@example.test';
+  good(
+    await api('/api/register', {
+      method: 'POST',
+      data: {
+        name: 'Activación sintética',
+        email,
+        password,
+        businessName: 'Verificación QA',
+        phone: '999111222',
+        termsAccepted: true,
+      },
+      headers: { 'CF-Connecting-IP': '198.19.20.1' },
+    }),
+    201,
+  );
+  const mail = good(await api('/api/dev/mail')).body.messages.find(
+    (message) => message.recipient === email,
+  );
+  assert.ok(mail);
+  const url = new URL(mail.url);
+  const token = url.searchParams.get('token');
+  const jwtPayload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+  const jwt = (payload) => {
+    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+    const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    const raw = header + '.' + body;
+    return raw + '.' + createHmac('sha256', authSecret).update(raw).digest('base64url');
+  };
+  for (const invalidToken of [
+    token.slice(0, -10) + 'bad-tokenx',
+    jwt({ ...jwtPayload, exp: Math.floor(Date.now() / 1000) - 60 }),
+  ]) {
+    const response = await api('/api/auth/verify-email?token=' + encodeURIComponent(invalidToken));
+    assert.ok(response.status >= 400, JSON.stringify(response.body));
+    assert.equal(response.cookie, '');
+  }
+  good(
+    await api('/api/auth/sign-in/email', {
+      method: 'POST',
+      data: { email, password },
+      headers: { 'CF-Connecting-IP': '198.19.20.1' },
+    }),
+    403,
+  );
+  for (let index = 0; index < 3; index++)
+    good(
+      await api('/api/auth/send-verification-email', {
+        method: 'POST',
+        data: { email, callbackURL: origin + '/verificar-correo?verified=1' },
+        headers: { 'CF-Connecting-IP': '198.19.20.1' },
+      }),
+    );
+  const limited = good(
+    await api('/api/auth/send-verification-email', {
+      method: 'POST',
+      data: { email },
+      headers: { 'CF-Connecting-IP': '198.19.20.1' },
+    }),
+    429,
+  );
+  assert.ok(Number(limited.headers.get('retry-after')) > 0);
+  await verifyEmail(email);
+  const login = good(
+    await api('/api/auth/sign-in/email', {
+      method: 'POST',
+      data: { email, password },
+      headers: { 'CF-Connecting-IP': '198.19.20.1' },
+    }),
+  );
+  assert.ok(login.cookie);
+  sql(`UPDATE user SET email_verified=0 WHERE email=${quoteSql(email)}`);
+  const denied = good(await api('/api/me', { cookie: login.cookie }), 403);
+  assert.equal(denied.body.code, 'EMAIL_NOT_VERIFIED');
+});
+
 test('restablecimiento de contraseña usa token de un solo uso y revoca sesiones', async () => {
   const reset = good(
     await api('/api/auth/request-password-reset', {

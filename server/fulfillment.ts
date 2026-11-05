@@ -1,3 +1,6 @@
+import { agencyPage } from './catalog';
+import { submissionProtection, verifySubmission, protectPublicQuota } from './public-protection';
+import { CONSENT_VERSION } from './privacy';
 import type { Hono } from 'hono';
 import { z } from 'zod';
 import {
@@ -175,9 +178,28 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
         logoUrl: tenant.logo_key ? `/api/logos/${tenant.id}` : null,
         fulfillment,
       },
+      submissionProtection: await submissionProtection(c, tenant.id),
       serverNow: new Date().toISOString(),
       ...(await catalog(c.env, JSON.parse(tenant.enabled_carriers))),
     });
+  });
+  app.get('/api/public/:slug/challenge', async (c) => {
+    await rateLimit(c, 'public-challenge', 30, 60);
+    const tenant = await c.env.DB.prepare('SELECT id FROM tenants WHERE slug=? AND active=1')
+      .bind(c.req.param('slug'))
+      .first<{ id: string }>();
+    if (!tenant) fail(404, 'El formulario no está disponible.');
+    return c.json(await submissionProtection(c, tenant.id));
+  });
+  app.get('/api/public/:slug/agencies', async (c) => {
+    await rateLimit(c, 'public-catalog', 180, 60);
+    const tenant = await c.env.DB.prepare(
+      'SELECT enabled_carriers FROM tenants WHERE slug=? AND active=1',
+    )
+      .bind(c.req.param('slug'))
+      .first<{ enabled_carriers: string }>();
+    if (!tenant) fail(404, 'El formulario no está disponible.');
+    return c.json(await agencyPage(c, JSON.parse(tenant.enabled_carriers), false, true));
   });
   app.post('/api/public/:slug/shipments', async (c) => {
     const tenant = await c.env.DB.prepare('SELECT * FROM tenants WHERE slug=? AND active=1')
@@ -187,14 +209,20 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
     const data = await body(
       c,
       shipmentFields
-        .extend({ privacyAccepted: z.literal(true), website: z.literal('').optional() })
+        .extend({
+          privacyAccepted: z.literal(true),
+          website: z.literal('').optional(),
+          formToken: z.string().max(2000),
+          turnstileToken: z.string().max(2048).optional(),
+        })
         .strict(),
     );
     validDocument(data);
     const key = c.req.header('Idempotency-Key');
     if (!key || !/^[A-Za-z0-9_-]{16,100}$/.test(key))
       fail(422, 'Se requiere una clave de reintento válida.', 'IDEMPOTENCY_REQUIRED');
-    const requestHash = await hash(JSON.stringify(data));
+    const { formToken, turnstileToken, ...shipmentData } = data;
+    const requestHash = await hash(JSON.stringify(shipmentData));
     const existing = await c.env.DB.prepare(
       'SELECT id,request_hash FROM shipments WHERE tenant_id=? AND idempotency_key=?',
     )
@@ -205,7 +233,8 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
         fail(409, 'La clave de reintento ya corresponde a otros datos.', 'IDEMPOTENCY_CONFLICT');
       return c.json(await confirmation(c, tenant, existing.id));
     }
-    await rateLimit(c, `public-submit:${tenant.id}`, 120, 3600);
+    const nonce = await verifySubmission(c, tenant.id, formToken, turnstileToken);
+    await protectPublicQuota(c, tenant.id);
     const feeCents = await validateFulfillment(c, tenant, data);
     const shipmentId = id();
     const reference = `RN-${id().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
@@ -224,7 +253,7 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
       data.carrierId || null,
       data.agencyId || null,
       data.notes || '',
-      '2026-10-28-draft',
+      CONSENT_VERSION,
       key,
       requestHash,
       data.deliveryMethod,
@@ -233,9 +262,10 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
       data.deliveryAddress || null,
       data.deliveryReference || null,
       feeCents,
+      nonce,
     ];
     await c.env.DB.prepare(
-      `INSERT INTO shipments(id,tenant_id,reference,recipient_name,phone,document_type,document_number,department,province,district,carrier_id,agency_id,notes,privacy_version,idempotency_key,request_hash,delivery_method,scheduled_date,delivery_zone_id,delivery_address,delivery_reference,delivery_fee_cents)
+      `INSERT INTO shipments(id,tenant_id,reference,recipient_name,phone,document_type,document_number,department,province,district,carrier_id,agency_id,notes,privacy_version,idempotency_key,request_hash,delivery_method,scheduled_date,delivery_zone_id,delivery_address,delivery_reference,delivery_fee_cents,submission_nonce)
       SELECT ${values.map(() => '?').join(',')} WHERE NOT EXISTS(SELECT 1 FROM shipments WHERE tenant_id=? AND idempotency_key=?)`,
     )
       .bind(...values, tenant.id, key)

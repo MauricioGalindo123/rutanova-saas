@@ -1,7 +1,9 @@
+import { agencyPage, getCarriers } from './catalog';
 import { readAgencyWorkbook } from './excel-import';
 import type { Hono } from 'hono';
 import { z } from 'zod';
 import { createAuth } from './auth';
+import { mailAvailable } from './config';
 import {
   audit,
   authorize,
@@ -161,6 +163,14 @@ export function registerManagement(app: Hono<AppEnvironment>) {
     const current = await authorize(c, undefined, true);
     await feature(c, 'collaborators');
     const data = await body(c, userSchema);
+    if (!mailAvailable(c.env))
+      fail(
+        503,
+        'Configura el envío de correo antes de crear colaboradores.',
+        'EMAIL_NOT_CONFIGURED',
+      );
+    if (await c.env.DB.prepare('SELECT id FROM user WHERE email=?').bind(data.email).first())
+      fail(409, 'No se puede crear la cuenta con esos datos.');
     const auth = createAuth(c.env);
     const result = await auth.api.signUpEmail({
       body: { name: data.name, email: data.email, password: data.password },
@@ -180,8 +190,23 @@ export function registerManagement(app: Hono<AppEnvironment>) {
       await c.env.DB.prepare('DELETE FROM user WHERE id=?').bind(result.user.id).run();
       throw error;
     }
+    let emailDelivered = true;
+    await auth.api
+      .sendVerificationEmail({
+        body: {
+          email: data.email,
+          callbackURL: new URL('/verificar-correo?verified=1', c.env.APP_ORIGIN || c.req.url).href,
+        },
+        headers: new Headers({ Origin: new URL(c.env.APP_ORIGIN || c.req.url).origin }),
+      })
+      .catch(async () => {
+        emailDelivered = false;
+        await audit(c, 'auth.verification_delivery_failed', result.user.id);
+      });
     return c.json(
       {
+        requiresVerification: true,
+        emailDelivered,
         user: {
           id: result.user.id,
           name: data.name,
@@ -349,11 +374,17 @@ export function registerManagement(app: Hono<AppEnvironment>) {
   });
   app.get('/api/admin/carriers', async (c) => {
     await superadmin(c);
-    return c.json(await catalog(c.env, undefined, true));
+    return c.json({
+      carriers: await getCarriers(c.env, undefined, true),
+      ...(await agencyPage(c, undefined, true)),
+    });
   });
   app.get('/api/admin/agencies', async (c) => {
     await superadmin(c);
-    return c.json(await catalog(c.env, undefined, true));
+    return c.json({
+      carriers: await getCarriers(c.env, undefined, true),
+      ...(await agencyPage(c, undefined, true)),
+    });
   });
   app.post('/api/admin/carriers', async (c) => {
     await superadmin(c);

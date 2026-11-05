@@ -117,9 +117,11 @@ export async function principal(c: AppContext): Promise<Principal> {
   if (cached) return cached;
   const authSession = await createAuth(c.env).api.getSession({ headers: c.req.raw.headers });
   if (!authSession) fail(401, 'Inicia sesión para continuar.');
+  if (!authSession.user.emailVerified)
+    fail(403, 'Verifica tu correo para acceder a tu negocio.', 'EMAIL_NOT_VERIFIED');
   const row = await c.env.DB.prepare(
     `SELECT t.*, m.role AS membership_role, m.permissions AS membership_permissions,
-    p.id AS plan, p.monthly_limit, p.price, p.features AS plan_features, s.active AS subscription_active,
+    p.id AS plan, p.name AS plan_name, p.max_users, p.monthly_limit, p.price, p.features AS plan_features, s.active AS subscription_active,
     COALESCE(u.used,0) AS used FROM memberships m JOIN tenants t ON t.id=m.tenant_id
     JOIN subscriptions s ON s.tenant_id=t.id JOIN plans p ON p.id=s.plan_id
     LEFT JOIN monthly_usage u ON u.tenant_id=t.id AND u.month=strftime('%Y-%m','now','-5 hours')
@@ -132,6 +134,8 @@ export async function principal(c: AppContext): Promise<Principal> {
         membership_permissions: string;
         plan: string;
         plan_features: string;
+        plan_name: string;
+        max_users: number;
         monthly_limit: number;
         price: number;
         subscription_active: number;
@@ -159,6 +163,9 @@ export async function principal(c: AppContext): Promise<Principal> {
     },
     subscription: {
       plan: row.plan,
+      name: row.plan_name,
+      maxUsers: row.max_users,
+      features: JSON.parse(row.plan_features) as string[],
       monthlyLimit: row.monthly_limit,
       price: row.price,
       used: row.used,
@@ -209,34 +216,17 @@ export function tenantJson(tenant: TenantRow) {
     legalName: tenant.legal_name,
     logoUrl: tenant.logo_key ? `/api/logos/${tenant.id}` : null,
     retentionDays: tenant.retention_days,
+    retentionEnabled: Boolean(tenant.retention_enabled),
+    retentionApprovedAt: tenant.retention_approved_at || null,
     enabledCarriers: JSON.parse(tenant.enabled_carriers) as string[],
     fulfillment: tenantFulfillment(tenant),
   };
 }
 export const shipmentSelect = `SELECT s.id,s.reference,s.recipient_name AS recipientName,s.phone,s.document_type AS documentType,s.document_number AS documentNumber,
-  s.department,s.province,s.district,s.carrier_id AS carrierId,CASE WHEN s.delivery_method='delivery' THEN 'Delivery propio' ELSE c.name END AS carrierName,s.agency_id AS agencyId,a.name AS agencyName,
+  s.department,s.province,s.district,s.carrier_id AS carrierId,CASE WHEN s.delivery_method='delivery' THEN 'Delivery propio' ELSE COALESCE(s.carrier_name_snapshot,c.name) END AS carrierName,s.agency_id AS agencyId,COALESCE(s.agency_name_snapshot,a.name) AS agencyName,COALESCE(s.agency_address_snapshot,a.address) AS agencyAddress,
   s.delivery_method AS deliveryMethod,s.scheduled_date AS scheduledDate,s.delivery_zone_id AS deliveryZoneId,s.delivery_address AS deliveryAddress,s.delivery_reference AS deliveryReference,s.delivery_fee_cents AS deliveryFeeCents,
   s.notes,s.status,s.created_at AS createdAt,s.updated_at AS updatedAt FROM shipments s LEFT JOIN carriers c ON c.id=s.carrier_id LEFT JOIN agencies a ON a.id=s.agency_id`;
-export async function catalog(env: Env, enabled?: string[], includeInactive = false) {
-  const carriers = (
-    await env.DB.prepare('SELECT id,name,active FROM carriers ORDER BY name').all<{
-      id: string;
-      name: string;
-      active: number;
-    }>()
-  ).results
-    .filter((row) => (includeInactive || row.active) && (!enabled || enabled.includes(row.id)))
-    .map((row) => ({ ...row, active: Boolean(row.active) }));
-  const permitted = new Set(carriers.map((row) => row.id));
-  const agencies = (
-    await env.DB.prepare(
-      'SELECT id,carrier_id AS carrierId,name,department,province,district,address,active,is_demo AS isDemo,source,updated_at AS updatedAt FROM agencies ORDER BY name',
-    ).all<Record<string, unknown>>()
-  ).results
-    .filter((row) => permitted.has(String(row.carrierId)) && (includeInactive || row.active))
-    .map((row) => ({ ...row, active: Boolean(row.active), isDemo: Boolean(row.isDemo) }));
-  return { carriers, agencies };
-}
+export { initialCatalog as catalog } from './catalog';
 export function shipmentFilters(c: AppContext, tenantId: string) {
   const clauses = ['s.tenant_id=?'];
   const values: (string | number)[] = [tenantId];

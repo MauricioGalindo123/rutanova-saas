@@ -21,8 +21,10 @@
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "rutanova-files" }],
   "vars": {
     "ENVIRONMENT": "development",
+    "RETENTION_MODE": "dry-run",
     "APP_ORIGIN": "http://localhost:5180",
     "BETTER_AUTH_URL": "http://localhost:8787",
   },
   "observability": { "enabled": false },
+  "triggers": { "crons": ["0 * * * *"] },
 }

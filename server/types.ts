@@ -5,6 +5,14 @@ export interface Env {
   BETTER_AUTH_URL?: string;
   APP_ORIGIN?: string;
   ENVIRONMENT?: 'development' | 'production';
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  RETENTION_MODE?: 'dry-run' | 'delete';
+  LEGAL_OPERATOR_NAME?: string;
+  LEGAL_OPERATOR_RUC?: string;
+  LEGAL_OPERATOR_ADDRESS?: string;
+  LEGAL_CONTACT_EMAIL?: string;
+  LEGAL_CONTACT_URL?: string;
   EMAIL_FROM?: string;
   EMAIL_API_URL?: string;
   EMAIL_API_TOKEN?: string;
@@ -17,7 +25,16 @@ export interface Principal {
   user: { id: string; name: string; email: string; role: string };
   tenant: TenantRow;
   membership: { role: Role; permissions: Permission[] };
-  subscription: { plan: string; monthlyLimit: number; used: number; price: number; active: number };
+  subscription: {
+    plan: string;
+    name: string;
+    maxUsers: number;
+    features: string[];
+    monthlyLimit: number;
+    used: number;
+    price: number;
+    active: number;
+  };
 }
 export interface TenantRow {
   id: string;
@@ -29,6 +46,8 @@ export interface TenantRow {
   legal_name: string;
   logo_key: string | null;
   retention_days: number;
+  retention_enabled?: number;
+  retention_approved_at?: string | null;
   enabled_carriers: string;
   fulfillment_settings: string;
   active: number;

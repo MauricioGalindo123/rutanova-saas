@@ -3,12 +3,14 @@ import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { drizzle } from 'drizzle-orm/d1';
 import { user, session, account, verification } from './db/schema';
 import type { Env } from './types';
+import { validateEnvironment, sendAuthMail } from './config';
 
 export const isLoopback = (hostname: string) =>
   ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
 export function allowedOrigins(env: Env): string[] {
-  const configured = env.APP_ORIGIN || 'http://localhost:5180';
-  const base = env.BETTER_AUTH_URL || 'http://localhost:8787';
+  validateEnvironment(env);
+  const configured = new URL(env.APP_ORIGIN || 'http://localhost:5180').origin;
+  const base = new URL(env.BETTER_AUTH_URL || 'http://localhost:8787').origin;
   return env.ENVIRONMENT === 'production'
     ? [configured, base]
     : [
@@ -23,7 +25,8 @@ export function allowedOrigins(env: Env): string[] {
       ];
 }
 export function createAuth(env: Env) {
-  if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32)
+  validateEnvironment(env);
+  if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.trim().length < 32)
     throw new Error('AUTH_CONFIGURATION_MISSING');
   if (
     env.ENVIRONMENT === 'production' &&
@@ -32,7 +35,7 @@ export function createAuth(env: Env) {
     throw new Error('HTTPS_CONFIGURATION_REQUIRED');
   return betterAuth({
     appName: 'RutaNova',
-    baseURL: env.BETTER_AUTH_URL || 'http://localhost:8787',
+    baseURL: new URL(env.BETTER_AUTH_URL || 'http://localhost:8787').origin,
     basePath: '/api/auth',
     secret: env.BETTER_AUTH_SECRET,
     database: drizzleAdapter(drizzle(env.DB), {
@@ -47,40 +50,30 @@ export function createAuth(env: Env) {
         role: { type: 'string', defaultValue: 'user', input: false, required: false },
       },
     },
+    emailVerification: {
+      sendOnSignUp: false,
+      autoSignInAfterVerification: false,
+      expiresIn: 3600,
+      sendVerificationEmail: async ({ user: recipient, url }, request) => {
+        await sendAuthMail(env, recipient.email, url, 'Verifica tu correo de RutaNova', request);
+      },
+    },
     emailAndPassword: {
       enabled: true,
+      autoSignIn: false,
+      requireEmailVerification: true,
       minPasswordLength: 12,
       maxPasswordLength: 128,
       resetPasswordTokenExpiresIn: 1800,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user: recipient, url }, request) => {
-        if (env.EMAIL_API_URL && env.EMAIL_API_TOKEN && env.EMAIL_FROM) {
-          if (!env.EMAIL_API_URL.startsWith('https://')) throw new Error('EMAIL_REQUIRES_HTTPS');
-          const response = await fetch(env.EMAIL_API_URL, {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${env.EMAIL_API_TOKEN}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              from: env.EMAIL_FROM,
-              to: recipient.email,
-              subject: 'Restablece tu contraseña de RutaNova',
-              text: `Restablece tu contraseña en los próximos 30 minutos: ${url}`,
-            }),
-          });
-          if (!response.ok) throw new Error('EMAIL_DELIVERY_FAILED');
-          return;
-        }
-        if (
-          env.ENVIRONMENT !== 'development' ||
-          !request ||
-          !isLoopback(new URL(request.url).hostname)
-        )
-          throw new Error('EMAIL_NOT_CONFIGURED');
-        await env.DB.prepare('INSERT INTO dev_mail(id,recipient,url) VALUES (?,?,?)')
-          .bind(crypto.randomUUID(), recipient.email, url)
-          .run();
+        await sendAuthMail(
+          env,
+          recipient.email,
+          url,
+          'Restablece tu contraseña de RutaNova',
+          request,
+        );
       },
       onPasswordReset: async ({ user: actor }) => {
         await env.DB.prepare(

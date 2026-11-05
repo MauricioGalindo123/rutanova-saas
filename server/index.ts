@@ -1,3 +1,4 @@
+import { agencyPage, getCarriers } from './catalog';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
@@ -30,6 +31,9 @@ import {
 import type { AppContext } from './lib';
 import type { AppEnvironment, Env, TenantRow } from './types';
 import { registerManagement } from './management';
+import { validateEnvironment, mailAvailable } from './config';
+import { registerPrivacy, CONSENT_VERSION, TERMS_VERSION } from './privacy';
+import { runMaintenance } from './maintenance';
 import { fulfillmentSchema } from '../shared/fulfillment';
 import {
   registerFulfillment,
@@ -41,6 +45,14 @@ import {
 
 const app = new Hono<AppEnvironment>();
 app.use('/api/*', secureHeaders());
+app.use('/api/*', async (c, next) => {
+  try {
+    validateEnvironment(c.env, c.req.url);
+  } catch {
+    fail(503, 'La configuración del servidor requiere revisión.', 'SERVER_CONFIGURATION');
+  }
+  await next();
+});
 app.use(
   '/api/*',
   cors({
@@ -95,9 +107,29 @@ app.onError((error, c) => {
       { error: 'El plan alcanzó el límite de usuarios.', code: 'USER_LIMIT_REACHED' },
       402,
     );
+  if (message.includes('SPAM_REFUND_INELIGIBLE'))
+    return c.json(
+      {
+        error:
+          'Solo puedes recuperar cupo de solicitudes recibidas recientemente en el mes actual.',
+        code: 'SPAM_REFUND_INELIGIBLE',
+      },
+      422,
+    );
+  if (message.includes('SPAM_REFUND_REVIEW_REQUIRED'))
+    return c.json(
+      {
+        error: 'Se alcanzó el límite de recuperación directa. Solicita una revisión del operador.',
+        code: 'SPAM_REFUND_REVIEW_REQUIRED',
+      },
+      409,
+    );
+  if (message.includes('SPAM_REFUND_FORBIDDEN'))
+    return c.json({ error: 'Esta recuperación requiere un administrador autorizado.' }, 403);
   if (message.includes('UNIQUE constraint'))
     return c.json({ error: 'Ya existe un registro con esos datos.', code: 'CONFLICT' }, 409);
   if (
+    message.includes('RUNTIME_CONFIGURATION_INVALID') ||
     message.includes('AUTH_CONFIGURATION_MISSING') ||
     message.includes('HTTPS_CONFIGURATION_REQUIRED')
   )
@@ -138,6 +170,25 @@ app.onError((error, c) => {
 });
 app.get('/api/health', (c) => c.json({ status: 'ok', service: 'rutanova-api' }));
 
+app.get('/api/plans', async (c) => {
+  const result = await c.env.DB.prepare(
+    'SELECT id,name,price,monthly_limit AS monthlyLimit,max_users AS maxUsers,features FROM plans ORDER BY price,id',
+  ).all<{
+    id: string;
+    name: string;
+    price: number;
+    monthlyLimit: number;
+    maxUsers: number;
+    features: string;
+  }>();
+  return c.json({
+    plans: result.results.map((plan) => ({
+      ...plan,
+      features: JSON.parse(plan.features) as string[],
+    })),
+  });
+});
+
 const registerSchema = z
   .object({
     name: z.string().trim().min(2).max(100),
@@ -157,6 +208,14 @@ const registerSchema = z
 app.post('/api/register', async (c) => {
   await rateLimit(c, 'register', 10, 3600);
   const data = await body(c, registerSchema);
+  if (!mailAvailable(c.env))
+    fail(
+      503,
+      'Configura el envío de correo antes de activar nuevas cuentas.',
+      'EMAIL_NOT_CONFIGURED',
+    );
+  if (await c.env.DB.prepare('SELECT id FROM user WHERE email=?').bind(data.email).first())
+    fail(409, 'No se puede crear la cuenta con esos datos. Inicia sesión o recupera tu acceso.');
   const auth = createAuth(c.env);
   const result = await auth.api.signUpEmail({
     body: { name: data.name, email: data.email, password: data.password },
@@ -175,13 +234,9 @@ app.post('/api/register', async (c) => {
   }-${id().slice(0, 8)}`;
   try {
     await c.env.DB.batch([
-      c.env.DB.prepare('INSERT INTO tenants(id,name,slug,phone,ruc) VALUES (?,?,?,?,?)').bind(
-        tenantId,
-        data.businessName,
-        slug,
-        data.phone,
-        data.ruc || null,
-      ),
+      c.env.DB.prepare(
+        'INSERT INTO tenants(id,name,slug,phone,ruc,terms_version,terms_accepted_at) VALUES (?,?,?,?,?,?,?)',
+      ).bind(tenantId, data.businessName, slug, data.phone, data.ruc || null, TERMS_VERSION, now()),
       c.env.DB.prepare("INSERT INTO subscriptions(tenant_id,plan_id) VALUES (?,'gratis')").bind(
         tenantId,
       ),
@@ -189,40 +244,49 @@ app.post('/api/register', async (c) => {
         "INSERT INTO memberships(id,tenant_id,user_id,role) VALUES (?,?,?,'admin')",
       ).bind(id(), tenantId, result.response.user.id),
       c.env.DB.prepare(
-        "INSERT INTO audit_events(id,tenant_id,actor_id,action,resource_id) VALUES (?,?,?,'tenant.register',?)",
-      ).bind(id(), tenantId, result.response.user.id, tenantId),
+        "INSERT INTO audit_events(id,tenant_id,actor_id,action,resource_id,metadata) VALUES (?,?,?,'tenant.register',?,?)",
+      ).bind(
+        id(),
+        tenantId,
+        result.response.user.id,
+        tenantId,
+        JSON.stringify({
+          termsAccepted: true,
+          termsVersion: TERMS_VERSION,
+          privacyVersion: CONSENT_VERSION,
+          acceptedAt: now(),
+        }),
+      ),
     ]);
   } catch (error) {
     // Auth and D1 provisioning cannot share a transaction; compensate without exposing an orphan account.
     await c.env.DB.prepare('DELETE FROM user WHERE id=?').bind(result.response.user.id).run();
     throw error;
   }
-  for (const cookie of result.headers.getSetCookie())
-    c.header('Set-Cookie', cookie, { append: true });
-  const tenant = await c.env.DB.prepare('SELECT * FROM tenants WHERE id=?')
-    .bind(tenantId)
-    .first<TenantRow>();
-  const plan = await c.env.DB.prepare(
-    "SELECT monthly_limit,price FROM plans WHERE id='gratis'",
-  ).first<{ monthly_limit: number; price: number }>();
-  return c.json(
-    {
-      user: { id: result.response.user.id, name: data.name, email: data.email, role: 'user' },
-      tenant: tenantJson(tenant!),
-      membership: { role: 'admin', permissions },
-      subscription: {
-        plan: 'gratis',
-        monthlyLimit: plan!.monthly_limit,
-        price: plan!.price,
-        used: 0,
+  let emailDelivered = true;
+  try {
+    await auth.api.sendVerificationEmail({
+      body: {
+        email: data.email,
+        callbackURL: new URL('/verificar-correo?verified=1', c.env.APP_ORIGIN || c.req.url).href,
       },
-    },
-    201,
-  );
+      headers: new Headers({ Origin: new URL(c.env.APP_ORIGIN || c.req.url).origin }),
+    });
+  } catch {
+    emailDelivered = false;
+    await c.env.DB.prepare(
+      "INSERT INTO audit_events(id,tenant_id,actor_id,action) VALUES (?,?,?,'auth.verification_delivery_failed')",
+    )
+      .bind(id(), tenantId, result.response.user.id)
+      .run();
+  }
+  return c.json({ requiresVerification: true, email: data.email, emailDelivered }, 201);
 });
 
 // Keep the auth surface small. All account creation goes through tenant provisioning above.
 const authPaths = new Set([
+  '/verify-email',
+  '/send-verification-email',
   '/sign-in/email',
   '/sign-out',
   '/get-session',
@@ -241,6 +305,21 @@ app.on(['GET', 'POST'], '/api/auth/*', async (c) => {
     path === '/sign-in/email' ? 20 : path === '/get-session' ? 180 : 12,
     60,
   );
+  if (path === '/send-verification-email') {
+    const requestBody = (await c.req.raw
+      .clone()
+      .json()
+      .catch(() => ({}))) as { email?: unknown };
+    if (typeof requestBody.email === 'string')
+      await rateLimit(
+        c,
+        'verify-email:' + (await hash(requestBody.email.trim().toLowerCase())),
+        3,
+        3600,
+      );
+    if (!mailAvailable(c.env))
+      fail(503, 'La activación requiere configurar el envío de correo.', 'EMAIL_NOT_CONFIGURED');
+  }
   if (
     path === '/request-password-reset' &&
     c.env.ENVIRONMENT !== 'development' &&
@@ -329,7 +408,7 @@ app.patch('/api/tenant', async (c) => {
       : (value as string | number),
   );
   await c.env.DB.prepare(
-    `UPDATE tenants SET ${entries.map(([key]) => `${mapping[key]}=?`).join(',')} WHERE id=?`,
+    `UPDATE tenants SET ${entries.map(([key]) => `${mapping[key]}=?`).join(',')}${data.retentionDays !== undefined && data.retentionDays !== current.tenant.retention_days ? ',retention_enabled=0,retention_approved_at=NULL' : ''} WHERE id=?`,
   )
     .bind(...values, current.tenant.id)
     .run();
@@ -390,11 +469,16 @@ app.get('/api/logos/:tenantId', async (c) => {
   c.header('X-Content-Type-Options', 'nosniff');
   return c.body(object.body);
 });
+app.get('/api/catalog/carriers', async (c) => {
+  await principal(c);
+  return c.json({ carriers: await getCarriers(c.env) });
+});
 app.get('/api/catalog', async (c) => {
   await principal(c);
-  return c.json(await catalog(c.env));
+  return c.json({ carriers: await getCarriers(c.env), ...(await agencyPage(c)) });
 });
 registerFulfillment(app);
+registerPrivacy(app);
 
 app.get('/api/shipments', async (c) => {
   const current = await authorize(c, 'shipments:read');
@@ -413,6 +497,33 @@ app.get('/api/shipments', async (c) => {
     .first<{ total: number }>();
   return c.json({ shipments: result.results, total: total!.total, page, pageSize });
 });
+app.post('/api/shipments/:id/spam', async (c) => {
+  const current = await authorize(c, 'shipments:write', true);
+  const data = await body(
+    c,
+    z.object({ confirm: z.literal(true), reason: z.string().trim().min(10).max(300) }).strict(),
+  );
+  const shipment = await c.env.DB.prepare('SELECT id FROM shipments WHERE id=? AND tenant_id=?')
+    .bind(c.req.param('id'), current.tenant.id)
+    .first();
+  if (!shipment) fail(404, 'El registro no está disponible.');
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      "INSERT INTO quota_adjustments(shipment_id,tenant_id,actor_id,month,reason) VALUES (?,?,?,strftime('%Y-%m','now','-5 hours'),?)",
+    ).bind(c.req.param('id'), current.tenant.id, current.user.id, data.reason),
+    c.env.DB.prepare(
+      "INSERT INTO audit_events(id,tenant_id,actor_id,action,resource_id,metadata) VALUES (?,?,?,'shipment.spam_refund',?,?)",
+    ).bind(
+      id(),
+      current.tenant.id,
+      current.user.id,
+      c.req.param('id'),
+      JSON.stringify({ source: 'admin_review', refunded: 1 }),
+    ),
+  ]);
+  return c.json({ refunded: true });
+});
+
 app.post('/api/shipments/bulk-status', async (c) => {
   const current = await authorize(c, 'shipments:write');
   const data = await body(
@@ -422,21 +533,35 @@ app.post('/api/shipments/bulk-status', async (c) => {
       .strict(),
   );
   const ids = [...new Set(data.ids)];
-  const placeholders = ids.map(() => '?').join(',');
-  const owned = await c.env.DB.prepare(
-    `SELECT id FROM shipments WHERE tenant_id=? AND id IN (${placeholders})`,
-  )
-    .bind(current.tenant.id, ...ids)
-    .all();
-  if (owned.results.length !== ids.length) fail(404, 'Uno o más registros no están disponibles.');
-  await c.env.DB.batch([
+  const encodedIds = JSON.stringify(ids);
+  const placeholders = 'SELECT value FROM json_each(?)';
+  // Recheck all IDs inside the write transaction so a concurrent deletion cannot leave a partial lot.
+  const allOwned = `(SELECT COUNT(*) FROM shipments WHERE tenant_id=? AND id IN (${placeholders}))=?`;
+  const [updated] = await c.env.DB.batch([
     c.env.DB.prepare(
-      `UPDATE shipments SET status=?,updated_at=? WHERE tenant_id=? AND id IN (${placeholders})`,
-    ).bind(data.status, now(), current.tenant.id, ...ids),
+      `UPDATE shipments SET status=?,updated_at=? WHERE tenant_id=? AND id IN (${placeholders}) AND ${allOwned} RETURNING id`,
+    ).bind(
+      data.status,
+      now(),
+      current.tenant.id,
+      encodedIds,
+      current.tenant.id,
+      encodedIds,
+      ids.length,
+    ),
     c.env.DB.prepare(
-      "INSERT INTO audit_events(id,tenant_id,actor_id,action,metadata) VALUES (?,?,?,'shipment.bulk_status',?)",
-    ).bind(id(), current.tenant.id, current.user.id, JSON.stringify({ ids, status: data.status })),
+      `INSERT INTO audit_events(id,tenant_id,actor_id,action,metadata) SELECT ?,?,?,'shipment.bulk_status',? WHERE ${allOwned}`,
+    ).bind(
+      id(),
+      current.tenant.id,
+      current.user.id,
+      JSON.stringify({ ids, status: data.status }),
+      current.tenant.id,
+      encodedIds,
+      ids.length,
+    ),
   ]);
+  if (updated.results.length !== ids.length) fail(404, 'Uno o más registros no están disponibles.');
   return c.json({ updated: ids.length });
 });
 app.get('/api/shipments/:id', async (c) => {
@@ -554,30 +679,26 @@ app.get('/api/dashboard', async (c) => {
     cancelado: 0,
     total: 0,
   };
-  const grouped = await c.env.DB.prepare(
-    'SELECT status,COUNT(*) AS count FROM shipments WHERE tenant_id=? GROUP BY status',
-  )
-    .bind(current.tenant.id)
-    .all<{ status: string; count: number }>();
-  for (const row of grouped.results) {
+  // Independent reads share one D1 batch, reducing round trips and keeping one read snapshot.
+  const [grouped, byCarrier, recent, upcoming] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      'SELECT status,COUNT(*) AS count FROM shipments WHERE tenant_id=? GROUP BY status',
+    ).bind(current.tenant.id),
+    c.env.DB.prepare(
+      "SELECT CASE WHEN s.delivery_method='delivery' THEN 'Delivery propio' ELSE COALESCE(s.carrier_name_snapshot,c.name) END AS name,COUNT(*) AS count FROM shipments s LEFT JOIN carriers c ON c.id=s.carrier_id WHERE s.tenant_id=? GROUP BY s.delivery_method,c.id,COALESCE(s.carrier_name_snapshot,c.name) ORDER BY count DESC",
+    ).bind(current.tenant.id),
+    c.env.DB.prepare(
+      `${shipmentSelect} WHERE s.tenant_id=? ORDER BY s.created_at DESC LIMIT 5`,
+    ).bind(current.tenant.id),
+    c.env.DB.prepare(
+      `${shipmentSelect} WHERE s.tenant_id=? AND s.scheduled_date>=date('now','-5 hours') AND s.status NOT IN ('despachado','cancelado') ORDER BY s.scheduled_date,s.created_at LIMIT 10`,
+    ).bind(current.tenant.id),
+  ]);
+  for (const item of grouped.results) {
+    const row = item as { status: string; count: number };
     counts[row.status] = row.count;
     counts.total += row.count;
   }
-  const byCarrier = await c.env.DB.prepare(
-    "SELECT CASE WHEN s.delivery_method='delivery' THEN 'Delivery propio' ELSE c.name END AS name,COUNT(*) AS count FROM shipments s LEFT JOIN carriers c ON c.id=s.carrier_id WHERE s.tenant_id=? GROUP BY s.delivery_method,c.id,c.name ORDER BY count DESC",
-  )
-    .bind(current.tenant.id)
-    .all();
-  const recent = await c.env.DB.prepare(
-    `${shipmentSelect} WHERE s.tenant_id=? ORDER BY s.created_at DESC LIMIT 5`,
-  )
-    .bind(current.tenant.id)
-    .all();
-  const upcoming = await c.env.DB.prepare(
-    `${shipmentSelect} WHERE s.tenant_id=? AND s.scheduled_date>=date('now','-5 hours') AND s.status NOT IN ('despachado','cancelado') ORDER BY s.scheduled_date,s.created_at LIMIT 10`,
-  )
-    .bind(current.tenant.id)
-    .all();
   return c.json({
     counts,
     byCarrier: byCarrier.results,
@@ -604,9 +725,9 @@ app.post('/api/labels', async (c) => {
   );
   const ids = [...new Set(data.ids)];
   const result = await c.env.DB.prepare(
-    `${shipmentSelect} WHERE s.tenant_id=? AND s.id IN (${ids.map(() => '?').join(',')}) ORDER BY s.created_at DESC`,
+    `${shipmentSelect} WHERE s.tenant_id=? AND s.id IN (SELECT value FROM json_each(?)) ORDER BY s.created_at DESC`,
   )
-    .bind(current.tenant.id, ...ids)
+    .bind(current.tenant.id, JSON.stringify(ids))
     .all();
   if (result.results.length !== ids.length) fail(404, 'Uno o más registros no están disponibles.');
   await audit(c, 'shipment.labels', undefined, { count: ids.length });
@@ -672,23 +793,5 @@ export default {
 };
 
 async function maintenance(env: Env) {
-  // Cron is intentionally not activated by the starter config; operators schedule this after review.
-  const results = await env.DB.batch([
-    env.DB.prepare(
-      "DELETE FROM shipments WHERE id IN (SELECT s.id FROM shipments s JOIN tenants t ON t.id=s.tenant_id WHERE s.created_at<strftime('%Y-%m-%dT%H:%M:%fZ','now','-'||t.retention_days||' days') LIMIT 5000)",
-    ),
-    env.DB.prepare('DELETE FROM rate_limits WHERE expires_at<?').bind(
-      Math.floor(Date.now() / 1000),
-    ),
-    env.DB.prepare(
-      "DELETE FROM dev_mail WHERE created_at<strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes')",
-    ),
-    env.DB.prepare('DELETE FROM verification WHERE expires_at<?').bind(Date.now()),
-    env.DB.prepare('DELETE FROM session WHERE expires_at<?').bind(Date.now()),
-  ]);
-  await env.DB.prepare(
-    "INSERT INTO audit_events(id,action,metadata) VALUES (?,'maintenance.retention',?)",
-  )
-    .bind(id(), JSON.stringify({ deletedShipments: results[0].meta.changes }))
-    .run();
+  await runMaintenance(env);
 }
