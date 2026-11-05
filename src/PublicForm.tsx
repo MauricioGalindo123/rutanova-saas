@@ -1,3 +1,4 @@
+import RutaNovaPromotion from './RutaNovaPromotion';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -29,6 +30,7 @@ interface PublicAgencies {
   departments: string[];
   provinces: string[];
   districts: string[];
+  catalog?: { lastSyncedAt: string | null };
 }
 interface PublicData {
   tenant: {
@@ -71,6 +73,7 @@ export default function PublicForm() {
   const [method, setMethod] = useState('');
   const [documentType, setDocumentType] = useState('');
   const [scheduledDate, setScheduledDate] = useState('');
+  const [dateNotice, setDateNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [submitError, setSubmitError] = useState('');
@@ -108,21 +111,34 @@ export default function PublicForm() {
     }
   }, [data?.serverNow]);
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date(Date.now() + offset.current)), 30000);
+    let timer: number;
+    const tick = () => {
+      const current = Date.now() + offset.current;
+      setNow(new Date(current));
+      timer = window.setTimeout(tick, 60000 - (current % 60000) + 20);
+    };
     const refresh = () => {
-      setNow(new Date(Date.now() + offset.current));
+      window.clearTimeout(timer);
+      tick();
       reload();
     };
-    window.addEventListener('focus', refresh);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('focus', refresh);
+    tick();
+    const visibility = () => {
+      if (document.visibilityState === 'visible') refresh();
     };
-  }, []);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, [data?.serverNow]);
   const fulfillment = data?.tenant.fulfillment || defaultFulfillment();
   const isDelivery = method === 'delivery';
   const schedule = isDelivery ? fulfillment.delivery.schedule : fulfillment.dispatchSchedule;
   const agencyQuery = new URLSearchParams({
+    browse: '1',
     carrierId: method,
     department: location.department,
     province: location.province,
@@ -203,7 +219,7 @@ export default function PublicForm() {
       });
       return;
     }
-    const rule = availability(schedule, scheduledDate, now);
+    const rule = availability(schedule, scheduledDate, new Date(Date.now() + offset.current));
     if (!rule.available) {
       const message = scheduledDate
         ? rule.reason
@@ -582,10 +598,16 @@ export default function PublicForm() {
                       </p>
                     </div>
                   </div>
+                  {!isDelivery && (
+                    <p className="public-disclaimer">
+                      Los filtros de ubicación son opcionales. Si el proveedor no informa un
+                      distrito, selecciona la agencia por su nombre y dirección.
+                    </p>
+                  )}
                   <Field label="Departamento" error={fieldErrors.department}>
                     <select
                       name="department"
-                      required
+                      required={isDelivery}
                       disabled={!isDelivery && directoryLoading}
                       value={location.department}
                       onChange={(event) => {
@@ -614,7 +636,7 @@ export default function PublicForm() {
                     <Field label="Provincia" error={fieldErrors.province}>
                       <select
                         name="province"
-                        required
+                        required={isDelivery}
                         disabled={!location.department || (!isDelivery && directoryLoading)}
                         value={location.province}
                         onChange={(event) => {
@@ -640,7 +662,7 @@ export default function PublicForm() {
                     <Field label="Distrito" error={fieldErrors.district}>
                       <select
                         name="district"
-                        required
+                        required={isDelivery}
                         disabled={!location.province || (!isDelivery && directoryLoading)}
                         value={location.district}
                         onChange={(event) => {
@@ -692,7 +714,7 @@ export default function PublicForm() {
                     </>
                   ) : (
                     <>
-                      {location.district && (
+                      {method && (
                         <Field label="Buscar agencia de destino">
                           <input
                             value={agencySearch}
@@ -700,7 +722,7 @@ export default function PublicForm() {
                               setAgencySearch(event.target.value);
                               setAgencyPage(1);
                             }}
-                            placeholder="Nombre o dirección de la agencia…"
+                            placeholder="Nombre, ciudad, provincia o dirección…"
                           />
                         </Field>
                       )}
@@ -716,14 +738,27 @@ export default function PublicForm() {
                         <select
                           name="agencyId"
                           required
-                          disabled={!location.district || directoryLoading}
+                          disabled={directoryLoading}
                           value={location.agencyId}
                           onChange={(event) => {
                             setSelectedAgency(
                               destinations.find((agency) => agency.id === event.target.value) ||
                                 null,
                             );
-                            setLocation({ ...location, agencyId: event.target.value });
+                            const agency = destinations.find(
+                              (item) => item.id === event.target.value,
+                            );
+                            setLocation(
+                              agency
+                                ? {
+                                    department: agency.department,
+                                    province: agency.province,
+                                    district: agency.district,
+                                    carrierId: agency.carrierId,
+                                    agencyId: agency.id,
+                                  }
+                                : { ...location, agencyId: '' },
+                            );
                           }}
                         >
                           <option value="">Selecciona una agencia</option>
@@ -757,21 +792,33 @@ export default function PublicForm() {
                           </button>
                         </div>
                       )}
+                      {selectedAgency && !selectedAgency.district && (
+                        <p className="public-disclaimer">
+                          El proveedor no informa un distrito fiable para esta agencia. Revisa su
+                          nombre y dirección antes de confirmar.
+                        </p>
+                      )}
                       {location.agencyId && (
                         <div className="agency-address">
                           <MapPin size={17} />
                           {destinations.find((agency) => agency.id === location.agencyId)?.address}
                         </div>
                       )}
-                      {!destinations.length &&
-                        location.district &&
-                        !directoryLoading &&
-                        !directory.error && (
-                          <Notice>
-                            No hay agencias disponibles para esta ubicación y transportista.
-                            Consulta con el negocio.
-                          </Notice>
-                        )}
+                      {directory.data?.catalog?.lastSyncedAt && (
+                        <p className="public-disclaimer">
+                          Catálogo actualizado:{' '}
+                          {new Date(directory.data.catalog.lastSyncedAt).toLocaleString('es-PE', {
+                            timeZone: 'America/Lima',
+                          })}
+                          , Lima. Confirma la atención con la agencia.
+                        </p>
+                      )}
+                      {!destinations.length && method && !directoryLoading && !directory.error && (
+                        <Notice>
+                          No hay agencias disponibles para estos filtros. Puedes buscar por nombre o
+                          localidad y ampliar la ubicación. Consulta con el negocio.
+                        </Notice>
+                      )}
                     </>
                   )}
                   <div className="form-section-title">
@@ -781,11 +828,28 @@ export default function PublicForm() {
                       <p>Fechas disponibles según el negocio</p>
                     </div>
                   </div>
+                  <p className="public-disclaimer">
+                    Hora de corte: {schedule.cutoffTime}, hora de Lima.{' '}
+                    {schedule.allowSameDay
+                      ? 'El mismo día está disponible solo antes del corte.'
+                      : 'Este negocio programa con anticipación; no admite el mismo día.'}
+                  </p>
+                  {dateNotice && <Notice>{dateNotice}</Notice>}
                   <FulfillmentCalendar
                     key={method}
                     schedule={schedule}
                     value={scheduledDate}
-                    onChange={setScheduledDate}
+                    onChange={(date) => {
+                      setScheduledDate(date);
+                      if (date) setDateNotice('');
+                    }}
+                    onUnavailable={(reason) =>
+                      setDateNotice(
+                        'La fecha seleccionada dejó de estar disponible: ' +
+                          reason +
+                          ' Elige y confirma una nueva fecha.',
+                      )
+                    }
                     now={now}
                     delivery={isDelivery}
                     error={fieldErrors.scheduledDate}
@@ -848,6 +912,7 @@ export default function PublicForm() {
             </form>
           </>
         )}
+        <RutaNovaPromotion />
         <div className="public-help">
           Contacto del negocio:{' '}
           <a href={'tel:' + data.tenant.phone.replace(/[^+0-9]/g, '')}>

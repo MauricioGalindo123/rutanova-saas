@@ -4467,6 +4467,10 @@ th {
   .public-page .v2-calendar-grid button { min-height: 44px; }
 }
 
+.rutanova-promotion { margin-top: 24px; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; color: #111827; }
+.rutanova-promotion p { margin: 8px 0 14px; font-size: 13px; line-height: 1.6; color: #667085; }
+.rutanova-promotion .button-row { flex-wrap: wrap; }
+
 /* Mapa integrado RutaNova */
 
 .hero .hero-visual.hero-visual-map {

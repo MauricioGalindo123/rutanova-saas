@@ -1,3 +1,4 @@
+import LogisticsCatalogPanel from './LogisticsCatalogPanel';
 import { useState, type FormEvent } from 'react';
 import { Save, Plus, Upload } from 'lucide-react';
 import { Field, Modal, Notice, PageTitle, Spinner, useLoad, useDebouncedValue } from './components';
@@ -288,6 +289,7 @@ export default function AdminPage() {
             )}
             {tab === 'agencias' && (
               <section className="panel">
+                <LogisticsCatalogPanel />
                 <div className="section-heading">
                   <h2>Directorio central</h2>
                   <div className="button-row">

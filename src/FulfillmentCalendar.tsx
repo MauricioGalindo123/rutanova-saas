@@ -10,6 +10,7 @@ export default function FulfillmentCalendar({
   now,
   delivery = false,
   error,
+  onUnavailable,
 }: {
   schedule: Schedule;
   value: string;
@@ -17,6 +18,7 @@ export default function FulfillmentCalendar({
   now: Date;
   delivery?: boolean;
   error?: string;
+  onUnavailable?: (reason: string) => void;
 }) {
   const id = useId();
   const today = limaNow(now).date;
@@ -26,8 +28,14 @@ export default function FulfillmentCalendar({
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState((value || today).slice(0, 7));
   useEffect(() => {
-    if (value && !availability(schedule, value, now).available) onChange('');
-  }, [schedule, value, now, onChange]);
+    if (value) {
+      const rule = availability(schedule, value, now);
+      if (!rule.available) {
+        onChange('');
+        onUnavailable?.(rule.reason);
+      }
+    }
+  }, [schedule, value, now, onChange, onUnavailable]);
   useEffect(() => {
     if (open && focusDate)
       calendar.current

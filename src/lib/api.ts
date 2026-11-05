@@ -76,6 +76,14 @@ export interface Agency {
   isDemo: boolean;
   source: string;
   updatedAt: string;
+  externalProvider?: string | null;
+  externalId?: string | null;
+  locality?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  services?: Record<string, boolean>;
+  syncedAt?: string | null;
+  upstreamSyncedAt?: string | null;
 }
 export type Status = 'recibido' | 'preparacion' | 'empaquetado' | 'despachado' | 'cancelado';
 export interface Shipment {
