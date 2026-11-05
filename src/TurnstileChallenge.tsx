@@ -10,6 +10,7 @@ type TurnstileApi = {
       'error-callback': () => void;
       theme: 'light';
       action: string;
+      'response-field': false;
     },
   ) => string;
   remove: (id: string) => void;
@@ -68,6 +69,8 @@ export function TurnstileChallenge({
           sitekey: siteKey,
           theme: 'light',
           action: 'shipment',
+          // The callback supplies turnstileToken; avoid an extra field rejected by the API schema.
+          'response-field': false,
           callback: (token) => {
             if (alive) onToken(token);
           },

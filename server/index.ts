@@ -1,3 +1,5 @@
+import { putLogo, getLogo, deleteLogo } from './logo-storage';
+import { stagingGate, privateStagingResponse } from './staging-gate';
 import { registerLogistics } from './logistics-routes';
 import { agencyPage, getCarriers } from './catalog';
 import { Hono } from 'hono';
@@ -33,6 +35,11 @@ import type { AppContext } from './lib';
 import type { AppEnvironment, Env, TenantRow } from './types';
 import { registerManagement } from './management';
 import { validateEnvironment, mailAvailable } from './config';
+import {
+  restrictedStaging,
+  stagingEmailAllowed,
+  stagingVerificationAllowed,
+} from './staging-access';
 import { registerPrivacy, CONSENT_VERSION, TERMS_VERSION } from './privacy';
 import { runMaintenance } from './maintenance';
 import { fulfillmentSchema } from '../shared/fulfillment';
@@ -86,6 +93,16 @@ app.use('/api/*', async (c, next) => {
   }
   await next();
 });
+const stagingPublicAccess = async (c: AppContext, next: () => Promise<void>) => {
+  if (restrictedStaging(c.env)) {
+    const current = await principal(c);
+    if (current.tenant.slug !== c.req.param('slug'))
+      fail(403, 'Entorno de pruebas restringido al operador.', 'STAGING_ACCESS_RESTRICTED');
+  }
+  await next();
+};
+app.use('/api/public/:slug', stagingPublicAccess);
+app.use('/api/public/:slug/*', stagingPublicAccess);
 app.onError((error, c) => {
   if (error instanceof HTTPException) return error.getResponse();
   // Never emit raw SQL errors, credentials, documents, phones, or request bodies.
@@ -209,6 +226,8 @@ const registerSchema = z
 app.post('/api/register', async (c) => {
   await rateLimit(c, 'register', 10, 3600);
   const data = await body(c, registerSchema);
+  if (!stagingEmailAllowed(c.env, data.email))
+    fail(403, 'Entorno de pruebas restringido al operador.', 'STAGING_ACCESS_RESTRICTED');
   if (!mailAvailable(c.env))
     fail(
       503,
@@ -300,6 +319,40 @@ app.on(['GET', 'POST'], '/api/auth/*', async (c) => {
   const path = c.req.path.slice('/api/auth'.length);
   if (!authPaths.has(path) && !path.startsWith('/reset-password/'))
     fail(404, 'Ruta de autenticación no disponible.');
+  if (restrictedStaging(c.env) && path !== '/sign-out') {
+    const reject = () =>
+      fail(403, 'Entorno de pruebas restringido al operador.', 'STAGING_ACCESS_RESTRICTED');
+    const authSession = await createAuth(c.env).api.getSession({ headers: c.req.raw.headers });
+    if (authSession && !stagingEmailAllowed(c.env, authSession.user.email)) reject();
+    const raw =
+      c.req.method === 'POST'
+        ? await c.req.raw
+            .clone()
+            .json()
+            .catch(() => null)
+        : null;
+    const data =
+      raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+    if (
+      ['/sign-in/email', '/send-verification-email', '/request-password-reset'].includes(path) &&
+      !stagingEmailAllowed(c.env, data.email)
+    )
+      reject();
+    if (path === '/verify-email' && !stagingVerificationAllowed(c.env, c.req.query('token')))
+      reject();
+    if (path === '/reset-password' || path.startsWith('/reset-password/')) {
+      const token = path.startsWith('/reset-password/')
+        ? path.slice('/reset-password/'.length)
+        : data.token || c.req.query('token');
+      if (typeof token !== 'string' || !token || token.length > 512) reject();
+      const target = await c.env.DB.prepare(
+        'SELECT u.email FROM verification v JOIN user u ON u.id=v.value WHERE v.identifier=?',
+      )
+        .bind('reset-password:' + token)
+        .first<{ email: string }>();
+      if (!target || !stagingEmailAllowed(c.env, target.email)) reject();
+    }
+  }
   await rateLimit(
     c,
     `auth:${path === '/sign-in/email' ? 'signin' : path.startsWith('/reset-password') ? 'reset' : path}`,
@@ -441,16 +494,16 @@ app.post('/api/tenant/logo', async (c) => {
           : null;
   if (!mime || file.type !== mime) fail(422, 'Formato de imagen no permitido.');
   const key = `logos/${current.tenant.id}/${id()}`;
-  await c.env.FILES.put(key, bytes, { httpMetadata: { contentType: mime } });
+  await putLogo(c.env, key, bytes, mime);
   try {
     await c.env.DB.prepare('UPDATE tenants SET logo_key=? WHERE id=?')
       .bind(key, current.tenant.id)
       .run();
   } catch (error) {
-    await c.env.FILES.delete(key);
+    await deleteLogo(c.env, key);
     throw error;
   }
-  if (current.tenant.logo_key) await c.env.FILES.delete(current.tenant.logo_key);
+  if (current.tenant.logo_key) await deleteLogo(c.env, current.tenant.logo_key);
   await audit(c, 'tenant.logo_update', current.tenant.id);
   return c.json({
     logoUrl: `/api/logos/${current.tenant.id}`,
@@ -462,7 +515,7 @@ app.get('/api/logos/:tenantId', async (c) => {
     .bind(c.req.param('tenantId'))
     .first<{ logo_key: string | null }>();
   if (!tenant?.logo_key) fail(404, 'Logo no encontrado.');
-  const object = await c.env.FILES.get(tenant.logo_key);
+  const object = await getLogo(c.env, tenant.logo_key);
   if (!object) fail(404, 'Logo no encontrado.');
   c.header('Content-Type', object.httpMetadata?.contentType || 'application/octet-stream');
   c.header('Content-Disposition', 'inline');
@@ -789,7 +842,16 @@ registerLogistics(app);
 app.notFound((c) => c.json({ error: 'Ruta no encontrada.' }, 404));
 export { app };
 export default {
-  fetch: app.fetch,
+  fetch: async (request: Request, env: Env, context: ExecutionContext) => {
+    const denied = await stagingGate(request, env);
+    if (denied) return denied;
+    const url = new URL(request.url);
+    const response =
+      !url.pathname.startsWith('/api/') && env.ASSETS
+        ? await env.ASSETS.fetch(request)
+        : await app.fetch(request, env, context);
+    return privateStagingResponse(response, env);
+  },
   scheduled: (_event: ScheduledEvent, env: Env, context: ExecutionContext) =>
     context.waitUntil(maintenance(env)),
 };

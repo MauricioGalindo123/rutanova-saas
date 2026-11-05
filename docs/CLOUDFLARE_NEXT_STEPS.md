@@ -1,5 +1,7 @@
 # Cloudflare: próximos pasos exactos para RutaNova staging
 
+**Autorización posterior vigente:** migraciones exclusivas de staging y Worker protegido permitidos tras verificaciones; sin R2 ni pagos. El modo privado usa logos en D1 y barrera para todas las solicitudes. Ver [estado actual del despliegue privado](PRIVATE_STAGING_DEPLOYMENT_2026-11-05.md). Los estados previos que siguen abajo son históricos.
+
 **Autorización posterior del propietario: crear únicamente una D1 vacía.** Ya creada rutanova-staging-db, UUID 6d0ef446-60bf-4528-b14e-8b6d16dbcfd1, sin tablas ni consultas SQL. No crear R2/Worker, aplicar migraciones ni activar servicios de pago. Los demás pasos siguen pendientes de sus autorizaciones.
 
 Verificación del 05/11/2026: Wrangler autenticado correctamente. Cuenta fijada en la configuración; únicamente D1 vacía creada y verificada. Se revisaron solo nombres/metadatos de la cuenta, sin acceder a registros de M&M Barber Supply ni modificar sus recursos.
@@ -13,17 +15,13 @@ Verificación del 05/11/2026: Wrangler autenticado correctamente. Cuenta fijada 
 
 La API de suscripciones respondió403; por eso el agente no puede certificar el plan con el permiso OAuth actual. No hace falta compartir credenciales de facturación ni dar permisos más amplios: se utilizó la confirmación explícita del propietario sobre el dashboard. [Referencia oficial de facturación](https://developers.cloudflare.com/billing/understand/faq/).
 
-## 2. Crear un widget Turnstile exclusivo y guardar sus claves
+## 2. Widget Turnstile creado: guardar las claves sin publicación
 
-1. Abrir [Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile) dentro de esa cuenta.
-2. Pulsar **Add widget**.
-3. Nombre: **RutaNova staging**.
-4. En **Hostname management**, agregar exactamente `rutanova-staging.tiendamm.workers.dev`, sin https ni ruta. Es el hostname previsto, todavía no público.
-5. Elegir **Managed**. Dejar Pre-clearance sin activar; esta integración valida tokens de formulario con action `shipment`.
-6. Pulsar **Create** y guardar sitekey y secret key en un gestor o archivo local ignorado `.dev.vars.staging`, nunca en Git ni en este chat. Si se muestra contratación, Enterprise o checkout, detenerse antes de confirmar.
-7. Sitekey irá como variable `TURNSTILE_SITE_KEY`; secret key como Worker Secret `TURNSTILE_SECRET_KEY`. Como todavía no se creó el Worker privado, conservarlas localmente hasta preparar su carga segura. No crear un Hello World público solo para introducirlas ni copiar el token OAuth de Wrangler a la aplicación.
+El propietario confirmó el widget **RutaNova staging**, modo **Managed**, hostname exacto `rutanova-staging.tiendamm.workers.dev`. No hace falta crearlo de nuevo. No se modificó el widget de M&M.
 
-Esta instrucción no configura el widget de M&M ni cambia sus dominios. [Pasos oficiales para widgets](https://developers.cloudflare.com/turnstile/get-started/widget-management/dashboard/).
+Abrir el archivo privado local `.dev.vars.staging`, completar `TURNSTILE_SITE_KEY` y `TURNSTILE_SECRET_KEY` y ejecutar `npm run staging:secrets:check`. El comando solo comprueba presencia/formato y exclusión de Git, sin mostrar claves ni contactar Cloudflare. Este archivo no se carga automáticamente en el desarrollo habitual ni se sube por sí solo.
+
+No ejecutar `wrangler secret put` ni Deploy del dashboard ahora: crean/despliegan una versión y el propietario todavía no lo autorizó. La Secret Key irá exclusivamente como Worker Secret cuando se autorice el entorno privado. Ver los [pasos seguros, límites de verificación y correo](TURNSTILE_AND_EMAIL.md).
 
 ## 3. Mantener R2 pendiente de autorización
 
@@ -31,7 +29,7 @@ No necesitas activar R2 ahora. El nombre `rutanova-staging-files` solo está res
 
 ## 4. Preparar correo y catálogo
 
-- Elegir un proveedor de correo autorizado y un dominio remitente que controles. No reutilizar remitentes, claves ni DNS de M&M sin una decisión específica. El adaptador es compatible con Resend; el remitente de prueba no permite altas de terceros. Ver [guía de correo y costos](STAGING_SETUP.md#correo-compatible-con-la-integración-existente).
+- Resend Free ya creado por el propietario. Preparar ensayo con `onboarding@resend.dev` exclusivamente hacia el Gmail de su cuenta, con allowlist backend y verificación obligatoria. No comprar dominio ahora; no habilitar terceros. Ver [pasos actuales](RESEND_RESTRICTED_STAGING.md).
 - Obtener la clave de Tracking Perú y la autorización de caché/uso multiempresa siguiendo [LOGISTICS.md](LOGISTICS.md). El flag de catálogo sigue en false.
 - Completar identidad y canal legal reales. El RUC del formulario de registro de empresas continúa siendo opcional y no se modificó.
 

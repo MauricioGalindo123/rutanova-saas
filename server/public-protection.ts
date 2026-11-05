@@ -1,6 +1,7 @@
 import { fail, hash, rateLimit, audit } from './lib';
 import type { AppContext } from './lib';
 import type { Env } from './types';
+import { verifyTurnstile } from './turnstile';
 interface Ticket {
   tenant: string;
   client: string;
@@ -100,41 +101,12 @@ export async function verifySubmission(
   }
   if (Date.now() - ticket.issued < 1000)
     fail(422, 'Espera un instante antes de registrar el envío.', 'FORM_TOO_FAST');
-  if (c.env.TURNSTILE_SITE_KEY || c.env.TURNSTILE_SECRET_KEY) {
-    if (!c.env.TURNSTILE_SITE_KEY || !c.env.TURNSTILE_SECRET_KEY)
-      fail(
-        503,
-        'La protección del formulario requiere completar su configuración.',
-        'CHALLENGE_NOT_CONFIGURED',
-      );
-    if (!turnstileToken) fail(422, 'Completa la comprobación de seguridad.', 'CHALLENGE_REQUIRED');
-    const payload = new URLSearchParams({
-      secret: c.env.TURNSTILE_SECRET_KEY,
-      response: turnstileToken,
-      idempotency_key: ticket.nonce,
-    });
-    const client = c.req.header('cf-connecting-ip');
-    if (client) payload.set('remoteip', client);
-    let result: { success?: boolean; hostname?: string; action?: string };
-    try {
-      const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-        method: 'POST',
-        body: payload,
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!response.ok) throw new Error('challenge');
-      result = await response.json();
-    } catch {
-      fail(
-        503,
-        'No se pudo comprobar la protección. Inténtalo nuevamente.',
-        'CHALLENGE_UNAVAILABLE',
-      );
-    }
-    const expectedHostname = new URL(c.env.APP_ORIGIN || c.req.url).hostname;
-    if (!result.success || result.hostname !== expectedHostname || result.action !== 'shipment')
-      fail(422, 'La comprobación de seguridad venció o no es válida.', 'CHALLENGE_INVALID');
-  }
+  const challenge = await verifyTurnstile(c.env, turnstileToken, {
+    expectedHostname: new URL(c.env.APP_ORIGIN || c.req.url).hostname,
+    idempotencyKey: ticket.nonce,
+    remoteIp: c.req.header('cf-connecting-ip'),
+  });
+  if (challenge) fail(challenge.status, challenge.message, challenge.code);
   return ticket.nonce;
 }
 export async function protectPublicQuota(c: AppContext, tenantId: string) {

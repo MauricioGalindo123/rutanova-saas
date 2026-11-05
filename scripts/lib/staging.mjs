@@ -18,24 +18,38 @@ export function inspectStagingConfig(config, environment = {}) {
     config.d1_databases[0].database_name !== STAGING_DATABASE
   )
     unsafe.push('El binding D1 debe apuntar exclusivamente a rutanova-staging-db.');
+  if (config.r2_buckets?.length || config.vars?.STAGING_FILES_MODE !== 'd1')
+    unsafe.push('Staging debe usar logos en D1 sin activar R2.');
+  if (config.assets?.run_worker_first !== true || config.vars?.STAGING_HTTP_GATE !== 'true')
+    unsafe.push(
+      'Todas las solicitudes staging deben pasar por el gate privado antes de assets/API.',
+    );
   if (
-    config.r2_buckets?.length !== 1 ||
-    config.r2_buckets[0].binding !== 'FILES' ||
-    config.r2_buckets[0].bucket_name !== STAGING_BUCKET
-  )
-    unsafe.push('El nombre reservado de R2 debe ser exclusivo de RutaNova staging.');
-  if (
-    config.workers_dev !== false ||
+    ![true, false].includes(config.workers_dev) ||
     config.preview_urls !== false ||
     config.route ||
     config.routes?.length ||
     (config.triggers?.crons?.length ?? 0) > 0
   )
     unsafe.push(
-      'Mantener deshabilitados workers.dev, URLs de versión, rutas y cron durante la preparación privada.',
+      'Staging exige workers_dev explícito, previews/rutas/cron deshabilitados y el gate total configurado.',
     );
   if (config.vars?.ENVIRONMENT !== 'production' || config.vars?.RETENTION_MODE !== 'dry-run')
     unsafe.push('Staging exige controles productivos y retención dry-run.');
+  for (const name of [
+    'BETTER_AUTH_SECRET',
+    'TURNSTILE_SECRET_KEY',
+    'EMAIL_API_TOKEN',
+    'STAGING_ALLOWED_EMAIL',
+    'STAGING_HTTP_PASSWORD',
+    'TRACKING_PERU_API_KEY',
+  ])
+    if (Object.hasOwn(config.vars || {}, name))
+      unsafe.push(
+        'Los secretos deben quedar fuera de vars en la configuración pública: ' + name + '.',
+      );
+  if (config.vars?.STAGING_RESTRICTED !== 'true')
+    unsafe.push('Staging debe permanecer restringido al correo del operador.');
   const origin = config.vars?.APP_ORIGIN;
   if (
     origin !== 'https://rutanova-staging.tiendamm.workers.dev' ||
@@ -56,9 +70,7 @@ export function inspectStagingConfig(config, environment = {}) {
     !config.vars?.LOGISTICS_LICENSE_REFERENCE?.trim()
   )
     pending.push('Obtener clave y autorización documentada del catálogo.');
-  pending.push(
-    'R2 reservado pero no activado: requiere autorización expresa antes de su suscripción o creación.',
-  );
+
   return { unsafe, pending };
 }
 export function verifyStagingDatabase(config, inventory) {
@@ -113,6 +125,8 @@ export async function checkRemoteStaging(config, run) {
     };
   }
   for (const name of [
+    'STAGING_ALLOWED_EMAIL',
+    'STAGING_HTTP_PASSWORD',
     'BETTER_AUTH_SECRET',
     'TRACKING_PERU_API_KEY',
     'TURNSTILE_SITE_KEY',

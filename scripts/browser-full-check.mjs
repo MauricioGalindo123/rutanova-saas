@@ -1,0 +1,150 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { randomUUID, randomBytes } from 'node:crypto';
+import { resolve, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+const root = resolve(import.meta.dirname, '..');
+const folder = join(root, '.test-state', 'browser-' + randomUUID());
+mkdirSync(folder, { recursive: true });
+const state = join(folder, 'state'),
+  config = join(folder, 'wrangler.json'),
+  viteConfig = join(folder, 'vite.config.mjs');
+const env = {
+  ...process.env,
+  CI: 'true',
+  WRANGLER_SEND_METRICS: 'false',
+  NODE_USE_SYSTEM_CA: '1',
+  CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+  RUTANOVA_BASE_URL: 'http://127.0.0.1:5181',
+};
+writeFileSync(
+  config,
+  JSON.stringify({
+    name: 'rutanova-browser-local',
+    main: join(root, 'server/index.ts'),
+    compatibility_date: '2026-10-28',
+    compatibility_flags: ['nodejs_compat'],
+    d1_databases: [
+      {
+        binding: 'DB',
+        database_name: 'rutanova-browser-db',
+        database_id: '00000000-0000-0000-0000-000000000098',
+        migrations_dir: join(root, 'migrations'),
+      },
+    ],
+    r2_buckets: [{ binding: 'FILES', bucket_name: 'rutanova-browser-local-files' }],
+    vars: {
+      ENVIRONMENT: 'development',
+      RUTANOVA_COMMERCIAL_WHATSAPP: '51924868826',
+      APP_ORIGIN: env.RUTANOVA_BASE_URL,
+      BETTER_AUTH_URL: 'http://127.0.0.1:8793',
+      BETTER_AUTH_SECRET: randomBytes(48).toString('hex'),
+    },
+  }),
+);
+writeFileSync(
+  viteConfig,
+  "import base from '../../vite.config.ts';import{mergeConfig}from'vite';export default mergeConfig(base,{server:{host:'127.0.0.1',port:5181,strictPort:true,proxy:{'/api':{target:'http://127.0.0.1:8793',changeOrigin:false}}}});",
+);
+const children = [];
+const report = { localOnly: true, remoteServicesCreated: false, realEmailsSent: 0, checks: {} };
+let step = 'migrations';
+function run(file, args) {
+  const r = spawnSync(process.execPath, [file, ...args], {
+    cwd: root,
+    env,
+    encoding: 'utf8',
+    timeout: 180000,
+    maxBuffer: 4 * 1024 * 1024,
+    windowsHide: true,
+  });
+  if (r.status !== 0) {
+    writeFileSync(join(folder, 'failure-output.txt'), r.stdout + '\n' + r.stderr);
+    throw Error('LOCAL_BROWSER_CHECK_FAILED');
+  }
+}
+function start(file, args) {
+  const child = spawn(process.execPath, [file, ...args], {
+    cwd: root,
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  let out = '';
+  for (const stream of [child.stdout, child.stderr])
+    stream.on('data', (chunk) => {
+      out = (out + chunk.toString()).slice(-16000);
+    });
+  children.push({ child, output: () => out });
+  return child;
+}
+async function ready(url) {
+  for (let n = 0; n < 90; n++) {
+    try {
+      if ((await fetch(url, { signal: AbortSignal.timeout(1500) })).ok) return;
+    } catch {}
+    await delay(500);
+  }
+  throw Error('LOCAL_BROWSER_SERVER_TIMEOUT');
+}
+try {
+  run('node_modules/wrangler/bin/wrangler.js', [
+    'd1',
+    'migrations',
+    'apply',
+    'rutanova-browser-db',
+    '--local',
+    '--config',
+    config,
+    '--persist-to',
+    state,
+  ]);
+  step = 'servers';
+  start('node_modules/wrangler/bin/wrangler.js', [
+    'dev',
+    '--config',
+    config,
+    '--persist-to',
+    state,
+    '--ip',
+    '127.0.0.1',
+    '--port',
+    '8793',
+  ]);
+  start('node_modules/vite/bin/vite.js', ['--config', viteConfig]);
+  await Promise.all([ready('http://127.0.0.1:8793/api/health'), ready(env.RUTANOVA_BASE_URL)]);
+  for (const file of [
+    'browser-check.mjs',
+    'browser-logistics-check.mjs',
+    'browser-turnstile-check.mjs',
+  ]) {
+    step = file;
+    run('scripts/' + file, []);
+    report.checks[file] = 'passed';
+  }
+  report.passed = true;
+} catch {
+  report.passed = false;
+  report.failedAt = step;
+  process.exitCode = 1;
+  for (const item of children)
+    writeFileSync(join(folder, 'process-' + item.child.pid + '.txt'), item.output());
+} finally {
+  for (const { child } of children) {
+    if (child.exitCode === null) {
+      if (process.platform === 'win32')
+        spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
+          stdio: 'ignore',
+          windowsHide: true,
+        });
+      else child.kill('SIGTERM');
+    }
+    child.stdout.destroy();
+    child.stderr.destroy();
+  }
+}
+writeFileSync(
+  join(root, '.local-backups', 'browser-full-result.json'),
+  JSON.stringify(report, null, 2),
+);
+console.log(JSON.stringify(report, null, 2));

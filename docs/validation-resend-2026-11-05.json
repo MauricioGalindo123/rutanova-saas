@@ -1,0 +1,35 @@
+{
+  "date": "2026-11-05T21:29:38.851Z",
+  "localOnly": true,
+  "providerSimulated": false,
+  "realResendAttempts": 2,
+  "realResendAccepted": 2,
+  "recipientsRestrictedToOwner": true,
+  "checks": {
+    "thirdPartyRegistrationDenied": true,
+    "verificationMessageAccepted": true,
+    "unverifiedLoginDenied": true,
+    "realGeneratedActivationTokenAccepted": true,
+    "recoveryMessageAccepted": true,
+    "realGeneratedRecoveryTokenAccepted": true,
+    "previousSessionRevoked": true,
+    "reusedRecoveryTokenDenied": true,
+    "oldPasswordDeniedAndNewPasswordAccepted": true,
+    "noDevelopmentMailboxFallback": true
+  },
+  "inboxDeliveryConfirmed": true,
+  "workerDeployed": false,
+  "remoteMigrations": false,
+  "paidServicesCreated": false,
+  "readyToDeploy": false,
+  "lastProviderHttpStatus": 200,
+  "authBackendFlowPassed": true,
+  "localInstanceDisposed": true,
+  "automatedRegression": {
+    "passed": 88,
+    "failed": 0
+  },
+  "stagingDryRunBuild": "passed",
+  "note": "Backend real en workerd/D1/R2 locales aislados; API real de Resend y recepción en Gmail confirmada por el propietario. Sin ensayo remoto en workers.dev.",
+  "deliveryConfirmationSource": "Propietario confirmó recepción de ambos mensajes en Gmail el 05/11/2026."
+}

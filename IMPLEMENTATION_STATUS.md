@@ -24,3 +24,23 @@ Decisión posterior explícita del propietario: **solo preparar archivos por aho
 ## D1 staging vacía autorizada y creada — 05/11/2026
 
 El propietario confirmó Workers Free y autorizó únicamente rutanova-staging-db vacía. Tras comprobar ausencia del nombre, cuenta y límites gratuitos, se creó con UUID 6d0ef446-60bf-4528-b14e-8b6d16dbcfd1 (ENAM). d1 info:0 tablas y0 lecturas/escrituras SQL; no se ejecutó SQL ni migraciones remotas. wrangler.staging.json actualizado con binding DB. D1 M&M conserva UUID/tamaño; Worker, R2 y servicios de pago no se crearon ni activaron. Rutas, previews y cron siguen deshabilitados. Las restricciones anteriores se mantienen salvo esta autorización puntual de D1.
+
+## Turnstile privado y preparación de correo — 05/11/2026
+
+El propietario creó el widget Managed para rutanova-staging.tiendamm.workers.dev y conserva sus claves. Archivo privado .dev.vars.staging preparado (ignorado y fuera del índice Git); comando staging:secrets:check comprueba presencia/formato sin mostrar ni subir valores. No se guardó ningún valor secreto en configuración versionada.
+
+Corregidos el campo oculto predeterminado del SDK que chocaba con el JSON estricto y el caso de retirada de ambas claves en producción. Verificador Siteverify aislado para probar hostname/action, booleano estricto, respuestas inválidas, tokens rechazados y fallos de red sin filtrar datos. Guía docs/TURNSTILE_AND_EMAIL.md con carga futura de Worker Secrets, restricciones de despliegue y configuración Resend Free/dominio remitente. No se crearon/desplegaron recursos, ejecutaron migraciones remotas, contrataron servicios ni enviaron correos. Prueba real de extremo a extremo pendiente de claves y ensayo privado autorizado en su hostname.
+
+Verificación posterior: propietario guardó ambas claves; staging:secrets:check correcto sin valores en salida. Búsqueda de la Secret Key real en 151 archivos versionables/compilados sin coincidencias. 81/81 pruebas locales, navegador escritorio/móvil (SDK/API Turnstile simulados) y build:staging dry-run correctos. No prueba real de Cloudflare ni correo real. Ver docs/validation-turnstile-2026-11-05.json. Los cambios siguen locales, sin publicación del Worker.
+
+## Resend de prueba y staging restringido — 05/11/2026
+
+El propietario confirmó cuenta Resend Free, prueba recibida en su Gmail y uso limitado a onboarding@resend.dev exclusivamente hacia ese correo. No comprar dominio ni publicar todavía. Se prepara STAGING_RESTRICTED=true con STAGING_ALLOWED_EMAIL privado, guardas de registro/auth/sesión/formulario y destinatario de correo; la verificación se mantiene. El comprobador staging:email:check no envía sin --send-test y no imprime valores. Ver docs/RESEND_RESTRICTED_STAGING.md. Estado del envío y regresión se registrarán tras verificarlos; la confirmación inicial del propietario no acredita configuración activa del archivo ni envío desde el backend.
+
+Validación final de Resend: tres variables EMAIL activadas de comentarios sin mostrar valores; allowlist privada presente. 88/88 pruebas y build staging dry-run correctos. Ensayo backend en workerd/D1/R2 locales aislados, con dos envíos reales aceptados por Resend al único correo autorizado. Activación, login posterior, recuperación, token de un solo uso, revocación de sesiones y cambio de contraseña comprobados; cero fallback dev_mail. Instancia cerrada. Confirmación de recepción en Gmail solicitada y pendiente. Evidencia docs/validation-resend-2026-11-05.json. Sin Worker publicado, migraciones remotas, R2 remoto, compra de dominio ni servicios de pago.
+
+El propietario confirmó llegada de ambos mensajes a Gmail. Evidencia de recepción actualizada. El correo de ensayo personal queda completado; el ensayo real en workers.dev y la apertura a terceros continúan pendientes. Revisión concreta en docs/STAGING_READINESS_REVIEW.md. Secret Key y EMAIL_API_TOKEN reales no aparecen en 158 archivos versionables/compilados revisados; sin valores impresos.
+
+## Despliegue privado autorizado — 05/11/2026
+
+Propietario autorizó migraciones D1 y Worker con acceso restringido, publicación segura develop y ningún pago. Plan Workers Free reconfirmado; Resend rotado y clave Sending access verificada al único Gmail. Gate HTTPS para todos los documentos/assets/API preparado, falla cerrado; logos D1 de hasta2MiB en staging preservan R2 normal sin activación. Ocho migraciones remotas exclusivamente en UUID6d0ef446-60bf-4528-b14e-8b6d16dbcfd1: quick_checkok/FK0, usuarios/empresas/pedidos0 y tres agencias DEMO excluidas en producción. 102/102 pruebas, tres suites navegador y builds correctos. Mapa/RUC/diseño conservados. Worker todavía no desplegado en esta entrada; resultados efectivos posteriores en docs/PRIVATE_STAGING_DEPLOYMENT_2026-11-05.md.

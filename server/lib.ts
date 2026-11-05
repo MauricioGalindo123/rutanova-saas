@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 import { createAuth } from './auth';
+import { stagingEmailAllowed } from './staging-access';
 import { defaultFulfillment, fulfillmentSchema, validDate } from '../shared/fulfillment';
 import type { FulfillmentSettings } from '../shared/fulfillment';
 import type { AppEnvironment, Env, Permission, Principal, TenantRow } from './types';
@@ -117,6 +118,8 @@ export async function principal(c: AppContext): Promise<Principal> {
   if (cached) return cached;
   const authSession = await createAuth(c.env).api.getSession({ headers: c.req.raw.headers });
   if (!authSession) fail(401, 'Inicia sesión para continuar.');
+  if (!stagingEmailAllowed(c.env, authSession.user.email))
+    fail(403, 'Entorno de pruebas restringido al operador.', 'STAGING_ACCESS_RESTRICTED');
   if (!authSession.user.emailVerified)
     fail(403, 'Verifica tu correo para acceder a tu negocio.', 'EMAIL_NOT_VERIFIED');
   const row = await c.env.DB.prepare(

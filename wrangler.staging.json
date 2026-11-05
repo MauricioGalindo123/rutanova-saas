@@ -3,13 +3,15 @@
   "name": "rutanova-staging",
   "main": "server/index.ts",
   "compatibility_date": "2026-10-28",
-  "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": false,
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": true,
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": true
   },
   "d1_databases": [
     {
@@ -19,12 +21,6 @@
       "migrations_dir": "migrations"
     }
   ],
-  "r2_buckets": [
-    {
-      "binding": "FILES",
-      "bucket_name": "rutanova-staging-files"
-    }
-  ],
   "vars": {
     "ENVIRONMENT": "production",
     "APP_ORIGIN": "https://rutanova-staging.tiendamm.workers.dev",
@@ -32,7 +28,10 @@
     "RETENTION_MODE": "dry-run",
     "RUTANOVA_COMMERCIAL_WHATSAPP": "51924868826",
     "LOGISTICS_CATALOG_CACHE_APPROVED": "false",
-    "LOGISTICS_LICENSE_REFERENCE": ""
+    "LOGISTICS_LICENSE_REFERENCE": "",
+    "STAGING_RESTRICTED": "true",
+    "STAGING_FILES_MODE": "d1",
+    "STAGING_HTTP_GATE": "true"
   },
   "observability": {
     "enabled": false

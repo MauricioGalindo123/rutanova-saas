@@ -1,0 +1,57 @@
+{
+  "date": "2026-11-05",
+  "scope": "Turnstile y correo: preparación local exclusiva RutaNova staging",
+  "expectedHostname": "rutanova-staging.tiendamm.workers.dev",
+  "localKeys": {
+    "present": true,
+    "formatValid": true,
+    "knownTestKeys": false,
+    "gitIgnoredAndUntracked": true,
+    "valuesPrinted": false
+  },
+  "secretExposureScan": {
+    "versionableAndBuildFilesChecked": 151,
+    "matches": 0,
+    "remoteRequests": 0
+  },
+  "verification": {
+    "nodeTests": {
+      "passed": 81,
+      "failed": 0
+    },
+    "browser": {
+      "desktop": "passed with SDK/API doubles",
+      "mobile": "passed with SDK/API doubles"
+    },
+    "typecheck": "passed",
+    "stagingBuild": "passed, dry-run only",
+    "configurationSafe": true,
+    "publicExposureDisabled": true,
+    "liveWidgetVerified": false,
+    "checkedWithCloudflare": false,
+    "readyToDeploy": false
+  },
+  "changes": [
+    "Desactivar response-field del SDK para JSON estricto",
+    "POST de producción bloqueado si faltan ambas claves",
+    "Validar objeto y success booleano estricto antes de aceptar hostname/action",
+    "Comprobación local de claves sin mostrar valores",
+    "Rechazar secretos backend en vars de configuración pública"
+  ],
+  "remoteActions": {
+    "workerCreated": false,
+    "workerDeployed": false,
+    "r2Created": false,
+    "remoteMigrations": false,
+    "paidServices": false,
+    "realEmailsSent": false,
+    "mmResourcesModified": false
+  },
+  "pending": [
+    "Validación real con el hostname autorizado y acceso restringido, tras autorización",
+    "Elegir/verificar dominio y proveedor de correo",
+    "Tracking Perú: clave y permiso de catálogo",
+    "Identidad/canal legal",
+    "Autorizaciones de recursos y migraciones pendientes"
+  ]
+}

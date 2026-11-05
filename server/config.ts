@@ -1,4 +1,5 @@
 import type { Env } from './types';
+import { restrictedStaging, allowedStagingEmail, stagingEmailAllowed } from './staging-access.ts';
 export const loopback = (host: string) => ['localhost', '127.0.0.1', '[::1]'].includes(host);
 export function validateEnvironment(env: Env, requestUrl?: string) {
   if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.trim().length < 32)
@@ -41,6 +42,20 @@ export function validateEnvironment(env: Env, requestUrl?: string) {
     (!env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY)
   )
     throw new Error('RUNTIME_CONFIGURATION_INVALID');
+  if (
+    (env.STAGING_RESTRICTED !== undefined && !['true', 'false'].includes(env.STAGING_RESTRICTED)) ||
+    (restrictedStaging(env) && !allowedStagingEmail(env))
+  )
+    throw new Error('RUNTIME_CONFIGURATION_INVALID');
+  if (
+    (env.STAGING_FILES_MODE !== undefined &&
+      (env.STAGING_FILES_MODE !== 'd1' || !restrictedStaging(env))) ||
+    (env.STAGING_HTTP_GATE !== undefined && env.STAGING_HTTP_GATE !== 'true') ||
+    (restrictedStaging(env) &&
+      env.ENVIRONMENT === 'production' &&
+      (env.STAGING_HTTP_GATE !== 'true' || (env.STAGING_HTTP_PASSWORD || '').length < 32))
+  )
+    throw new Error('RUNTIME_CONFIGURATION_INVALID');
   if (env.EMAIL_API_URL && new URL(env.EMAIL_API_URL).protocol !== 'https:')
     throw new Error('RUNTIME_CONFIGURATION_INVALID');
 }
@@ -57,6 +72,7 @@ export async function sendAuthMail(
   subject: string,
   request?: Request,
 ) {
+  if (!stagingEmailAllowed(env, recipient)) throw new Error('STAGING_ACCESS_RESTRICTED');
   if (env.EMAIL_API_URL && env.EMAIL_API_TOKEN && env.EMAIL_FROM) {
     const response = await fetch(env.EMAIL_API_URL, {
       method: 'POST',

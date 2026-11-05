@@ -33,9 +33,14 @@ console.log(
   JSON.stringify(
     {
       readyToDeploy: false,
+      readyForPublicCustomers: false,
+      privateGateConfigured:
+        config.vars.STAGING_HTTP_GATE === 'true' && config.assets.run_worker_first === true,
+      note: 'La comprobación no autoriza despliegues; el ensayo privado requiere revisión y autorización del propietario.',
       configurationSafe: status.unsafe.length === 0,
       accountPinned: config.account_id,
       exposureDisabled: config.workers_dev === false && config.preview_urls === false,
+      workersDevProtected: config.workers_dev === true && config.vars.STAGING_HTTP_GATE === 'true',
       unsafe: status.unsafe,
       pending: [...status.pending, ...(remote?.pending || [])],
       remoteDatabaseVerified: remote?.databaseVerified ?? null,

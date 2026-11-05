@@ -1,6 +1,10 @@
 # Staging Cloudflare — configuración segura y pasos pendientes
 
-Estado actualizado 05/11/2026: Wrangler autenticado y cuenta fijada. Únicamente se creó la D1 vacía rutanova-staging-db con autorización del propietario; UUID 6d0ef446-60bf-4528-b14e-8b6d16dbcfd1. Cloudflare reporta cero tablas y cero consultas SQL. No se creó Worker ni R2, ni se aplicaron migraciones remotas. Faltan clave/licencia de catálogo, correo, Turnstile y validación de controles; el propietario pidió no habilitar registros reales mientras falten.
+**Autorización posterior vigente:** migraciones exclusivas de staging y Worker protegido permitidos tras verificaciones; sin R2 ni pagos. El modo privado usa logos en D1 y barrera para todas las solicitudes. Ver [estado actual del despliegue privado](PRIVATE_STAGING_DEPLOYMENT_2026-11-05.md). Los estados previos que siguen abajo son históricos.
+
+**Decisión posterior del propietario:** Resend Free ya creado; ensayo autorizado únicamente con `onboarding@resend.dev` hacia su Gmail exacto, sin comprar dominio ni publicar todavía. Ver [preparación restringida y pasos actuales](RESEND_RESTRICTED_STAGING.md). El dominio propio será necesario para enviar a terceros, no para este ensayo personal.
+
+Estado actualizado 05/11/2026: Wrangler autenticado y cuenta fijada. Únicamente se creó la D1 vacía rutanova-staging-db con autorización del propietario; UUID 6d0ef446-60bf-4528-b14e-8b6d16dbcfd1. Cloudflare reporta cero tablas y cero consultas SQL. No se creó Worker ni R2, ni se aplicaron migraciones remotas. El propietario ya creó el widget Turnstile Managed para el hostname previsto; las claves ya están guardadas y comprobadas localmente, sin publicarlas. Faltan carga remota autorizada y ensayo real. Faltan clave/licencia de catálogo, correo y validación de controles; el propietario pidió no habilitar registros reales mientras falten.
 
 ## Pasos personales antes de publicar
 
@@ -11,7 +15,7 @@ Estado actualizado 05/11/2026: Wrangler autenticado y cuenta fijada. Únicamente
 5. D1 staging ya creada en Workers Free confirmado por el propietario; su ID real está en `wrangler.staging.json`. No crear otra base. Crear R2 únicamente si su suscripción está autorizada; si el dashboard exige checkout/facturación, detenerse y revisar costos con el propietario. No activar una suscripción por asumir que su franquicia implica ausencia de facturación.
 6. El subdominio existente de la cuenta es `tiendamm`. El origen previsto ya se fijó como `https://rutanova-staging.tiendamm.workers.dev` en APP_ORIGIN y BETTER_AUTH_URL; es una dirección futura, no una demo publicada. No renombrar el subdominio de cuenta: afectaría a otros proyectos. La separación se realiza con Worker y bindings exclusivos de RutaNova.
 7. Las migraciones remotas NO están autorizadas todavía. Cuando se autoricen, aplicarlas SOLO a la nueva base aislada; comprobar integridad/relaciones y registro de migraciones. Para la preparación local equivalente ya se probaron las siete migraciones, pero esto no acredita aplicación remota.
-8. Cargar los secretos desde un gestor o con `wrangler secret put NOMBRE --config wrangler.staging.json` y entrada oculta/interactiva. Generar `BETTER_AUTH_SECRET` aleatorio nuevo de al menos 32 caracteres. No escribir valores de claves en líneas de comandos, archivos versionados o mensajes.
+8. Conservar por ahora las claves en el archivo privado local y un gestor. No ejecutar `wrangler secret put`: crea/despliega una versión. Solo después de autorización expresa para el Worker privado se cargan Secrets en su destino exclusivo. Generar `BETTER_AUTH_SECRET` aleatorio nuevo de al menos 32 caracteres para ese entorno. Ver [Turnstile y correo](TURNSTILE_AND_EMAIL.md).
 9. Sincronizar y comprobar ambos catálogos, probar correo, Turnstile, registro/login, RUC omitido, calendario, roles, aislamiento, recuperación y agencia seleccionada. Usar datos sintéticos en el ensayo; no habilitar captación real hasta cerrar controles. Revisar también límites de CPU del plan gratuito con Better Auth y la sincronización; no debilitar el hash ni contratar un plan si exceden recursos.
 10. Solo entonces publicar la demo autorizada, confirmar su URL, probar desde ella y conservar evidencia. Mantener producción separada y `RETENTION_MODE=dry-run`.
 
@@ -36,7 +40,7 @@ El comando de despliegue, reservado para cuando se cumplan y revisen los requisi
 
 ## Turnstile
 
-Crear un widget gratuito exclusivo para staging desde el dashboard y limitarlo al hostname real `rutanova-staging.<tu-subdominio>.workers.dev`. Guardar `TURNSTILE_SECRET_KEY` como Worker Secret; `TURNSTILE_SITE_KEY` puede ser una variable pública del Worker (también se admite como secreto). El backend ya comprueba hostname y action `shipment`. Las claves de prueba no acreditan protección real. Ensayar desafío válido, ausente, vencido e inválido antes de abrir la demo.
+Widget ya creado por el propietario: **RutaNova staging**, **Managed**, hostname `rutanova-staging.tiendamm.workers.dev`. Guardar las claves personalmente en el archivo privado `.dev.vars.staging` y comprobar con `npm run staging:secrets:check`; no se cargan automáticamente ni se publican. La [guía completa](TURNSTILE_AND_EMAIL.md) distingue las pruebas locales de la validación real pendiente. Guardar `TURNSTILE_SECRET_KEY` como Worker Secret; `TURNSTILE_SITE_KEY` puede ser una variable pública del Worker (también se admite como secreto). El backend ya comprueba hostname y action `shipment`. Las claves de prueba no acreditan protección real. Ensayar desafío válido, ausente, vencido e inválido antes de abrir la demo.
 
 ## Correo compatible con la integración existente
 

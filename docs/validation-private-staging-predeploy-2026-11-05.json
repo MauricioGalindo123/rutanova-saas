@@ -1,0 +1,53 @@
+{
+  "date": "2026-11-05",
+  "account": "55dfd9d16af8272ce9a973331b648c83",
+  "database": {
+    "name": "rutanova-staging-db",
+    "uuid": "6d0ef446-60bf-4528-b14e-8b6d16dbcfd1"
+  },
+  "migrations": 8,
+  "countsBeforeAppTests": {
+    "migrations": 8,
+    "users": 0,
+    "tenants": 0,
+    "shipments": 0,
+    "demo_agencies": 3,
+    "real_agencies": 0
+  },
+  "quickCheck": [
+    {
+      "quick_check": "ok"
+    }
+  ],
+  "foreignKeyViolations": 0,
+  "widget": {
+    "managed": true,
+    "hostnameMatches": true,
+    "secretMatches": true,
+    "liveChallengeVerified": false
+  },
+  "plan": {
+    "ownerReconfirmedWorkersFree": true,
+    "billingApiStatus": 403,
+    "paidServicesActivated": false
+  },
+  "resend": {
+    "oldKeyRevokedByOwner": true,
+    "newKeySendingAccess": true,
+    "newKeyTestAccepted": true,
+    "onlyAuthorizedGmail": true
+  },
+  "validation": {
+    "automatedTestsPassed": 102,
+    "automatedTestsFailed": 0,
+    "browserSuites": ["browser-check", "browser-logistics-check", "browser-turnstile-check"],
+    "browserSuitesPassed": true,
+    "normalBuildPassed": true,
+    "stagingBuildPassed": true,
+    "fullRequestGateVerified": true,
+    "logo2MiBWorkerdD1Verified": true
+  },
+  "workerDeployed": false,
+  "r2Activated": false,
+  "mmModified": false
+}

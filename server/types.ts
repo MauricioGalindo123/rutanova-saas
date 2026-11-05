@@ -1,6 +1,10 @@
 export interface Env {
   DB: D1Database;
-  FILES: R2Bucket;
+  FILES?: R2Bucket;
+  ASSETS?: Fetcher;
+  STAGING_FILES_MODE?: 'd1';
+  STAGING_HTTP_GATE?: 'true';
+  STAGING_HTTP_PASSWORD?: string;
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL?: string;
   APP_ORIGIN?: string;
@@ -17,6 +21,8 @@ export interface Env {
   LOGISTICS_CATALOG_CACHE_APPROVED?: string;
   LOGISTICS_LICENSE_REFERENCE?: string;
   RUTANOVA_COMMERCIAL_WHATSAPP?: string;
+  STAGING_RESTRICTED?: 'true' | 'false';
+  STAGING_ALLOWED_EMAIL?: string;
   EMAIL_FROM?: string;
   EMAIL_API_URL?: string;
   EMAIL_API_TOKEN?: string;

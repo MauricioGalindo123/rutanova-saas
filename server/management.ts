@@ -4,6 +4,7 @@ import type { Hono } from 'hono';
 import { z } from 'zod';
 import { createAuth } from './auth';
 import { mailAvailable } from './config';
+import { stagingEmailAllowed } from './staging-access';
 import {
   audit,
   authorize,
@@ -163,6 +164,8 @@ export function registerManagement(app: Hono<AppEnvironment>) {
     const current = await authorize(c, undefined, true);
     await feature(c, 'collaborators');
     const data = await body(c, userSchema);
+    if (!stagingEmailAllowed(c.env, data.email))
+      fail(403, 'Entorno de pruebas restringido al operador.', 'STAGING_ACCESS_RESTRICTED');
     if (!mailAvailable(c.env))
       fail(
         503,

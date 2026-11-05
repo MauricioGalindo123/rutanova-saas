@@ -1,15 +1,30 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 import { spawnSync } from 'node:child_process';
 const git = (args) => {
   const r = spawnSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (r.status !== 0) throw new Error('No se pudo inspeccionar el historial Git.');
   return r.stdout;
 };
+const privateValues = [];
+for (const file of ['.dev.vars', '.dev.vars.staging']) {
+  if (!existsSync(file)) continue;
+  const values = parseEnv(readFileSync(file, 'utf8'));
+  for (const name of [
+    'BETTER_AUTH_SECRET',
+    'TURNSTILE_SECRET_KEY',
+    'EMAIL_API_TOKEN',
+    'STAGING_HTTP_PASSWORD',
+  ])
+    if (values[name] && values[name].length >= 20) privateValues.push(values[name]);
+}
 const commits = git(['rev-list', '--all']).trim().split('\n').filter(Boolean);
 const seen = new Set();
 const findings = [];
 const forbiddenPath =
   /(^|\/)(?:node_modules|\.wrangler|test-results|\.test-state)\/|(^|\/)(?:\.env(?:\.[^/]+)?|\.dev\.vars(?:\.[^/]+)?|[^/]+\.(?:db|sqlite|sqlite3))$/i;
 const tokenPatterns = [
+  /\bre_[A-Za-z0-9_-]{20,}\b/,
   /\bgh[pousr]_[A-Za-z0-9]{30,}\b/,
   /\bgithub_pat_[A-Za-z0-9_]{40,}\b/,
   /\bsk-(?:proj-)?[A-Za-z0-9_-]{30,}\b/,
@@ -26,6 +41,8 @@ for (const commit of commits) {
     if (seen.has(object)) continue;
     seen.add(object);
     const contents = git(['show', object]);
+    if (privateValues.some((value) => contents.includes(value)))
+      findings.push({ commit: commit.slice(0, 7), path, kind: 'coincidencia de secreto local' });
     if (tokenPatterns.some((pattern) => pattern.test(contents)))
       findings.push({ commit: commit.slice(0, 7), path, kind: 'patrón de credencial' });
   }

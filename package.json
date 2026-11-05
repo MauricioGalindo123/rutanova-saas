@@ -23,7 +23,13 @@
     "check:history": "node scripts/check-history.mjs",
     "staging:check": "node scripts/staging-check.mjs",
     "build:staging": "npm run typecheck && vite build && wrangler deploy --config wrangler.staging.json --dry-run --outdir dist-worker-staging",
-    "test:browser:logistics": "node scripts/browser-logistics-check.mjs"
+    "test:browser:logistics": "node scripts/browser-logistics-check.mjs",
+    "staging:secrets:check": "node scripts/staging-secrets-check.mjs",
+    "test:browser:turnstile": "node scripts/browser-turnstile-check.mjs",
+    "staging:email:check": "node --use-system-ca scripts/resend-staging-check.mjs",
+    "staging:email:auth-test": "node --use-system-ca scripts/resend-auth-check.mjs",
+    "staging:migrate": "node --use-system-ca scripts/staging-migrate.mjs",
+    "test:browser:all": "node --use-system-ca scripts/browser-full-check.mjs"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.14",

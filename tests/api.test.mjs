@@ -1990,3 +1990,218 @@ test('limitación de solicitudes persiste en D1 y devuelve Retry-After', async (
   assert.equal(result.status, 429);
   assert.ok(Number(result.headers.get('retry-after')) > 0);
 });
+
+test(
+  'staging restringido conserva verificación y bloquea altas, sesiones, tokens antiguos y formularios de terceros',
+  { timeout: 180000 },
+  async () => {
+    const isolatedHeaders = { 'CF-Connecting-IP': '198.19.77.19' };
+    const check = (path, options = {}) =>
+      api(path, { ...options, headers: { ...isolatedHeaders, ...options.headers } });
+    const foreignSession = good(
+      await check('/api/auth/sign-in/email', {
+        method: 'POST',
+        data: { email: b.user.email, password: 'NuevaClave_RutaNova_2026!' },
+      }),
+    ).cookie;
+    good(
+      await check('/api/auth/request-password-reset', {
+        method: 'POST',
+        data: { email: b.user.email, redirectTo: origin + '/restablecer' },
+      }),
+    );
+    const oldMail = good(await check('/api/dev/mail')).body.messages.find(
+      (item) =>
+        item.recipient === b.user.email &&
+        new URL(item.url).pathname.startsWith('/api/auth/reset-password'),
+    );
+    assert.ok(oldMail);
+    const foreignReset = new URL(oldMail.url).pathname.split('/').pop();
+    const jwt = (email, patch = {}) => {
+      const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString(
+        'base64url',
+      );
+      const payload = Buffer.from(
+        JSON.stringify({ email, exp: Math.floor(Date.now() / 1000) + 3600, ...patch }),
+      ).toString('base64url');
+      const raw = header + '.' + payload;
+      return raw + '.' + createHmac('sha256', authSecret).update(raw).digest('base64url');
+    };
+    // Restart only this test's Worker, keeping the isolated synthetic D1 state.
+    if (process.platform === 'win32')
+      spawnSync('taskkill', ['/PID', String(worker.pid), '/T', '/F'], { stdio: 'ignore' });
+    else worker.kill('SIGTERM');
+    worker.stdout.destroy();
+    worker.stderr.destroy();
+    await delay(700);
+    const restrictedConfig = JSON.parse((await import('node:fs')).readFileSync(config, 'utf8'));
+    restrictedConfig.vars.STAGING_RESTRICTED = 'true';
+    restrictedConfig.vars.STAGING_ALLOWED_EMAIL = a.user.email;
+    writeFileSync(config, JSON.stringify(restrictedConfig));
+    worker = spawn(
+      process.execPath,
+      [
+        cli,
+        'dev',
+        '--config',
+        config,
+        '--persist-to',
+        state,
+        '--ip',
+        '127.0.0.1',
+        '--port',
+        '8791',
+      ],
+      {
+        cwd: root,
+        env: childEnv,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
+    for (const stream of [worker.stdout, worker.stderr])
+      stream.on('data', (chunk) => {
+        output = (output + chunk.toString()).slice(-12000);
+      });
+    let started = false;
+    for (let attempt = 0; attempt < 120; attempt++) {
+      try {
+        if ((await fetch(origin + '/api/health')).ok) {
+          started = true;
+          break;
+        }
+      } catch {}
+      if (worker.exitCode !== null) throw Error('No inició el Worker local restringido.');
+      await delay(500);
+    }
+    assert.equal(started, true);
+
+    const denied = (result, status = 403) => {
+      good(result, status);
+      if (status === 403) assert.equal(result.body.code, 'STAGING_ACCESS_RESTRICTED');
+    };
+    denied(
+      await check('/api/register', {
+        method: 'POST',
+        data: {
+          name: 'Tercero sintético',
+          email: 'outsider@example.test',
+          password,
+          businessName: 'Prueba no autorizada',
+          phone: '999111222',
+          termsAccepted: true,
+        },
+      }),
+    );
+    for (const path of ['/sign-in/email', '/send-verification-email', '/request-password-reset'])
+      denied(
+        await check('/api/auth' + path, {
+          method: 'POST',
+          data: { email: b.user.email, password, redirectTo: origin + '/restablecer' },
+        }),
+      );
+    for (const path of ['/api/me', '/api/auth/get-session'])
+      denied(await check(path, { cookie: foreignSession }));
+    for (const path of ['/change-password', '/update-user'])
+      denied(
+        await check('/api/auth' + path, {
+          method: 'POST',
+          cookie: foreignSession,
+          data: {
+            name: 'Rechazado',
+            currentPassword: 'NuevaClave_RutaNova_2026!',
+            newPassword: password,
+          },
+        }),
+      );
+    for (const path of [
+      '/api/auth/verify-email?token=' + jwt(b.user.email),
+      '/api/auth/verify-email?token=' + jwt(a.user.email, { updateTo: b.user.email }),
+      '/api/auth/reset-password/' +
+        foreignReset +
+        '?callbackURL=' +
+        encodeURIComponent(origin + '/restablecer'),
+    ])
+      denied(await check(path));
+    denied(
+      await check('/api/auth/reset-password', {
+        method: 'POST',
+        data: { token: foreignReset, newPassword: password },
+      }),
+    );
+    denied(
+      await check('/api/auth/reset-password?token=' + foreignReset, {
+        method: 'POST',
+        data: { newPassword: password },
+      }),
+    );
+
+    for (const suffix of ['', '/challenge', '/agencies']) {
+      denied(await check('/api/public/' + a.tenant.slug + suffix), 401);
+      denied(await check('/api/public/' + a.tenant.slug + suffix, { cookie: foreignSession }));
+    }
+    denied(
+      await check('/api/public/' + a.tenant.slug + '/shipments', {
+        method: 'POST',
+        data: {},
+        headers: { 'Idempotency-Key': randomUUID() },
+      }),
+      401,
+    );
+
+    const owner = good(
+      await check('/api/auth/sign-in/email', {
+        method: 'POST',
+        data: { email: a.user.email, password },
+      }),
+    ).cookie;
+    good(await check('/api/me', { cookie: owner }));
+    good(await check('/api/public/' + a.tenant.slug, { cookie: owner }));
+    good(await check('/api/public/' + a.tenant.slug + '/challenge', { cookie: owner }));
+    denied(await check('/api/public/' + b.tenant.slug, { cookie: owner }));
+    const collaborator = await check('/api/users', {
+      method: 'POST',
+      cookie: owner,
+      data: {
+        name: 'Colaborador sintético',
+        email: 'outsider@example.test',
+        password,
+        permissions: [],
+      },
+    });
+    assert.ok(collaborator.status >= 400);
+
+    // Activation is still mandatory; legitimate operator tokens still go through Better Auth.
+    sql('UPDATE user SET email_verified=0 WHERE email=' + quoteSql(a.user.email));
+    assert.equal((await check('/api/me', { cookie: owner })).body.code, 'EMAIL_NOT_VERIFIED');
+    const verified = await check('/api/auth/verify-email?token=' + jwt(a.user.email));
+    assert.ok([200, 302, 303].includes(verified.status));
+    good(await check('/api/me', { cookie: owner }));
+    good(
+      await check('/api/auth/request-password-reset', {
+        method: 'POST',
+        data: { email: a.user.email, redirectTo: origin + '/restablecer' },
+      }),
+    );
+    const mail = good(await check('/api/dev/mail')).body.messages.find(
+      (item) =>
+        item.recipient === a.user.email &&
+        new URL(item.url).pathname.startsWith('/api/auth/reset-password'),
+    );
+    const reset = new URL(mail.url).pathname.split('/').pop();
+    good(
+      await check('/api/auth/reset-password', {
+        method: 'POST',
+        data: { token: reset, newPassword: 'Operador_Pruebas_2026!' },
+      }),
+    );
+    good(await check('/api/me', { cookie: owner }), 401);
+    assert.ok(
+      (
+        await check('/api/auth/reset-password', {
+          method: 'POST',
+          data: { token: reset, newPassword: password },
+        })
+      ).status >= 400,
+    );
+  },
+);
