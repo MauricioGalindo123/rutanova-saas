@@ -10,10 +10,26 @@ import {
   MessageCircle,
   Copy,
 } from 'lucide-react';
-import { Field, Logo, Notice, Spinner, useLoad } from './components';
-import { api, json, type Agency, type Carrier, type WhatsAppSummary } from './lib/api';
+import { Field, Logo, Notice, Spinner, useLoad, useDebouncedValue } from './components';
+import { api, json, ApiError, type Agency, type Carrier, type WhatsAppSummary } from './lib/api';
 import { availability, defaultFulfillment, type FulfillmentSettings } from '../shared/fulfillment';
 import FulfillmentCalendar from './FulfillmentCalendar';
+import { TurnstileChallenge } from './TurnstileChallenge';
+interface SubmissionProtection {
+  formToken: string;
+  expiresAt: string;
+  minimumSubmitAt: string;
+  turnstileSiteKey: string | null;
+}
+interface PublicAgencies {
+  agencies: Agency[];
+  total: number;
+  page: number;
+  pageSize: number;
+  departments: string[];
+  provinces: string[];
+  districts: string[];
+}
 interface PublicData {
   tenant: {
     name: string;
@@ -25,6 +41,7 @@ interface PublicData {
   serverNow: string;
   carriers: Carrier[];
   agencies: Agency[];
+  submissionProtection: SubmissionProtection;
 }
 const emptyLocation = { department: '', province: '', district: '', carrierId: '', agencyId: '' };
 function storedReference(key: string): string {
@@ -57,6 +74,16 @@ export default function PublicForm() {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [submitError, setSubmitError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const form = useRef<HTMLFormElement>(null);
+  const errorSummary = useRef<HTMLDivElement>(null);
+  const protection = useRef<SubmissionProtection | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [challengeAttempt, setChallengeAttempt] = useState(0);
+  const [agencySearch, setAgencySearch] = useState('');
+  const debouncedAgencySearch = useDebouncedValue(agencySearch);
+  const [agencyPage, setAgencyPage] = useState(1);
+  const [selectedAgency, setSelectedAgency] = useState<Agency | null>(null);
   const [confirmation, setConfirmation] = useState(() => storedReference(storageKey));
   const [summary, setSummary] = useState<WhatsAppSummary | null>(null);
   const [copyStatus, setCopyStatus] = useState('');
@@ -69,6 +96,9 @@ export default function PublicForm() {
     setScheduledDate('');
     retry.current = storedRetry(storageKey);
   }, [storageKey]);
+  useEffect(() => {
+    protection.current = data?.submissionProtection || null;
+  }, [data?.submissionProtection]);
   const offset = useRef(0);
   const [now, setNow] = useState(new Date());
   useEffect(() => {
@@ -92,6 +122,52 @@ export default function PublicForm() {
   const fulfillment = data?.tenant.fulfillment || defaultFulfillment();
   const isDelivery = method === 'delivery';
   const schedule = isDelivery ? fulfillment.delivery.schedule : fulfillment.dispatchSchedule;
+  const agencyQuery = new URLSearchParams({
+    carrierId: method,
+    department: location.department,
+    province: location.province,
+    district: location.district,
+    q: debouncedAgencySearch,
+    page: String(agencyPage),
+    pageSize: '50',
+  });
+  const directory = useLoad<PublicAgencies>(
+    method && !isDelivery && agencySearch === debouncedAgencySearch
+      ? '/api/public/' + encodeURIComponent(slug || '') + '/agencies?' + agencyQuery
+      : null,
+  );
+  const directoryLoading = directory.loading || agencySearch !== debouncedAgencySearch;
+  function rejectSubmission(message: string, errors: Record<string, string> = {}) {
+    setSubmitError(message);
+    setFieldErrors(errors);
+    requestAnimationFrame(() => {
+      const name = Object.keys(errors)[0];
+      const target = name
+        ? form.current?.querySelector<HTMLElement>(
+            '[name="' +
+              CSS.escape(name) +
+              '"]:not([type="hidden"]),[data-field="' +
+              CSS.escape(name) +
+              '"]',
+          )
+        : null;
+      const focus = target || errorSummary.current;
+      focus?.focus();
+      focus?.scrollIntoView({ block: 'center' });
+    });
+  }
+  async function submissionProtection(): Promise<SubmissionProtection> {
+    const serverNow = Date.now() + offset.current;
+    if (!protection.current || Date.parse(protection.current.expiresAt) <= serverNow + 10000) {
+      protection.current = await api<SubmissionProtection>(
+        '/api/public/' + encodeURIComponent(slug || '') + '/challenge',
+      );
+    }
+    const wait = Date.parse(protection.current.minimumSubmitAt) - (Date.now() + offset.current);
+    if (wait > 0 && wait < 10000)
+      await new Promise((resolve) => window.setTimeout(resolve, wait + 30));
+    return protection.current;
+  }
   useEffect(() => {
     if (!data || !method) return;
     if (
@@ -114,20 +190,31 @@ export default function PublicForm() {
     event.preventDefault();
     if (busyRef.current || confirmation) return;
     setSubmitError('');
+    setFieldErrors({});
     if (
       !method ||
       (isDelivery
         ? !fulfillment.delivery.enabled || !zone
         : !data?.carriers.some((carrier) => carrier.id === method) || !location.agencyId)
     ) {
-      setSubmitError('Selecciona un método y destino disponibles.');
+      rejectSubmission('Selecciona un método y destino disponibles.', {
+        [!method ? 'deliveryMethod' : isDelivery ? 'district' : 'agencyId']:
+          'Selecciona una opción disponible para este negocio.',
+      });
       return;
     }
     const rule = availability(schedule, scheduledDate, now);
     if (!rule.available) {
-      setSubmitError(
-        scheduledDate ? rule.reason : 'Selecciona una fecha disponible en el calendario.',
-      );
+      const message = scheduledDate
+        ? rule.reason
+        : 'Selecciona una fecha disponible en el calendario.';
+      rejectSubmission(message, { scheduledDate: message });
+      return;
+    }
+    if (data?.submissionProtection?.turnstileSiteKey && !turnstileToken) {
+      rejectSubmission('Completa la verificación antes de registrar el envío.', {
+        verification: 'Completa la verificación contra registros automatizados.',
+      });
       return;
     }
     busyRef.current = true;
@@ -156,10 +243,20 @@ export default function PublicForm() {
       } catch {
         /* Keep the retry key in memory. */
       }
+      const ticket = await submissionProtection();
       const result = await api<{ shipment: { reference: string }; whatsapp: WhatsAppSummary }>(
         '/api/public/' + encodeURIComponent(slug || '') + '/shipments',
-        { method: 'POST', headers: { 'Idempotency-Key': retry.current.key }, body: serialized },
+        {
+          method: 'POST',
+          headers: { 'Idempotency-Key': retry.current.key },
+          body: json({
+            ...body,
+            formToken: ticket.formToken,
+            ...(turnstileToken ? { turnstileToken } : {}),
+          }),
+        },
       );
+      protection.current = null;
       setConfirmation(result.shipment.reference);
       setSummary(result.whatsapp);
       try {
@@ -170,7 +267,24 @@ export default function PublicForm() {
       if (result.whatsapp.enabled && result.whatsapp.url)
         window.open(result.whatsapp.url, '_blank', 'noopener,noreferrer');
     } catch (error) {
-      setSubmitError((error as Error).message);
+      const errors: Record<string, string> = {};
+      if (error instanceof ApiError) {
+        for (const issue of error.issues)
+          if (typeof issue.path[0] === 'string') errors[issue.path[0]] = issue.message;
+        if (error.code === 'DATE_UNAVAILABLE') errors.scheduledDate = error.message;
+        if (
+          error.code?.includes('TOKEN') ||
+          error.code?.includes('PROTECTION') ||
+          error.code?.includes('CHALLENGE')
+        )
+          protection.current = null;
+        if (error.code === 'CHALLENGE_REQUIRED' || error.code === 'CHALLENGE_INVALID') {
+          errors.verification = error.message;
+          setTurnstileToken('');
+          setChallengeAttempt((value) => value + 1);
+        }
+      }
+      rejectSubmission((error as Error).message, errors);
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -183,6 +297,9 @@ export default function PublicForm() {
     } catch {
       /* Memory state is sufficient to start a new request. */
     }
+    protection.current = null;
+    setFieldErrors({});
+    setSubmitError('');
     setConfirmation('');
     setSummary(null);
     setCopyStatus('');
@@ -213,20 +330,18 @@ export default function PublicForm() {
         </div>
       </main>
     );
-  const agencies = data.agencies.filter((agency) => agency.carrierId === method);
-  const rows = isDelivery ? fulfillment.delivery.zones : agencies;
-  const values = (
-    field: 'department' | 'province' | 'district',
-    list: { department: string; province: string; district: string }[],
-  ) => [...new Set(list.map((row) => row[field]))].sort();
+  const agencies = directory.data?.agencies || [];
+  const rows = fulfillment.delivery.zones;
+  const values = (field: 'department' | 'province' | 'district', list: typeof rows) =>
+    [...new Set(list.map((row) => row[field]))].sort();
   const provinces = rows.filter((row) => row.department === location.department);
   const districts = provinces.filter((row) => row.province === location.province);
-  const destinations = agencies.filter(
-    (agency) =>
-      agency.department === location.department &&
-      agency.province === location.province &&
-      agency.district === location.district,
-  );
+  const destinations =
+    selectedAgency &&
+    selectedAgency.id === location.agencyId &&
+    !agencies.some((agency) => agency.id === selectedAgency.id)
+      ? [selectedAgency, ...agencies]
+      : agencies;
   return (
     <main className="public-page">
       <div className="public-top">
@@ -322,13 +437,48 @@ export default function PublicForm() {
                 registro.
               </Notice>
             )}
-            {submitError && <Notice kind="error">{submitError}</Notice>}
+            {submitError && (
+              <div className="form-error-summary" ref={errorSummary} tabIndex={-1}>
+                <Notice kind="error">{submitError}</Notice>
+              </div>
+            )}
             {!data.carriers.length && !fulfillment.delivery.enabled && (
               <Notice>
                 Este negocio no tiene métodos de entrega disponibles. Contacta al negocio.
               </Notice>
             )}
-            <form onSubmit={submit} className="form-stack">
+            <form
+              ref={form}
+              onSubmit={submit}
+              className="form-stack"
+              onChangeCapture={(event) => {
+                const target = event.target;
+                if (
+                  (target instanceof HTMLInputElement ||
+                    target instanceof HTMLSelectElement ||
+                    target instanceof HTMLTextAreaElement) &&
+                  target.name
+                )
+                  setFieldErrors((current) => {
+                    const next = { ...current };
+                    delete next[target.name];
+                    return next;
+                  });
+              }}
+              onInvalidCapture={(event) => {
+                const target = event.target;
+                if (
+                  (target instanceof HTMLInputElement ||
+                    target instanceof HTMLSelectElement ||
+                    target instanceof HTMLTextAreaElement) &&
+                  target.name
+                )
+                  setFieldErrors((current) => ({
+                    ...current,
+                    [target.name]: target.validationMessage,
+                  }));
+              }}
+            >
               <div className="form-section-title">
                 <span>01</span>
                 <div>
@@ -336,7 +486,7 @@ export default function PublicForm() {
                   <p>Datos del destinatario</p>
                 </div>
               </div>
-              <Field label="Nombre completo del destinatario">
+              <Field label="Nombre completo del destinatario" error={fieldErrors.recipientName}>
                 <input
                   name="recipientName"
                   autoComplete="name"
@@ -346,7 +496,7 @@ export default function PublicForm() {
                   placeholder="Nombres y apellidos"
                 />
               </Field>
-              <Field label="Número de teléfono">
+              <Field label="Número de teléfono" error={fieldErrors.phone}>
                 <input
                   name="phone"
                   type="tel"
@@ -357,7 +507,7 @@ export default function PublicForm() {
                 />
               </Field>
               <div className="form-grid">
-                <Field label="Tipo de documento (opcional)">
+                <Field label="Tipo de documento (opcional)" error={fieldErrors.documentType}>
                   <select
                     name="documentType"
                     value={documentType}
@@ -370,7 +520,7 @@ export default function PublicForm() {
                     <option>RUC</option>
                   </select>
                 </Field>
-                <Field label="Número de documento">
+                <Field label="Número de documento" error={fieldErrors.documentNumber}>
                   <input
                     name="documentNumber"
                     disabled={!documentType}
@@ -393,12 +543,16 @@ export default function PublicForm() {
                   <p>Métodos habilitados por este negocio</p>
                 </div>
               </div>
-              <Field label="Método de entrega">
+              <Field label="Método de entrega" error={fieldErrors.deliveryMethod}>
                 <select
+                  name="deliveryMethod"
                   required
                   value={method}
                   onChange={(event) => {
                     const next = event.target.value;
+                    setAgencyPage(1);
+                    setAgencySearch('');
+                    setSelectedAgency(null);
                     setMethod(next);
                     setLocation({ ...emptyLocation, carrierId: next === 'delivery' ? '' : next });
                     setScheduledDate('');
@@ -428,11 +582,15 @@ export default function PublicForm() {
                       </p>
                     </div>
                   </div>
-                  <Field label="Departamento">
+                  <Field label="Departamento" error={fieldErrors.department}>
                     <select
+                      name="department"
                       required
+                      disabled={!isDelivery && directoryLoading}
                       value={location.department}
                       onChange={(event) => {
+                        setAgencyPage(1);
+                        setSelectedAgency(null);
                         setLocation({
                           ...location,
                           department: event.target.value,
@@ -444,43 +602,58 @@ export default function PublicForm() {
                       }}
                     >
                       <option value="">Selecciona un departamento</option>
-                      {values('department', rows).map((value) => (
+                      {(isDelivery
+                        ? values('department', rows)
+                        : directory.data?.departments || []
+                      ).map((value) => (
                         <option key={value}>{value}</option>
                       ))}
                     </select>
                   </Field>
                   <div className="form-grid">
-                    <Field label="Provincia">
+                    <Field label="Provincia" error={fieldErrors.province}>
                       <select
+                        name="province"
                         required
-                        disabled={!location.department}
+                        disabled={!location.department || (!isDelivery && directoryLoading)}
                         value={location.province}
-                        onChange={(event) =>
+                        onChange={(event) => {
+                          setAgencyPage(1);
+                          setSelectedAgency(null);
                           setLocation({
                             ...location,
                             province: event.target.value,
                             district: '',
                             agencyId: '',
-                          })
-                        }
+                          });
+                        }}
                       >
                         <option value="">Selecciona una provincia</option>
-                        {values('province', provinces).map((value) => (
+                        {(isDelivery
+                          ? values('province', provinces)
+                          : directory.data?.provinces || []
+                        ).map((value) => (
                           <option key={value}>{value}</option>
                         ))}
                       </select>
                     </Field>
-                    <Field label="Distrito">
+                    <Field label="Distrito" error={fieldErrors.district}>
                       <select
+                        name="district"
                         required
-                        disabled={!location.province}
+                        disabled={!location.province || (!isDelivery && directoryLoading)}
                         value={location.district}
-                        onChange={(event) =>
-                          setLocation({ ...location, district: event.target.value, agencyId: '' })
-                        }
+                        onChange={(event) => {
+                          setAgencyPage(1);
+                          setSelectedAgency(null);
+                          setLocation({ ...location, district: event.target.value, agencyId: '' });
+                        }}
                       >
                         <option value="">Selecciona un distrito</option>
-                        {values('district', districts).map((value) => (
+                        {(isDelivery
+                          ? values('district', districts)
+                          : directory.data?.districts || []
+                        ).map((value) => (
                           <option key={value}>{value}</option>
                         ))}
                       </select>
@@ -488,7 +661,7 @@ export default function PublicForm() {
                   </div>
                   {isDelivery ? (
                     <>
-                      <Field label="Dirección de entrega">
+                      <Field label="Dirección de entrega" error={fieldErrors.deliveryAddress}>
                         <input
                           name="deliveryAddress"
                           required
@@ -498,7 +671,10 @@ export default function PublicForm() {
                           placeholder="Calle, número, interior o departamento"
                         />
                       </Field>
-                      <Field label="Referencia del domicilio (opcional)">
+                      <Field
+                        label="Referencia del domicilio (opcional)"
+                        error={fieldErrors.deliveryReference}
+                      >
                         <input
                           name="deliveryReference"
                           maxLength={300}
@@ -516,14 +692,39 @@ export default function PublicForm() {
                     </>
                   ) : (
                     <>
-                      <Field label="Agencia de destino">
+                      {location.district && (
+                        <Field label="Buscar agencia de destino">
+                          <input
+                            value={agencySearch}
+                            onChange={(event) => {
+                              setAgencySearch(event.target.value);
+                              setAgencyPage(1);
+                            }}
+                            placeholder="Nombre o dirección de la agencia…"
+                          />
+                        </Field>
+                      )}
+                      {directory.error && (
+                        <Notice kind="error">
+                          No se pudo cargar el directorio: {directory.error}.{' '}
+                          <button type="button" className="text-link" onClick={directory.reload}>
+                            Reintentar
+                          </button>
+                        </Notice>
+                      )}
+                      <Field label="Agencia de destino" error={fieldErrors.agencyId}>
                         <select
+                          name="agencyId"
                           required
-                          disabled={!location.district}
+                          disabled={!location.district || directoryLoading}
                           value={location.agencyId}
-                          onChange={(event) =>
-                            setLocation({ ...location, agencyId: event.target.value })
-                          }
+                          onChange={(event) => {
+                            setSelectedAgency(
+                              destinations.find((agency) => agency.id === event.target.value) ||
+                                null,
+                            );
+                            setLocation({ ...location, agencyId: event.target.value });
+                          }}
                         >
                           <option value="">Selecciona una agencia</option>
                           {destinations.map((agency) => (
@@ -533,18 +734,44 @@ export default function PublicForm() {
                           ))}
                         </select>
                       </Field>
+                      {directory.data && directory.data.total > 50 && (
+                        <div className="agency-page-controls">
+                          <span>
+                            {directory.data.total} agencias · Página {agencyPage}
+                          </span>
+                          <button
+                            type="button"
+                            className="text-link"
+                            disabled={directoryLoading || agencyPage <= 1}
+                            onClick={() => setAgencyPage((page) => page - 1)}
+                          >
+                            Agencias anteriores
+                          </button>
+                          <button
+                            type="button"
+                            className="text-link"
+                            disabled={directoryLoading || agencyPage * 50 >= directory.data.total}
+                            onClick={() => setAgencyPage((page) => page + 1)}
+                          >
+                            Más agencias
+                          </button>
+                        </div>
+                      )}
                       {location.agencyId && (
                         <div className="agency-address">
                           <MapPin size={17} />
                           {destinations.find((agency) => agency.id === location.agencyId)?.address}
                         </div>
                       )}
-                      {!destinations.length && location.district && (
-                        <Notice>
-                          No hay agencias disponibles para esta ubicación y transportista. Consulta
-                          con el negocio.
-                        </Notice>
-                      )}
+                      {!destinations.length &&
+                        location.district &&
+                        !directoryLoading &&
+                        !directory.error && (
+                          <Notice>
+                            No hay agencias disponibles para esta ubicación y transportista.
+                            Consulta con el negocio.
+                          </Notice>
+                        )}
                     </>
                   )}
                   <div className="form-section-title">
@@ -561,10 +788,11 @@ export default function PublicForm() {
                     onChange={setScheduledDate}
                     now={now}
                     delivery={isDelivery}
+                    error={fieldErrors.scheduledDate}
                   />
                 </>
               )}
-              <Field label="Observaciones (opcional)">
+              <Field label="Observaciones (opcional)" error={fieldErrors.notes}>
                 <textarea
                   name="notes"
                   maxLength={1000}
@@ -589,13 +817,27 @@ export default function PublicForm() {
                   (borrador).
                 </span>
               </label>
-              <button
-                className="button full"
-                disabled={
-                  busy || !method || !scheduledDate || (isDelivery ? !zone : !location.agencyId)
-                }
-                type="submit"
-              >
+              {data.submissionProtection?.turnstileSiteKey && (
+                <div data-field="verification" tabIndex={-1}>
+                  <TurnstileChallenge
+                    key={challengeAttempt}
+                    siteKey={data.submissionProtection.turnstileSiteKey}
+                    onToken={setTurnstileToken}
+                  />
+                  {fieldErrors.verification && (
+                    <p className="v2-field-error">{fieldErrors.verification}</p>
+                  )}
+                </div>
+              )}
+              {fieldErrors.privacyAccepted && (
+                <p className="v2-field-error">{fieldErrors.privacyAccepted}</p>
+              )}
+              {submitError && (
+                <p className="v2-field-error">
+                  Revisa el campo señalado o el aviso del formulario: {submitError}
+                </p>
+              )}
+              <button className="button full" disabled={busy} type="submit">
                 {busy ? 'Registrando envío…' : 'Registrar envío'}
                 <ArrowRight size={18} />
               </button>
@@ -617,6 +859,9 @@ export default function PublicForm() {
       <div className="public-footer">
         Organizado con <Logo />
         <Link to="/legal/privacidad">Privacidad</Link>
+        <Link to={'/form/' + encodeURIComponent(slug || '') + '/privacidad'}>
+          Solicitudes sobre tus datos
+        </Link>
       </div>
     </main>
   );

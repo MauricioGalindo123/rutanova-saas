@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Copy, Link2, ClipboardList, Settings2, Truck, MapPin } from 'lucide-react';
-import { Empty, Notice, PageTitle, Spinner, useLoad } from './components';
+import { Empty, Notice, PageTitle, Spinner, useLoad, useDebouncedValue } from './components';
 import { useAuth } from './context';
 import { type Agency, type Carrier, formatDate } from './lib/api';
 export function FormsPage() {
@@ -80,11 +80,26 @@ export function FormsPage() {
   );
 }
 export function CarriersPage() {
-  const { data, error, loading } = useLoad<{ carriers: Carrier[]; agencies: Agency[] }>(
-    '/api/catalog',
-  );
   const [carrier, setCarrier] = useState('');
   const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const search = useDebouncedValue(q);
+  const carriers = useLoad<{ carriers: Carrier[] }>('/api/catalog/carriers');
+  const query = new URLSearchParams({
+    carrierId: carrier,
+    q: search,
+    page: String(page),
+    pageSize: '25',
+  });
+  const list = useLoad<{
+    carriers: Carrier[];
+    agencies: Agency[];
+    total: number;
+    page: number;
+    pageSize: number;
+  }>(q === search ? '/api/catalog?' + query : null);
+  const { data, error } = list;
+  const loading = list.loading || q !== search;
   return (
     <>
       <PageTitle
@@ -92,91 +107,109 @@ export function CarriersPage() {
         title="Transportistas y agencias"
         description="Consulta el catálogo disponible y sus fuentes de actualización."
       />
-      {loading ? (
-        <Spinner />
-      ) : error ? (
-        <Notice kind="error">{error}</Notice>
-      ) : (
-        data && (
-          <>
-            <div className="carriers-grid">
-              {data.carriers.map((c) => (
-                <button
-                  key={c.id}
-                  className={'carrier-card ' + (carrier === c.id ? 'selected' : '')}
-                  onClick={() => setCarrier(carrier === c.id ? '' : c.id)}
-                >
-                  <span className="stat-icon orange">
-                    <Truck size={23} />
-                  </span>
-                  <h2>{c.name}</h2>
-                  <span>
-                    {data.agencies.filter((a) => a.carrierId === c.id).length} agencias disponibles
-                  </span>
-                  <small>
-                    Consultar directorio <ArrowUpRight size={14} />
-                  </small>
-                </button>
-              ))}
-            </div>
-            {data.agencies.some((a) => a.isDemo) && (
-              <Notice>
-                El catálogo inicial contiene datos DEMO ficticios. Se requiere un directorio
-                autorizado y verificado para despachos comerciales. No hay integración directa con
-                transportistas.
-              </Notice>
-            )}
-            <section className="panel">
-              <div className="section-heading">
-                <h2>Directorio de agencias</h2>
-                <input
-                  className="directory-search"
-                  aria-label="Buscar agencias"
-                  placeholder="Buscar agencia o distrito…"
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                />
-              </div>
+      {carriers.error && <Notice kind="error">{carriers.error}</Notice>}
+      <div className="carriers-grid">
+        {carriers.data?.carriers.map((item) => (
+          <button
+            key={item.id}
+            className={'carrier-card ' + (carrier === item.id ? 'selected' : '')}
+            aria-pressed={carrier === item.id}
+            onClick={() => {
+              setCarrier(carrier === item.id ? '' : item.id);
+              setPage(1);
+            }}
+          >
+            <span className="stat-icon orange">
+              <Truck size={23} />
+            </span>
+            <h2>{item.name}</h2>
+            <span>Catálogo de agencias</span>
+            <small>
+              Consultar directorio <ArrowUpRight size={14} />
+            </small>
+          </button>
+        ))}
+      </div>
+      <section className="panel">
+        <div className="section-heading">
+          <h2>Directorio de agencias</h2>
+          <input
+            className="directory-search"
+            aria-label="Buscar agencias"
+            placeholder="Buscar agencia o distrito…"
+            value={q}
+            onChange={(event) => {
+              setQ(event.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
+        {loading ? (
+          <Spinner />
+        ) : error ? (
+          <Notice kind="error">{error}</Notice>
+        ) : (
+          data && (
+            <>
+              {data.agencies.some((agency) => agency.isDemo) && (
+                <Notice>
+                  Las agencias identificadas como DEMO son ficticias. Se requiere un directorio
+                  autorizado y verificado para despachos comerciales. No hay integración directa con
+                  transportistas.
+                </Notice>
+              )}
               <div className="agency-list">
-                {data.agencies
-                  .filter(
-                    (a) =>
-                      (!carrier || a.carrierId === carrier) &&
-                      [a.name, a.district, a.department]
-                        .join(' ')
-                        .toLowerCase()
-                        .includes(q.toLowerCase()),
-                  )
-                  .map((a) => (
-                    <article key={a.id}>
-                      <div className="agency-icon">
-                        <MapPin size={21} />
-                      </div>
-                      <div>
-                        <h3>
-                          {a.name} {a.isDemo && <span className="demo-tag">DEMO</span>}
-                        </h3>
-                        <p>{a.address}</p>
-                        <small>
-                          {a.department} / {a.province} / {a.district}
-                        </small>
-                        <small>
-                          Fuente: {a.source} · Actualizado: {formatDate(a.updatedAt)}
-                        </small>
-                      </div>
-                    </article>
-                  ))}
+                {data.agencies.map((agency) => (
+                  <article key={agency.id}>
+                    <div className="agency-icon">
+                      <MapPin size={21} />
+                    </div>
+                    <div>
+                      <h3>
+                        {agency.name} {agency.isDemo && <span className="demo-tag">DEMO</span>}
+                      </h3>
+                      <p>{agency.address}</p>
+                      <small>
+                        {agency.department} / {agency.province} / {agency.district}
+                      </small>
+                      <small>
+                        Fuente: {agency.source} · Actualizado: {formatDate(agency.updatedAt)}
+                      </small>
+                    </div>
+                  </article>
+                ))}
               </div>
               {!data.agencies.length && (
                 <Empty
-                  title="No hay agencias activas"
-                  description="El administrador de RutaNova puede cargar un directorio autorizado."
+                  title="No hay agencias con estos filtros"
+                  description="Prueba otra búsqueda o consulta con el administrador del catálogo."
                 />
               )}
-            </section>
-          </>
-        )
-      )}
+            </>
+          )
+        )}
+        <div className="pagination">
+          <span>{data ? data.total + ' agencias · Página ' + page : 'Cargando directorio…'}</span>
+          <div>
+            <button
+              type="button"
+              className="button secondary small"
+              disabled={loading || page <= 1}
+              onClick={() => setPage((current) => current - 1)}
+            >
+              Anterior
+            </button>
+            <button
+              type="button"
+              className="button secondary small"
+              disabled={loading || !data || page * 25 >= data.total}
+              onClick={() => setPage((current) => current + 1)}
+            >
+              Siguiente
+            </button>
+          </div>
+        </div>
+      </section>
     </>
   );
 }

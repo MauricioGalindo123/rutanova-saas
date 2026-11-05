@@ -2,16 +2,17 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, ArrowLeft, Check, ShieldCheck, Eye, EyeOff, Route } from 'lucide-react';
 import { Logo, Field, Notice } from './components';
-import { api, json, type Session } from './lib/api';
+import { api, json, ApiError } from './lib/api';
 import { useAuth } from './context';
 export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 'reset' }) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
+  const [verificationEmail, setVerificationEmail] = useState('');
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { refresh, setSession } = useAuth();
+  const { refresh } = useAuth();
   const title =
     mode === 'register'
       ? 'Tu siguiente etapa empieza aquí.'
@@ -27,12 +28,19 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
     const d = Object.fromEntries(new FormData(e.currentTarget));
     try {
       if (mode === 'register') {
-        const s = await api<Session>('/api/register', {
+        const registration = await api<{
+          requiresVerification: boolean;
+          email: string;
+          emailDelivered?: boolean;
+        }>('/api/register', {
           method: 'POST',
           body: json({ ...d, termsAccepted: d.termsAccepted === 'on' }),
         });
-        setSession(s);
-        navigate('/app');
+        navigate(
+          '/verificar-correo?email=' +
+            encodeURIComponent(registration.email || String(d.email)) +
+            (registration.emailDelivered === false ? '&delivery=pending' : ''),
+        );
       } else if (mode === 'login') {
         await api('/api/auth/sign-in/email', {
           method: 'POST',
@@ -57,6 +65,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
       }
     } catch (e) {
       setError((e as Error).message);
+      if (e instanceof ApiError && (e.code === 'EMAIL_NOT_VERIFIED' || e.status === 403))
+        setVerificationEmail(String(d.email || ''));
     } finally {
       setBusy(false);
     }
@@ -114,22 +124,26 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
           <h1>{title}</h1>
           <p>
             {mode === 'register'
-              ? 'Empieza con 30 registros al mes, sin tarjeta.'
+              ? 'Empieza con el plan gratuito, sin tarjeta.'
               : mode === 'login'
                 ? 'Ingresa a tu cuenta y sigue avanzando.'
                 : 'Te ayudamos a volver a tu espacio de trabajo.'}
           </p>
           {error && <Notice kind="error">{error}</Notice>}
+          {verificationEmail && (
+            <Link
+              className="text-link"
+              to={'/verificar-correo?email=' + encodeURIComponent(verificationEmail)}
+            >
+              Verificar mi correo o reenviar el enlace
+            </Link>
+          )}
           {success ? (
             <Notice kind="success">
               {mode === 'forgot' ? (
                 <>
-                  Si el correo tiene una cuenta, recibirás las instrucciones. En desarrollo local
-                  puedes revisar la bandeja{' '}
-                  <a href="/api/dev/mail" target="_blank" rel="noreferrer">
-                    de pruebas
-                  </a>
-                  . El enlace vence en 30 minutos.
+                  Si el correo tiene una cuenta, recibirás las instrucciones. El enlace vence en 30
+                  minutos.
                 </>
               ) : (
                 <>
@@ -279,6 +293,90 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
           <div className="auth-security">
             <ShieldCheck size={16} /> Sesiones protegidas. Un espacio para cada negocio.
           </div>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+export function EmailVerificationPage() {
+  const [params] = useSearchParams();
+  const verified = params.get('verified') === '1';
+  const deliveryPending = params.get('delivery') === 'pending';
+  const [email, setEmail] = useState(params.get('email') || '');
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState(
+    params.has('error') ? 'El enlace no es válido o ha vencido. Solicita uno nuevo.' : '',
+  );
+  async function resend(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    setSent(false);
+    try {
+      await api('/api/auth/send-verification-email', {
+        method: 'POST',
+        body: json({ email, callbackURL: window.location.origin + '/verificar-correo?verified=1' }),
+      });
+      setSent(true);
+    } catch (error) {
+      setError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <main className="auth-page verification-page">
+      <section className="auth-main">
+        <div className="auth-box">
+          <Logo />
+          <h1>{verified ? 'Tu correo está verificado.' : 'Verifica tu correo.'}</h1>
+          <p>
+            {verified
+              ? 'Ya puedes iniciar sesión y acceder a tu negocio.'
+              : deliveryPending
+                ? 'Tu cuenta quedó registrada. El envío del enlace de activación está pendiente de habilitación por el operador. No necesitas repetir el registro.'
+                : 'Revisa tu bandeja de entrada y abre el enlace de activación. Tu negocio conserva sus datos mientras completas este paso.'}
+          </p>
+          {verified ? (
+            <Link className="button full" to="/login">
+              Iniciar sesión
+            </Link>
+          ) : (
+            <>
+              {error && <Notice kind="error">{error}</Notice>}
+              {sent && (
+                <Notice kind="success">
+                  Si hay una cuenta pendiente para este correo, recibirás un nuevo enlace de
+                  activación.
+                </Notice>
+              )}
+              <form className="form-stack" onSubmit={resend}>
+                <Field label="Correo electrónico">
+                  <input
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    maxLength={254}
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                  />
+                </Field>
+                <button className="button full" disabled={busy}>
+                  {busy ? 'Enviando…' : 'Reenviar enlace de activación'}
+                </button>
+              </form>
+              <p>
+                El enlace tiene vencimiento. Si no llega, revisa spam o vuelve a solicitarlo después
+                de unos minutos.
+              </p>
+              <Link className="text-link" to="/login">
+                Volver al inicio de sesión
+              </Link>
+            </>
+          )}
         </div>
       </section>
     </main>

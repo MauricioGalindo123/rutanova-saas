@@ -17,10 +17,12 @@ import {
   BarChart3,
 } from 'lucide-react';
 import { useState } from 'react';
-import { Logo } from './components';
+import { Logo, useLoad } from './components';
+import { planFeatures, type CommercialPlan } from './lib/plans';
 import { brand } from './lib/brand';
 export default function Landing() {
   const [menu, setMenu] = useState(false);
+  const plans = useLoad<{ plans: CommercialPlan[] }>('/api/plans');
   return (
     <div className="landing">
       <header className="marketing-nav wrap">
@@ -267,23 +269,26 @@ export default function Landing() {
           <h2>Un plan para cada etapa.</h2>
           <p>Empieza gratis. Encuentra más capacidad cuando tu negocio la necesite.</p>
         </div>
+        {plans.error && (
+          <p role="status">Los planes no están disponibles temporalmente. Inténtalo más tarde.</p>
+        )}
         <div className="plans-grid">
-          {brand.plans.map((p, i) => (
-            <article key={p.id} className={'plan ' + (i === 1 ? 'recommended' : '')}>
-              {i === 1 && <div className="recommended-tag">PARA NEGOCIOS EN MOVIMIENTO</div>}
+          {plans.data?.plans.map((p) => (
+            <article key={p.id} className={'plan ' + (p.id === 'pro' ? 'recommended' : '')}>
+              {p.id === 'pro' && <div className="recommended-tag">PARA NEGOCIOS EN MOVIMIENTO</div>}
               <h3>{p.name}</h3>
-              <p>{p.description}</p>
+              <p>{brand.plans.find((plan) => plan.id === p.id)?.description}</p>
               <div className="plan-price">
                 <small>S/</small>
                 {p.price}
                 <span>/ mes</span>
               </div>
-              <Link to="/registro" className={'button ' + (i === 1 ? '' : 'secondary')}>
-                {i === 0 ? 'Comenzar gratis' : 'Crear cuenta gratis'}
+              <Link to="/registro" className={'button ' + (p.id === 'pro' ? '' : 'secondary')}>
+                {p.id === 'gratis' ? 'Comenzar gratis' : 'Crear cuenta gratis'}
                 <ArrowUpRight size={16} />
               </Link>
               <ul>
-                {p.features.map((f) => (
+                {planFeatures(p).map((f) => (
                   <li key={f}>
                     <Check size={16} />
                     {f}

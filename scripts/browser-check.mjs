@@ -98,6 +98,33 @@ try {
   await page.locator('[name=phone]').fill('999123456');
   await page.locator('[name=termsAccepted]').check();
   await page.getByRole('button', { name: 'Crear mi cuenta gratis' }).click();
+  await page.waitForURL('**/verificar-correo?*');
+  await page.getByRole('heading', { name: 'Verifica tu correo.' }).waitFor();
+  assert.equal((await context.request.get(base + '/api/me')).status(), 401);
+  const beforeVerification = await context.request.post(base + '/api/auth/sign-in/email', {
+    data: { email, password },
+    headers: { Origin: base },
+  });
+  assert.equal(beforeVerification.status(), 403, 'El correo pendiente no puede iniciar sesión.');
+  const mailbox = await (await context.request.get(base + '/api/dev/mail')).json();
+  const activation = mailbox.messages.find(
+    (message) =>
+      message.recipient === email && new URL(message.url).pathname === '/api/auth/verify-email',
+  );
+  assert.ok(activation, 'Se debe emitir un enlace de activación local.');
+  await page.goto(activation.url);
+  await page.getByRole('heading', { name: 'Tu correo está verificado.' }).waitFor();
+  assert.equal(
+    (await context.request.get(base + '/api/me')).status(),
+    401,
+    'Activar el correo no crea una sesión automáticamente.',
+  );
+  // The local auth callback may use localhost while the test target uses 127.0.0.1.
+  // Sign in on the original test origin so browser and API requests share its cookie.
+  await page.goto(base + '/login');
+  await page.locator('[name=email]').fill(email);
+  await page.locator('[name=password]').fill(password);
+  await page.getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
   await page.waitForURL('**/app');
   await page.getByRole('heading', { name: /Hola, Responsable/ }).waitFor();
   const meResponse = await context.request.get(base + '/api/me');
@@ -142,6 +169,12 @@ try {
   });
   customer.setDefaultTimeout(30000);
   await customer.goto(base + '/form/' + me.tenant.slug);
+  // Required fields expose an adjacent message and focus without losing valid input.
+  await customer.locator('[name=phone]').fill('999222333');
+  await customer.getByRole('button', { name: 'Registrar envío', exact: true }).click();
+  await expect(customer.locator('[name=recipientName]')).toBeFocused();
+  await expect(customer.locator('[name=recipientName]')).toHaveAttribute('aria-invalid', 'true');
+  assert.equal(await customer.locator('[name=phone]').inputValue(), '999222333');
   await customer.locator('[name=recipientName]').fill('Destinatario Navegador');
   await customer.locator('[name=phone]').fill('999222333');
   await customer.getByLabel('Método de entrega', { exact: true }).selectOption('shalom');
@@ -160,7 +193,27 @@ try {
     'La fecha bloqueada por agencia debe verse deshabilitada.',
   );
   await customer.getByRole('button', { name: 'Selecciona tu fecha de despacho' }).click();
-  await selectDate(customer, limaDate(2));
+  // The shortcut navigates to an available day but selection remains explicit.
+  assert.equal(await customer.locator('[name=scheduledDate]').inputValue(), '');
+  await customer
+    .getByRole('button', { name: 'Ir a la próxima fecha disponible', exact: true })
+    .click();
+  const nextCalendar = customer.getByRole('group', { name: 'Calendario de fechas disponibles' });
+  await nextCalendar.waitFor();
+  assert.equal(
+    await customer.getByRole('group', { name: 'Calendario de fechas disponibles' }).count(),
+    1,
+  );
+  assert.equal(
+    await customer.locator('[name=scheduledDate]').inputValue(),
+    '',
+    'El acceso a la próxima fecha no debe elegirla sin pulsar el día.',
+  );
+  const nextDay = nextCalendar.locator('button[data-date]:enabled').first();
+  const nextDate = await nextDay.getAttribute('data-date');
+  assert.notEqual(nextDate, limaDate(), 'La próxima fecha respeta el bloqueo.');
+  await nextDay.click();
+  assert.equal(await customer.locator('[name=scheduledDate]').inputValue(), nextDate);
   await customer.getByLabel('Método de entrega', { exact: true }).selectOption('delivery');
   assert.equal(await customer.getByLabel('Agencia de destino', { exact: true }).count(), 0);
   assert.equal(
@@ -235,8 +288,27 @@ try {
   assert.equal(deliveries.shipments[0].deliveryFeeCents, null);
   assert.equal((await (await context.request.get(base + '/api/shipments')).json()).total, 2);
   await page.goto(base + '/app/envios');
-  await page.getByRole('button', { name: /Destinatario Navegador/ }).click();
-  await page.getByRole('dialog').waitFor();
+  const detailTrigger = page.getByRole('button', { name: /Destinatario Navegador/ }).first();
+  await detailTrigger.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.waitFor();
+  await expect(dialog.getByRole('button', { name: 'Cerrar diálogo' })).toBeFocused();
+  assert.equal(
+    await page.locator('.page-title').evaluate((element) => !!element.closest('[inert]')),
+    true,
+    'El contenido detrás del diálogo queda inerte.',
+  );
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await dialog.evaluate((element) => element.contains(document.activeElement)), true);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  await expect(detailTrigger).toBeFocused();
+  assert.equal(
+    await page.locator('.page-title').evaluate((element) => !!element.closest('[inert]')),
+    false,
+  );
+  await detailTrigger.click();
+  await dialog.waitFor();
   await page
     .getByRole('dialog')
     .getByLabel('Estado interno', { exact: true })
@@ -367,11 +439,143 @@ try {
     'estadisticas',
     'usuarios',
     'suscripcion',
+    'privacidad',
   ]) {
     await page.goto(base + '/app/' + route);
     await page.locator('.page-title h1').waitFor();
     assert.ok((await page.locator('body').innerText()).length > 100);
   }
+  // A separate fixture context exercises history navigation beyond the first 100 rows.
+  // This UI fixture changes no persisted subscription, shipment or customer data.
+  const historyContext = await browser.newContext({
+    storageState: await context.storageState(),
+    viewport: { width: 1440, height: 1000 },
+  });
+  const history = await historyContext.newPage();
+  history.on('pageerror', (error) => errors.push(error.message));
+  const realList = await (await context.request.get(base + '/api/shipments')).json();
+  const historyRows = Array.from({ length: 126 }, (_, index) => ({
+    ...realList.shipments[0],
+    id: 'ui-history-' + index,
+    reference: 'UI-' + String(index + 1).padStart(4, '0'),
+    recipientName: 'Historial sintético ' + String(index + 1).padStart(3, '0'),
+  }));
+  await historyContext.route('**/api/me', (route) =>
+    route.fulfill({
+      json: {
+        ...me,
+        subscription: {
+          ...me.subscription,
+          plan: 'pro',
+          name: 'Pro sintético',
+          active: true,
+          features: ['labels', 'collaborators'],
+          maxUsers: 1,
+        },
+        membership: {
+          ...me.membership,
+          permissions: [...new Set([...me.membership.permissions, 'labels:print'])],
+        },
+      },
+    }),
+  );
+  await historyContext.route('**/api/shipments?*', async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const q = (query.get('q') || '').toLowerCase();
+    const matching = historyRows.filter((row) =>
+      (row.recipientName + row.reference).toLowerCase().includes(q),
+    );
+    const pageNumber = Number(query.get('page') || 1);
+    await route.fulfill({
+      json: {
+        shipments: matching.slice((pageNumber - 1) * 25, pageNumber * 25),
+        total: matching.length,
+        page: pageNumber,
+        pageSize: 25,
+      },
+    });
+  });
+  let preparedIds;
+  await historyContext.route('**/api/labels', async (route) => {
+    preparedIds = route.request().postDataJSON().ids;
+    await route.fulfill({
+      json: {
+        tenant: me.tenant,
+        shipments: historyRows.filter((row) => preparedIds.includes(row.id)),
+        disclaimer: 'Prueba sintética; no es una guía oficial.',
+      },
+    });
+  });
+  await history.goto(base + '/app/etiquetas');
+  await history.getByRole('checkbox', { name: 'Etiqueta UI-0001', exact: true }).check();
+  for (let number = 2; number <= 5; number++) {
+    await history.getByRole('button', { name: 'Página siguiente de etiquetas' }).click();
+    await expect(history.locator('.pagination')).toContainText('Página ' + number);
+  }
+  await history.getByRole('checkbox', { name: 'Etiqueta UI-0101', exact: true }).check();
+  await expect(
+    history.getByRole('status').filter({ hasText: 'de 100 seleccionados' }),
+  ).toContainText('2 de 100');
+  await history.getByLabel('Buscar registros para etiquetas').fill('UI-0126');
+  await history.getByRole('checkbox', { name: 'Etiqueta UI-0126', exact: true }).check();
+  await expect(history.locator('.pagination')).toContainText('Página 1');
+  await history.getByRole('button', { name: 'Preparar 3 etiquetas', exact: true }).click();
+  await expect(history.getByText('3 etiquetas listas para imprimir.')).toBeVisible();
+  assert.deepEqual(
+    new Set(preparedIds),
+    new Set(['ui-history-0', 'ui-history-100', 'ui-history-125']),
+  );
+  assert.equal(await history.locator('#label-print article').count(), 3);
+  await history.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(() =>
+      history
+        .locator('#business-navigation')
+        .evaluate((element) => element.getBoundingClientRect().right),
+    )
+    .toBeLessThanOrEqual(0);
+  assert.equal(
+    await history.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+    false,
+    'Etiquetas móviles con desbordamiento.',
+  );
+  await history.screenshot({ path: 'test-results/labels-history-mobile.png', fullPage: true });
+  // Collaborator feedback differentiates accepted email from a delivery failure.
+  // Only these UI requests are fulfilled with fixtures; no collaborator is persisted here.
+  let emailDelivered = true;
+  await historyContext.route('**/api/users', async (route) => {
+    await route.fulfill({
+      status: route.request().method() === 'POST' ? 201 : 200,
+      json:
+        route.request().method() === 'POST'
+          ? { requiresVerification: true, emailDelivered }
+          : {
+              users: [
+                { ...me.user, role: 'admin', permissions: me.membership.permissions, active: true },
+              ],
+            },
+    });
+  });
+  await history.setViewportSize({ width: 1440, height: 1000 });
+  await history.goto(base + '/app/usuarios');
+  for (const delivered of [true, false]) {
+    emailDelivered = delivered;
+    await history.getByRole('button', { name: 'Agregar colaborador', exact: true }).click();
+    const dialog = history.getByRole('dialog', { name: 'Nuevo colaborador', exact: true });
+    await dialog.locator('[name=name]').fill('Colaborador sintético');
+    await dialog.locator('[name=email]').fill('colaborador-ui@example.test');
+    await dialog.locator('[name=password]').fill(password);
+    await dialog.getByRole('button', { name: 'Guardar colaborador', exact: true }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await expect(
+      history.getByRole('status').filter({
+        hasText: delivered
+          ? 'Debe abrir el enlace de activación'
+          : 'no se pudo enviar el enlace de activación',
+      }),
+    ).toBeVisible();
+  }
+  await historyContext.close();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(base + '/app');
   await page.getByRole('heading', { name: /Hola, Responsable/ }).waitFor();
@@ -381,7 +585,23 @@ try {
     'Dashboard móvil con desbordamiento',
   );
   await page.screenshot({ path: 'test-results/dashboard-mobile.png', fullPage: true });
-  await page.getByRole('button', { name: 'Abrir menú', exact: true }).click();
+  const menuTrigger = page.getByRole('button', { name: 'Abrir menú', exact: true });
+  await expect(page.locator('#business-navigation')).toHaveAttribute('inert', '');
+  await menuTrigger.click();
+  await expect(menuTrigger).toHaveAttribute('aria-expanded', 'true');
+  assert.equal(await page.locator('.app-main').evaluate((element) => element.inert), true);
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(
+    await page
+      .locator('#business-navigation')
+      .evaluate((element) => element.contains(document.activeElement)),
+    true,
+  );
+  await page.keyboard.press('Escape');
+  await expect(menuTrigger).toBeFocused();
+  await expect(page.locator('#business-navigation')).toHaveAttribute('inert', '');
+  assert.equal(await page.locator('.app-main').evaluate((element) => element.inert), false);
+  await menuTrigger.click();
   await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click();
   await page.waitForURL('**/login');
   await page.locator('[name=email]').fill(email);
@@ -398,7 +618,7 @@ try {
   await page.screenshot({ path: 'test-results/landing-mobile.png', fullPage: true });
   assert.deepEqual(errors, [], 'El navegador no debe emitir errores de JavaScript.');
   console.log(
-    'OK: landing y formularios escritorio/móvil, registro, sesión, configuración por empresa, agencia y delivery con calendarios diferentes, D1 antes de wa.me, popup bloqueado y botón manual, cierre sin envío, recarga sin duplicados, cobertura y tarifa opcional, estados, fecha única por proximidad y limpieza en escritorio/móvil, filtros combinados y navegación. Sin errores JavaScript ni desbordamientos.',
+    'OK: landing y formularios escritorio/móvil, registro con verificación y sin sesión anticipada, sesión, configuración por empresa, agencia y delivery con calendarios diferentes, D1 antes de wa.me, popup bloqueado y botón manual, cierre sin envío, recarga sin duplicados, cobertura y tarifa opcional, estados, fecha única por proximidad y limpieza en escritorio/móvil, filtros combinados, mensajes de campo, próxima fecha explícita, foco/inert/Escape en diálogo y menú, historial de etiquetas con fixture UI de 126 filas y navegación. Sin errores JavaScript ni desbordamientos.',
   );
 } catch (e) {
   await page

@@ -2493,21 +2493,21 @@ tbody tr:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #8490a3;
-  font-size: 10px;
+  color: #667085;
+  font-size: 12px;
   margin-right: 5px;
 }
 .filters input,
 .filters select {
   width: auto;
-  font-size: 10px;
+  font-size: 12px;
   padding: 8px 9px;
   max-width: 180px;
 }
 .shipment-date-help {
   flex-basis: 100%;
-  color: #8490a3;
-  font-size: 10px;
+  color: #667085;
+  font-size: 12px;
 }
 .bulk-bar {
   display: flex;
@@ -4415,6 +4415,57 @@ th {
 }
 
 
+
+/* Accessibility refinements scoped to working screens; approved landing stays intact. */
+.app-content .filters input,
+.app-content .filters select { font-size: 12px; min-height: 38px; }
+.modal { overscroll-behavior: contain; }
+.field [aria-invalid='true'],
+.v2-calendar-trigger[aria-invalid='true'] { border-color: #b91c1c; }
+.form-error-summary:focus { outline: 3px solid var(--amber); outline-offset: 4px; }
+.labels-search { padding: 0 22px 18px; }
+.labels-selection { padding: 12px 22px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.public-page .agency-page-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 12px; }
+@media (max-width: 700px) {
+  .app-content .filters input, .app-content .filters select { font-size: 13px; }
+  .labels-search { padding: 0 17px 17px; }
+  .labels-selection { padding: 12px 17px; }
+  .public-page input, .public-page select, .public-page textarea { font-size: 16px; }
+}
+
+.verification-page { display: block; }
+.verification-page .auth-box { margin: 0 auto; }
+
+.privacy-requests { margin-top: 24px; }
+.privacy-request { border-bottom: 1px solid var(--line); }
+.privacy-request h3, .privacy-request p { margin-bottom: 10px; }
+.privacy-request-details { white-space: pre-wrap; overflow-wrap: anywhere; }
+.legal-contact { margin: 24px 0; display: grid; gap: 10px; }
+
+/* Readable supporting copy within work screens, without changing landing composition. */
+.app-content :is(th, .cell-sub, .recipient-cell small, .pagination, .footnote, .subtle-note, .carrier-total span, .quick-links small, .stat-card > small, .section-heading p),
+.modal .field small,
+.app-content .field small,
+.public-page :is(.field small, .public-disclaimer, .public-help, .public-footer) {
+  font-size: 12px;
+  color: #667085;
+}
+.app-content :is(td, .recipient-cell strong, .cell-title, .badge, .stat-card span),
+.app-layout :is(.workspace-box small, .topbar-user small, .plan-meter > div, .plan-meter > div strong, .plan-meter a) {
+  font-size: 12px;
+}
+.app-content .muted,
+.app-content .section-heading > .text-link { color: #667085; }
+.app-layout .workspace-box small,
+.app-layout .nav-section-label { color: #9ca3af; font-size: 12px; }
+.app-layout .app-footer { color: #667085; font-size: 12px; }
+@media (max-width: 700px) {
+  .app-layout .icon-button,
+  .modal .icon-button,
+  .app-content .filters :is(input, select),
+  .app-sidebar nav a,
+  .public-page .v2-calendar-grid button { min-height: 44px; }
+}
 
 /* Mapa integrado RutaNova */
 

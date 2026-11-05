@@ -22,14 +22,18 @@ const permissionLabels: Record<string, string> = {
 export default function UsersPage() {
   const { session } = useAuth();
   const { data, error, loading, reload } = useLoad<{ users: TeamUser[] }>('/api/users');
+  const collaboratorsEnabled =
+    session!.subscription.active && session!.subscription.features.includes('collaborators');
   const [edit, setEdit] = useState<TeamUser | 'new' | null>(null);
   const [permissions, setPermissions] = useState<string[]>(['shipments:read']);
   const [err, setErr] = useState('');
+  const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   function open(u: TeamUser | 'new') {
     setEdit(u);
     setPermissions(u === 'new' ? ['shipments:read'] : u.permissions);
     setErr('');
+    setMessage('');
   }
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -37,10 +41,20 @@ export default function UsersPage() {
     setErr('');
     try {
       const fields = Object.fromEntries(new FormData(e.currentTarget));
-      await api(edit === 'new' ? '/api/users' : '/api/users/' + (edit as TeamUser).id, {
-        method: edit === 'new' ? 'POST' : 'PATCH',
-        body: json(edit === 'new' ? { ...fields, permissions } : { permissions }),
-      });
+      const result = await api<{ requiresVerification?: boolean; emailDelivered?: boolean }>(
+        edit === 'new' ? '/api/users' : '/api/users/' + (edit as TeamUser).id,
+        {
+          method: edit === 'new' ? 'POST' : 'PATCH',
+          body: json(edit === 'new' ? { ...fields, permissions } : { permissions }),
+        },
+      );
+      setMessage(
+        edit === 'new'
+          ? result.emailDelivered === false
+            ? 'La cuenta del colaborador fue creada, pero no se pudo enviar el enlace de activación. Puede solicitar otro desde la opción de verificación al iniciar sesión.'
+            : 'Colaborador creado. Debe abrir el enlace de activación de su correo antes de iniciar sesión.'
+          : 'Permisos del colaborador actualizados.',
+      );
       reload();
       setEdit(null);
     } catch (e) {
@@ -67,7 +81,7 @@ export default function UsersPage() {
         title="Usuarios del negocio"
         description="Cada colaborador accede únicamente a las funciones que autorices."
         action={
-          session!.subscription.plan === 'empresa' && (
+          collaboratorsEnabled && (
             <button className="button" onClick={() => open('new')}>
               <UserPlus size={17} />
               Agregar colaborador
@@ -76,7 +90,8 @@ export default function UsersPage() {
         }
       />
       {err && !edit && <Notice kind="error">{err}</Notice>}
-      {session!.subscription.plan !== 'empresa' && <PlanGate feature="Colaboradores" />}
+      {message && <Notice kind="success">{message}</Notice>}
+      {!collaboratorsEnabled && <PlanGate feature="Colaboradores" />}
       {loading ? (
         <Spinner />
       ) : error ? (
@@ -110,7 +125,7 @@ export default function UsersPage() {
                     </td>
                     <td>{u.active ? 'Activo' : 'Desactivado'}</td>
                     <td>
-                      {u.role !== 'admin' && session!.subscription.plan === 'empresa' && (
+                      {u.role !== 'admin' && collaboratorsEnabled && (
                         <div className="button-row">
                           <button className="button secondary small" onClick={() => open(u)}>
                             Permisos
@@ -149,7 +164,7 @@ export default function UsersPage() {
                 </Field>
                 <Field
                   label="Contraseña inicial"
-                  hint="Mínimo 12 caracteres. Compártela por un canal seguro; no se envía correo automático."
+                  hint="Mínimo 12 caracteres. Compártela por un canal seguro; el correo de activación no incluye la contraseña."
                 >
                   <input
                     type="password"

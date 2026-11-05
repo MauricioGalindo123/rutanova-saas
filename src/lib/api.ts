@@ -3,6 +3,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    public issues: { path: (string | number)[]; message: string }[] = [],
+    public code?: string,
   ) {
     super(message);
   }
@@ -23,6 +25,8 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     throw new ApiError(
       b.error?.message || b.error || b.message || 'No pudimos completar la solicitud.',
       r.status,
+      Array.isArray(b.issues) ? b.issues : [],
+      typeof b.code === 'string' ? b.code : undefined,
     );
   return b as T;
 }
@@ -46,6 +50,10 @@ export interface Session {
   membership: { role: 'admin' | 'collaborator'; permissions: string[] };
   subscription: {
     plan: 'gratis' | 'pro' | 'empresa';
+    name: string;
+    features: string[];
+    maxUsers: number;
+    active: boolean;
     monthlyLimit: number;
     used: number;
     price: number;
@@ -84,6 +92,7 @@ export interface Shipment {
   carrierName: string;
   agencyId: string;
   agencyName: string;
+  agencyAddress?: string | null;
   notes?: string;
   status: Status;
   createdAt: string;

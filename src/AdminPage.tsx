@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Save, Plus, Upload } from 'lucide-react';
-import { Field, Modal, Notice, PageTitle, Spinner, useLoad } from './components';
+import { Field, Modal, Notice, PageTitle, Spinner, useLoad, useDebouncedValue } from './components';
 import { api, json, type Carrier, type Agency, formatDate } from './lib/api';
 import { useAuth } from './context';
 interface PlatformTenant {
@@ -29,13 +29,39 @@ interface Overview {
 }
 export default function AdminPage() {
   const { session, refresh } = useAuth();
-  const overview = useLoad<Overview>('/api/admin/overview');
-  const directory = useLoad<{ carriers: Carrier[]; agencies: Agency[] }>('/api/admin/agencies');
+  const allowed = session?.user.role === 'superadmin';
+  const overview = useLoad<Overview>(allowed ? '/api/admin/overview' : null);
+  const carriers = useLoad<{ carriers: Carrier[] }>(
+    allowed ? '/api/admin/carriers?pageSize=1' : null,
+  );
   const [tab, setTab] = useState('empresas');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState<'carrier' | 'agency' | 'import' | Plan | null>(null);
+  const [directoryQuery, setDirectoryQuery] = useState('');
+  const search = useDebouncedValue(directoryQuery);
+  const [directoryPage, setDirectoryPage] = useState(1);
+  const [directoryCarrier, setDirectoryCarrier] = useState('');
+  const directoryParams = new URLSearchParams({
+    q: search,
+    carrierId: directoryCarrier,
+    page: String(directoryPage),
+    pageSize: '25',
+  });
+  const directory = useLoad<{
+    carriers: Carrier[];
+    agencies: Agency[];
+    total: number;
+    page: number;
+    pageSize: number;
+  }>(
+    allowed && tab === 'agencias' && directoryQuery === search
+      ? '/api/admin/agencies?' + directoryParams
+      : null,
+  );
+  const directoryLoading = directory.loading || directoryQuery !== search;
+
   const [isDemo, setIsDemo] = useState(true);
   const [file, setFile] = useState<File | null>(null);
   async function mutate(path: string, body: unknown, method = 'PATCH') {
@@ -46,6 +72,7 @@ export default function AdminPage() {
       await api(path, { method, body: body instanceof FormData ? body : json(body) });
       overview.reload();
       directory.reload();
+      carriers.reload();
       await refresh();
       setMessage('Cambios guardados y auditados.');
       return true;
@@ -239,9 +266,9 @@ export default function AdminPage() {
                     Nuevo
                   </button>
                 </div>
-                {directory.error && <Notice kind="error">{directory.error}</Notice>}
+                {carriers.error && <Notice kind="error">{carriers.error}</Notice>}
                 <div className="agency-list">
-                  {directory.data?.carriers.map((c) => (
+                  {carriers.data?.carriers.map((c) => (
                     <article key={c.id}>
                       <div className="grow">
                         <h3>{c.name}</h3>
@@ -286,6 +313,36 @@ export default function AdminPage() {
                     </button>
                   </div>
                 </div>
+                <div className="labels-search">
+                  <Field label="Buscar en el catálogo central">
+                    <input
+                      value={directoryQuery}
+                      placeholder="Nombre, destino o dirección…"
+                      onChange={(event) => {
+                        setDirectoryQuery(event.target.value);
+                        setDirectoryPage(1);
+                      }}
+                    />
+                  </Field>
+                  <Field label="Transportista del directorio">
+                    <select
+                      value={directoryCarrier}
+                      onChange={(event) => {
+                        setDirectoryCarrier(event.target.value);
+                        setDirectoryPage(1);
+                      }}
+                    >
+                      <option value="">Todos los transportistas</option>
+                      {carriers.data?.carriers.map((carrier) => (
+                        <option key={carrier.id} value={carrier.id}>
+                          {carrier.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+                {directoryLoading && <Spinner />}
+                {directory.error && <Notice kind="error">{directory.error}</Notice>}
                 <div className="table-scroll">
                   <table>
                     <thead>
@@ -328,6 +385,38 @@ export default function AdminPage() {
                       ))}
                     </tbody>
                   </table>
+                </div>
+                {!directoryLoading && directory.data?.agencies.length === 0 && (
+                  <p className="panel-form">No hay agencias con estos filtros.</p>
+                )}
+                <div className="pagination">
+                  <span>
+                    {directory.data
+                      ? directory.data.total + ' agencias · Página ' + directoryPage
+                      : 'Directorio central'}
+                  </span>
+                  <div>
+                    <button
+                      type="button"
+                      className="button secondary small"
+                      disabled={directoryLoading || directoryPage <= 1}
+                      onClick={() => setDirectoryPage((page) => page - 1)}
+                    >
+                      Anterior
+                    </button>
+                    <button
+                      type="button"
+                      className="button secondary small"
+                      disabled={
+                        directoryLoading ||
+                        !directory.data ||
+                        directoryPage * 25 >= directory.data.total
+                      }
+                      onClick={() => setDirectoryPage((page) => page + 1)}
+                    >
+                      Siguiente
+                    </button>
+                  </div>
                 </div>
               </section>
             )}

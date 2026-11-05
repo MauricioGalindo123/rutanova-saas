@@ -3,9 +3,11 @@ import { ArrowLeft } from 'lucide-react';
 import privacy from '../docs/legal/PRIVACY.md?raw';
 import terms from '../docs/legal/TERMS.md?raw';
 import dpa from '../docs/legal/DPA.md?raw';
-import { Logo, Notice } from './components';
+import { Logo, Notice, useLoad } from './components';
+import type { LegalConfig } from './PrivacyPage';
 export default function LegalPage() {
   const { document } = useParams();
+  const config = useLoad<LegalConfig>('/api/legal/config');
   const source =
     document === 'privacidad'
       ? privacy
@@ -26,13 +28,51 @@ export default function LegalPage() {
       {source ? (
         <article>
           <span className="eyebrow orange-text">INFORMACIÓN LEGAL · MVP</span>
-          <h1>{source.split('\n')[0].replace(/^# /, '')}</h1>
+          <h1>{source.replace(/\r\n?/g, '\n').split('\n')[0].replace(/^# /, '')}</h1>
           <Notice>
             Documento pendiente de revisión legal. Los datos del operador y sus canales deben
             completarse antes del uso comercial.
           </Notice>
+          {config.data && (
+            <section className="legal-contact">
+              <h2>Operador y canal de contacto</h2>
+              {config.data.operator.name && <p>{config.data.operator.name}</p>}
+              {config.data.operator.ruc && <p>RUC: {config.data.operator.ruc}</p>}
+              {config.data.operator.address && <p>{config.data.operator.address}</p>}
+              {config.data.operator.contactEmail && (
+                <p>
+                  <a className="text-link" href={'mailto:' + config.data.operator.contactEmail}>
+                    {config.data.operator.contactEmail}
+                  </a>
+                </p>
+              )}
+              {config.data.operator.contactUrl && (
+                <p>
+                  <a
+                    className="text-link"
+                    href={config.data.operator.contactUrl}
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    Canal de atención de datos personales
+                  </a>
+                </p>
+              )}
+              {!config.data.configured && (
+                <Notice>
+                  La información del operador todavía debe completarse antes del uso comercial.
+                  Consulta al negocio desde su formulario para dirigir una solicitud.
+                </Notice>
+              )}
+              <p>Versión del aviso: {config.data.consentVersion}</p>
+            </section>
+          )}
+          {config.error && (
+            <Notice kind="error">No se pudo cargar el canal del operador: {config.error}</Notice>
+          )}
           <div className="legal-text">
             {source
+              .replace(/\r\n?/g, '\n')
               .split('\n\n')
               .slice(1)
               .map((p, i) =>

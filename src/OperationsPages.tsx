@@ -1,7 +1,16 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Printer, Download, Check, CreditCard, LockKeyhole, BarChart3 } from 'lucide-react';
-import { Badge, Empty, Field, Notice, PageTitle, Spinner, useLoad } from './components';
+import {
+  Badge,
+  Empty,
+  Field,
+  Notice,
+  PageTitle,
+  Spinner,
+  useLoad,
+  useDebouncedValue,
+} from './components';
 import { useAuth } from './context';
 import {
   api,
@@ -12,7 +21,7 @@ import {
   type Shipment,
   type Tenant,
 } from './lib/api';
-import { brand } from './lib/brand';
+import { type CommercialPlan, planFeatures } from './lib/plans';
 import type { ShipmentList } from './ShipmentsPage';
 export function PlanGate({ feature }: { feature: string }) {
   return (
@@ -33,7 +42,17 @@ export function PlanGate({ feature }: { feature: string }) {
 }
 export function LabelsPage() {
   const { session } = useAuth();
-  const { data, error, loading } = useLoad<ShipmentList>('/api/shipments?pageSize=100');
+  const [q, setQ] = useState('');
+  const search = useDebouncedValue(q);
+  const [page, setPage] = useState(1);
+  const canPrint =
+    session!.subscription.active &&
+    session!.subscription.features.includes('labels') &&
+    session!.membership.permissions.includes('labels:print');
+  const query = new URLSearchParams({ q: search, page: String(page), pageSize: '25' });
+  const list = useLoad<ShipmentList>(canPrint && q === search ? '/api/shipments?' + query : null);
+  const { data, error } = list;
+  const loading = list.loading || q !== search;
   const [ids, setIds] = useState<string[]>([]);
   const [prepared, setPrepared] = useState<{
     tenant: Tenant;
@@ -43,6 +62,7 @@ export function LabelsPage() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   async function prepare() {
+    if (!ids.length || busy) return;
     setBusy(true);
     setErr('');
     try {
@@ -59,14 +79,10 @@ export function LabelsPage() {
         <PageTitle
           eyebrow="LISTO PARA PREPARAR"
           title="Etiquetas internas"
-          description="Selecciona hasta 100 registros y prepara etiquetas con los datos de tu negocio."
+          description="Busca en todo tu historial y selecciona hasta 100 registros para preparar etiquetas."
         />
-        {session!.subscription.plan === 'gratis' ? (
+        {!canPrint ? (
           <PlanGate feature="Etiquetas" />
-        ) : loading ? (
-          <Spinner />
-        ) : error ? (
-          <Notice kind="error">{error}</Notice>
         ) : (
           <>
             <Notice>
@@ -81,7 +97,39 @@ export function LabelsPage() {
                   {busy ? 'Preparando…' : 'Preparar ' + ids.length + ' etiquetas'}
                 </button>
               </div>
-              {data?.shipments.length ? (
+              <div className="labels-search">
+                <input
+                  aria-label="Buscar registros para etiquetas"
+                  placeholder="Buscar por nombre, teléfono o referencia…"
+                  value={q}
+                  onChange={(event) => {
+                    setQ(event.target.value);
+                    setPage(1);
+                  }}
+                />
+              </div>
+              <div className="labels-selection">
+                <span role="status">
+                  {ids.length} de 100 seleccionados. La selección se conserva al cambiar de página.
+                </span>
+                {!!ids.length && (
+                  <button
+                    type="button"
+                    className="text-link"
+                    onClick={() => {
+                      setIds([]);
+                      setPrepared(null);
+                    }}
+                  >
+                    Limpiar selección
+                  </button>
+                )}
+              </div>
+              {loading ? (
+                <Spinner />
+              ) : error ? (
+                <Notice kind="error">{error}</Notice>
+              ) : data?.shipments.length ? (
                 <div className="table-scroll">
                   <table>
                     <thead>
@@ -95,29 +143,34 @@ export function LabelsPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {data.shipments.map((s) => (
-                        <tr key={s.id}>
+                      {data.shipments.map((shipment) => (
+                        <tr key={shipment.id}>
                           <td>
                             <input
                               type="checkbox"
-                              aria-label={'Etiqueta ' + s.reference}
-                              checked={ids.includes(s.id)}
-                              onChange={(e) => {
-                                setIds(
-                                  e.target.checked ? [...ids, s.id] : ids.filter((v) => v !== s.id),
+                              aria-label={'Etiqueta ' + shipment.reference}
+                              checked={ids.includes(shipment.id)}
+                              disabled={!ids.includes(shipment.id) && ids.length >= 100}
+                              onChange={(event) => {
+                                setIds((current) =>
+                                  event.target.checked
+                                    ? [...new Set([...current, shipment.id])].slice(0, 100)
+                                    : current.filter((id) => id !== shipment.id),
                                 );
                                 setPrepared(null);
                               }}
                             />
                           </td>
-                          <td>{s.recipientName}</td>
-                          <td>{s.reference}</td>
+                          <td>{shipment.recipientName}</td>
+                          <td>{shipment.reference}</td>
                           <td>
-                            {s.deliveryMethod === 'delivery' ? 'Delivery propio' : s.carrierName}
+                            {shipment.deliveryMethod === 'delivery'
+                              ? 'Delivery propio'
+                              : shipment.carrierName}
                           </td>
-                          <td>{formatScheduledDate(s.scheduledDate)}</td>
+                          <td>{formatScheduledDate(shipment.scheduledDate)}</td>
                           <td>
-                            <Badge status={s.status} />
+                            <Badge status={shipment.status} />
                           </td>
                         </tr>
                       ))}
@@ -125,8 +178,36 @@ export function LabelsPage() {
                   </table>
                 </div>
               ) : (
-                <Empty />
+                <Empty
+                  title={q ? 'No hay registros con esta búsqueda' : 'No hay registros disponibles'}
+                  description="Busca otro nombre o referencia para encontrar pedidos anteriores."
+                />
               )}
+              <div className="pagination">
+                <span>
+                  {data ? data.total + ' registros · Página ' + data.page : 'Cargando historial…'}
+                </span>
+                <div>
+                  <button
+                    type="button"
+                    className="button secondary small"
+                    disabled={loading || page <= 1}
+                    onClick={() => setPage((current) => current - 1)}
+                    aria-label="Página anterior de etiquetas"
+                  >
+                    Anterior
+                  </button>
+                  <button
+                    type="button"
+                    className="button secondary small"
+                    disabled={loading || !data || page * 25 >= data.total}
+                    onClick={() => setPage((current) => current + 1)}
+                    aria-label="Página siguiente de etiquetas"
+                  >
+                    Siguiente
+                  </button>
+                </div>
+              </div>
             </section>
           </>
         )}
@@ -191,7 +272,7 @@ export function LabelsPage() {
 }
 export function ExportsPage() {
   const { session } = useAuth();
-  const catalog = useLoad<{ carriers: Carrier[] }>('/api/catalog');
+  const catalog = useLoad<{ carriers: Carrier[] }>('/api/catalog/carriers');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
@@ -229,7 +310,9 @@ export function ExportsPage() {
         title="Exportaciones"
         description="Descarga tus registros en CSV, compatible con hojas de cálculo."
       />
-      {session!.subscription.plan === 'gratis' ? (
+      {!session!.subscription.active ||
+      !session!.subscription.features.includes('exports') ||
+      !session!.membership.permissions.includes('exports:read') ? (
         <PlanGate feature="Exportaciones" />
       ) : (
         <section className="panel export-panel">
@@ -306,7 +389,11 @@ export function ExportsPage() {
 export function StatisticsPage() {
   const { session } = useAuth();
   const { data, error, loading } = useLoad<{ daily: { date: string; count: number }[] }>(
-    '/api/statistics',
+    session!.subscription.active &&
+      session!.subscription.features.includes('statistics') &&
+      session!.membership.permissions.includes('statistics:read')
+      ? '/api/statistics'
+      : null,
   );
   return (
     <>
@@ -315,7 +402,9 @@ export function StatisticsPage() {
         title="Estadísticas"
         description="Actividad real de tus registros durante los últimos 90 días."
       />
-      {session!.subscription.plan === 'gratis' ? (
+      {!session!.subscription.active ||
+      !session!.subscription.features.includes('statistics') ||
+      !session!.membership.permissions.includes('statistics:read') ? (
         <PlanGate feature="Estadísticas" />
       ) : loading ? (
         <Spinner />
@@ -357,6 +446,7 @@ export function StatisticsPage() {
 export function SubscriptionPage() {
   const { session } = useAuth();
   const s = session!.subscription;
+  const plans = useLoad<{ plans: CommercialPlan[] }>('/api/plans');
   return (
     <>
       <PageTitle
@@ -370,7 +460,7 @@ export function SubscriptionPage() {
         </div>
         <div>
           <span>PLAN ACTUAL</span>
-          <h2>{s.plan.toUpperCase()}</h2>
+          <h2>{s.name}</h2>
           <p>
             {s.used} de {s.monthlyLimit} registros usados este mes · S/ {s.price} al mes
             (provisional)
@@ -379,8 +469,10 @@ export function SubscriptionPage() {
         </div>
         <span className="demo-tag">Sin cobros activos</span>
       </section>
+      {plans.error && <Notice kind="error">No se pudieron cargar los planes: {plans.error}</Notice>}
+      {plans.loading && <Spinner />}
       <div className="plans-grid app-plans">
-        {brand.plans.map((p) => (
+        {plans.data?.plans.map((p) => (
           <article className={'plan ' + (p.id === s.plan ? 'current-plan' : '')} key={p.id}>
             <h3>{p.name}</h3>
             <div className="plan-price">
@@ -389,7 +481,7 @@ export function SubscriptionPage() {
               <span>/ mes</span>
             </div>
             <ul>
-              {p.features.map((f) => (
+              {planFeatures(p).map((f) => (
                 <li key={f}>
                   <Check size={16} />
                   {f}

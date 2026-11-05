@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { defaultFulfillment } from '../shared/fulfillment';
 import FulfillmentSettingsEditor from './FulfillmentSettingsEditor';
 import { Save, Upload, Building2 } from 'lucide-react';
@@ -15,7 +16,7 @@ export default function SettingsPage() {
   const [message, setMessage] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [logoVersion, setLogoVersion] = useState(0);
-  const catalog = useLoad<{ carriers: Carrier[] }>('/api/catalog');
+  const catalog = useLoad<{ carriers: Carrier[] }>('/api/catalog/carriers');
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -160,7 +161,7 @@ export default function SettingsPage() {
             />
             <Field
               label="Retención de registros (días)"
-              hint="Entre 30 y 1825 días. La eliminación programada requiere que el operador active y pruebe el proceso de retención."
+              hint="Entre 30 y 1825 días. Al cambiar el plazo se suspende la eliminación hasta volver a aprobar la política en Privacidad."
             >
               <input
                 name="retentionDays"
@@ -171,6 +172,9 @@ export default function SettingsPage() {
                 defaultValue={tenant.retentionDays}
               />
             </Field>
+            <Link className="text-link" to="/app/privacidad">
+              Revisar política, simulación y solicitudes de privacidad
+            </Link>
             <button
               type="submit"
               className="button"

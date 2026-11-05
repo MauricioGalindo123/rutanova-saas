@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useFocusScope, useMobileMenu } from './lib/accessibility';
 import { Link, Navigate, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -32,12 +33,16 @@ const items = [
   { path: 'usuarios', label: 'Usuarios', icon: Users },
   { path: 'suscripcion', label: 'Suscripción', icon: CreditCard },
   { path: 'configuracion', label: 'Configuración', icon: Settings },
+  { path: 'privacidad', label: 'Privacidad', icon: ShieldCheck },
 ];
 export default function DashboardLayout() {
   const { session, loading, setSession } = useAuth();
   const [menu, setMenu] = useState(false);
   const [error, setError] = useState('');
   const navigate = useNavigate();
+  const sidebar = useRef<HTMLElement>(null);
+  const mobile = useMobileMenu();
+  useFocusScope(sidebar, mobile && menu, () => setMenu(false));
   if (loading) return <Spinner />;
   if (!session) return <Navigate to="/login" replace />;
   const { tenant, user, subscription, membership } = session;
@@ -56,9 +61,16 @@ export default function DashboardLayout() {
         className={'sidebar-shade ' + (menu ? 'show' : '')}
         onClick={() => setMenu(false)}
         aria-label="Cerrar menú"
-        tabIndex={menu ? 0 : -1}
+        tabIndex={-1}
+        data-focus-dismiss
       />
-      <aside className={'app-sidebar ' + (menu ? 'is-open' : '')}>
+      <aside
+        id="business-navigation"
+        ref={sidebar}
+        inert={mobile && !menu}
+        aria-label="Navegación del negocio"
+        className={'app-sidebar ' + (menu ? 'is-open' : '')}
+      >
         <div className="sidebar-brand">
           <Logo light />
           <button
@@ -80,7 +92,9 @@ export default function DashboardLayout() {
         <nav aria-label="Panel del negocio">
           {items
             .filter(
-              (i) => membership.role === 'admin' || !['usuarios', 'configuracion'].includes(i.path),
+              (i) =>
+                membership.role === 'admin' ||
+                !['usuarios', 'configuracion', 'privacidad'].includes(i.path),
             )
             .map((i) => (
               <NavLink
@@ -104,7 +118,7 @@ export default function DashboardLayout() {
         <div className="sidebar-bottom">
           <div className="plan-meter">
             <div>
-              <span>Plan {subscription.plan}</span>
+              <span>Plan {subscription.name}</span>
               <strong>
                 {subscription.used} / {subscription.monthlyLimit}
               </strong>
@@ -126,6 +140,8 @@ export default function DashboardLayout() {
               className="icon-button mobile-menu"
               onClick={() => setMenu(true)}
               aria-label="Abrir menú"
+              aria-expanded={menu}
+              aria-controls="business-navigation"
             >
               <Menu size={21} />
             </button>

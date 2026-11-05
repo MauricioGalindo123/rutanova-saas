@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpRight,
@@ -12,7 +12,17 @@ import {
   MessageCircle,
   Copy,
 } from 'lucide-react';
-import { Badge, Empty, Field, Modal, Notice, PageTitle, Spinner, useLoad } from './components';
+import {
+  Badge,
+  Empty,
+  Field,
+  Modal,
+  Notice,
+  PageTitle,
+  Spinner,
+  useLoad,
+  useDebouncedValue,
+} from './components';
 import { useAuth } from './context';
 import {
   api,
@@ -61,6 +71,35 @@ function ShipmentDetail({
     } catch (e) {
       setErr((e as Error).message);
     } finally {
+      setBusy(false);
+    }
+  }
+  async function reportSpam() {
+    const reason = window.prompt(
+      'Explica por qué este registro es spam (mínimo 10 caracteres). No incluyas datos personales.',
+    );
+    if (reason === null) return;
+    if (reason.trim().length < 10 || reason.trim().length > 300) {
+      setErr('Escribe un motivo de entre 10 y 300 caracteres.');
+      return;
+    }
+    if (
+      !window.confirm(
+        '¿Cancelar este registro como spam y solicitar la recuperación de su cupo? El servidor comprobará que sea elegible y que no se haya recuperado antes.',
+      )
+    )
+      return;
+    setBusy(true);
+    setErr('');
+    try {
+      await api('/api/shipments/' + initial.id + '/spam', {
+        method: 'POST',
+        body: json({ confirm: true, reason: reason.trim() }),
+      });
+      onSaved();
+      onClose();
+    } catch (error) {
+      setErr((error as Error).message);
       setBusy(false);
     }
   }
@@ -221,6 +260,11 @@ function ShipmentDetail({
               </button>
             )}
           </form>
+          {session!.membership.role === 'admin' && (
+            <button type="button" className="button secondary" disabled={busy} onClick={reportSpam}>
+              Cancelar como spam y recuperar cupo
+            </button>
+          )}
         </>
       )}
     </Modal>
@@ -230,6 +274,7 @@ export default function ShipmentsPage() {
   const [params] = useSearchParams();
   const { session } = useAuth();
   const [q, setQ] = useState(params.get('buscar') || '');
+  const search = useDebouncedValue(q);
   const [status, setStatus] = useState('');
   const [carrier, setCarrier] = useState('');
   const [deliveryMethod, setDeliveryMethod] = useState('');
@@ -242,7 +287,7 @@ export default function ShipmentsPage() {
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
   const query = new URLSearchParams({
-    q,
+    q: search,
     status,
     carrierId: carrier,
     deliveryMethod,
@@ -252,13 +297,16 @@ export default function ShipmentsPage() {
     page: String(page),
     pageSize: '25',
   }).toString();
-  const { data, error, loading, reload } = useLoad<ShipmentList>('/api/shipments?' + query);
-  const catalog = useLoad<{ carriers: Carrier[] }>('/api/catalog');
+  const list = useLoad<ShipmentList>(q === search ? '/api/shipments?' + query : null);
+  const { data, error, reload } = list;
+  const loading = list.loading || q !== search;
+  const catalog = useLoad<{ carriers: Carrier[] }>('/api/catalog/carriers');
   const canWrite = session!.membership.permissions.includes('shipments:write');
-  useEffect(() => {
+  function changeFilter(setter: (value: string) => void, value: string) {
+    setter(value);
     setPage(1);
     setSelected([]);
-  }, [q, status, carrier, sort, deliveryMethod, scheduledNear]);
+  }
   async function bulk() {
     if (!selected.length) return;
     setBusy(true);
@@ -295,7 +343,7 @@ export default function ShipmentsPage() {
             <input
               aria-label="Buscar envíos"
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onChange={(e) => changeFilter(setQ, e.target.value)}
               placeholder="Buscar por nombre, teléfono o referencia…"
             />
           </div>
@@ -311,7 +359,7 @@ export default function ShipmentsPage() {
           <select
             aria-label="Filtrar por estado"
             value={status}
-            onChange={(e) => setStatus(e.target.value)}
+            onChange={(e) => changeFilter(setStatus, e.target.value)}
           >
             <option value="">Todos los estados</option>
             {Object.entries(statusLabels).map(([v, label]) => (
@@ -323,7 +371,7 @@ export default function ShipmentsPage() {
           <select
             aria-label="Filtrar por transportista"
             value={carrier}
-            onChange={(e) => setCarrier(e.target.value)}
+            onChange={(e) => changeFilter(setCarrier, e.target.value)}
           >
             <option value="">Todos los transportistas</option>
             {catalog.data?.carriers.map((c) => (
@@ -335,7 +383,7 @@ export default function ShipmentsPage() {
           <select
             aria-label="Filtrar por modalidad"
             value={deliveryMethod}
-            onChange={(event) => setDeliveryMethod(event.target.value)}
+            onChange={(event) => changeFilter(setDeliveryMethod, event.target.value)}
           >
             <option value="">Agencia y Delivery</option>
             <option value="agency">Envío por agencia</option>
@@ -370,7 +418,7 @@ export default function ShipmentsPage() {
             aria-label="Ordenar registros"
             title={scheduledNear ? 'Orden para envíos con la misma fecha programada' : undefined}
             value={sort}
-            onChange={(e) => setSort(e.target.value)}
+            onChange={(e) => changeFilter(setSort, e.target.value)}
           >
             <option value="createdAt">Más recientes</option>
             <option value="recipientName">Nombre (Z–A)</option>

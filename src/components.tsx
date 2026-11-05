@@ -1,6 +1,7 @@
 import {
   useEffect,
   useState,
+  useRef,
   useId,
   cloneElement,
   isValidElement,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 import { api, statusLabels, type Status } from './lib/api';
 import { brand } from './lib/brand';
+import { useFocusScope } from './lib/accessibility';
 export function Logo({ compact = false, light = false }: { compact?: boolean; light?: boolean }) {
   return (
     <Link to="/" className={`logo ${light ? 'light' : ''}`} aria-label="RutaNova inicio">
@@ -73,10 +75,12 @@ export function Field({
   label,
   children,
   hint,
+  error,
 }: {
   label: string;
   children: ReactNode;
   hint?: string;
+  error?: string;
 }) {
   const id = useId();
   const control =
@@ -85,7 +89,10 @@ export function Field({
     ['input', 'select', 'textarea'].includes(children.type)
       ? cloneElement(children as ReactElement<Record<string, unknown>>, {
           'aria-labelledby': id,
-          'aria-describedby': hint ? id + '-hint' : undefined,
+          'aria-describedby':
+            [hint ? id + '-hint' : '', error ? id + '-error' : ''].filter(Boolean).join(' ') ||
+            undefined,
+          'aria-invalid': error ? true : undefined,
         })
       : children;
   return (
@@ -93,6 +100,11 @@ export function Field({
       <span id={id}>{label}</span>
       {control}
       {hint && <small id={id + '-hint'}>{hint}</small>}
+      {error && (
+        <small className="v2-field-error" id={id + '-error'}>
+          {error}
+        </small>
+      )}
     </label>
   );
 }
@@ -155,20 +167,10 @@ export function Modal({
   children: ReactNode;
   onClose: () => void;
 }) {
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handler);
-    const old = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = old;
-      document.removeEventListener('keydown', handler);
-    };
-  }, [onClose]);
+  const scope = useRef<HTMLDivElement>(null);
+  useFocusScope(scope, true, onClose);
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" ref={scope} onClick={onClose}>
       <section
         className="modal"
         role="dialog"
@@ -178,7 +180,7 @@ export function Modal({
       >
         <div className="section-heading">
           <h2>{title}</h2>
-          <button className="icon-button" onClick={onClose} aria-label="Cerrar diálogo" autoFocus>
+          <button className="icon-button" onClick={onClose} aria-label="Cerrar diálogo">
             <X size={20} />
           </button>
         </div>
@@ -187,31 +189,56 @@ export function Modal({
     </div>
   );
 }
-export function useLoad<T>(path: string) {
+export function useLoad<T>(path: string | null) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState('');
+  const [loadedPath, setLoadedPath] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
   useEffect(() => {
+    if (!path) {
+      setLoading(false);
+      return;
+    }
     let alive = true;
+    const controller = new AbortController();
     setLoading(true);
     setError('');
-    api<T>(path)
+    api<T>(path, { signal: controller.signal })
       .then((v) => {
-        if (alive) setData(v);
+        if (alive) {
+          setData(v);
+          setLoadedPath(path);
+        }
       })
       .catch((e) => {
-        if (alive) setError(e.message);
+        if (alive && e.name !== 'AbortError') setError(e.message);
       })
       .finally(() => {
         if (alive) setLoading(false);
       });
     return () => {
       alive = false;
+      controller.abort();
     };
   }, [path, tick]);
-  return { data, error, loading, reload: () => setTick((t) => t + 1), setData };
+  return {
+    data: loadedPath === path ? data : null,
+    error: path ? error : '',
+    loading: !!path && loading,
+    reload: () => setTick((t) => t + 1),
+    setData,
+  };
 }
 export function ExternalArrow() {
   return <ArrowUpRight size={16} />;
+}
+
+export function useDebouncedValue<T>(value: T, delay = 250): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), delay);
+    return () => window.clearTimeout(timer);
+  }, [value, delay]);
+  return settled;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { availability, limaNow, type Schedule } from '../shared/fulfillment';
 import { formatScheduledDate } from './lib/api';
@@ -9,20 +9,52 @@ export default function FulfillmentCalendar({
   onChange,
   now,
   delivery = false,
+  error,
 }: {
   schedule: Schedule;
   value: string;
   onChange: (date: string) => void;
   now: Date;
   delivery?: boolean;
+  error?: string;
 }) {
   const id = useId();
   const today = limaNow(now).date;
+  const calendar = useRef<HTMLDivElement>(null);
+  const [focusDate, setFocusDate] = useState('');
+  const [navigationMessage, setNavigationMessage] = useState('');
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState((value || today).slice(0, 7));
   useEffect(() => {
     if (value && !availability(schedule, value, now).available) onChange('');
   }, [schedule, value, now, onChange]);
+  useEffect(() => {
+    if (open && focusDate)
+      calendar.current
+        ?.querySelector<HTMLButtonElement>('[data-date="' + focusDate + '"]')
+        ?.focus();
+  }, [open, focusDate, month]);
+  function goToNext() {
+    for (let offset = 0; offset <= schedule.maxAdvanceDays; offset++) {
+      const next = new Date(today + 'T12:00:00Z');
+      next.setUTCDate(next.getUTCDate() + offset);
+      const date = next.toISOString().slice(0, 10);
+      if (availability(schedule, date, now).available) {
+        setMonth(date.slice(0, 7));
+        setFocusDate(date);
+        setOpen(true);
+        setNavigationMessage(
+          'Fecha disponible: ' +
+            formatScheduledDate(date) +
+            '. Presiona el día para seleccionarlo.',
+        );
+        return;
+      }
+    }
+    setNavigationMessage(
+      'No hay fechas disponibles dentro del plazo permitido. Contacta al negocio.',
+    );
+  }
   const first = new Date(month + '-01T12:00:00Z');
   const offset = (first.getUTCDay() + 6) % 7;
   const length = new Date(
@@ -51,13 +83,24 @@ export default function FulfillmentCalendar({
         aria-labelledby={id + '-label'}
         aria-expanded={open}
         aria-controls={id}
-        aria-describedby={id + '-help'}
+        aria-describedby={[id + '-help', error ? id + '-error' : ''].filter(Boolean).join(' ')}
+        aria-invalid={error ? true : undefined}
+        data-field="scheduledDate"
         onClick={() => setOpen(!open)}
       >
         <span>{value ? formatScheduledDate(value) : 'Elegir una fecha disponible'}</span>
         <CalendarDays size={19} />
       </button>
       <input type="hidden" name="scheduledDate" value={value} />
+      <button type="button" className="text-link" onClick={goToNext}>
+        Ir a la próxima fecha disponible
+      </button>
+      {navigationMessage && <small role="status">{navigationMessage}</small>}
+      {error && (
+        <small className="v2-field-error" id={id + '-error'}>
+          {error}
+        </small>
+      )}
       <small id={id + '-help'}>
         {delivery
           ? 'Entrega programada por el negocio, sujeta a confirmación.'
@@ -67,6 +110,7 @@ export default function FulfillmentCalendar({
       {open && (
         <div
           id={id}
+          ref={calendar}
           className="v2-calendar"
           role="group"
           aria-label="Calendario de fechas disponibles"
@@ -113,6 +157,7 @@ export default function FulfillmentCalendar({
               return (
                 <button
                   key={date}
+                  data-date={date}
                   type="button"
                   disabled={!rule.available}
                   aria-pressed={value === date}
