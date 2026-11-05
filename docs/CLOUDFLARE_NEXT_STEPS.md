@@ -1,5 +1,7 @@
 # Cloudflare: próximos pasos exactos para RutaNova staging
 
+> Estado vigente: staging privado ya desplegado, ocho migraciones aplicadas, secretos configurados y pruebas HTTPS registradas. Ver [despliegue y requisitos actuales](PRIVATE_STAGING_DEPLOYMENT_2026-11-05.md). Las instrucciones de preparación que siguen son históricas; no volver a crear recursos ni repetir migraciones.
+
 **Autorización posterior vigente:** migraciones exclusivas de staging y Worker protegido permitidos tras verificaciones; sin R2 ni pagos. El modo privado usa logos en D1 y barrera para todas las solicitudes. Ver [estado actual del despliegue privado](PRIVATE_STAGING_DEPLOYMENT_2026-11-05.md). Los estados previos que siguen abajo son históricos.
 
 **Autorización posterior del propietario: crear únicamente una D1 vacía.** Ya creada rutanova-staging-db, UUID 6d0ef446-60bf-4528-b14e-8b6d16dbcfd1, sin tablas ni consultas SQL. No crear R2/Worker, aplicar migraciones ni activar servicios de pago. Los demás pasos siguen pendientes de sus autorizaciones.

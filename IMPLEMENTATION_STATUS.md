@@ -1,5 +1,14 @@
 # RutaNova — estado de implementación
 
+<!-- current-private-staging:start -->
+
+## Estado vigente — staging privado 05/11/2026
+
+Worker rutanova-staging desplegado con barrera para todos los documentos/assets/API y acceso limitado al operador verificado. Ocho migraciones aplicadas solo a D1 6d0ef446-60bf-4528-b14e-8b6d16dbcfd1. Código b6d6003 en develop privado, CI correcto:102/102 pruebas, builds y tres suites de navegador aprobados. Pruebas HTTPS de autenticación, recuperación, aislamiento multiempresa, mapa y logo2MiB correctas. Sin R2, pagos, cambios de M&M ni catálogo real. Turnstile real positivo pendiente de ensayo en navegador habitual tras fallo en el navegador automatizado.
+
+Ver [estado, acceso y evidencia actuales](docs/PRIVATE_STAGING_DEPLOYMENT_2026-11-05.md). Las entradas siguientes son una cronología y no sustituyen este estado.
+<!-- current-private-staging:end -->
+
 Actualizado: 4 de noviembre de 2026. Proyecto: C:/BD/RutaNova-SaaS/rutanova-saas, rama develop.
 
 - Implementación técnica de los hallazgos A1–A4, M1–M11 y B1–B3 integrada. El informe detallado, clasificación, archivos y dependencias están en docs/IMPLEMENTATION_REPORT.md.

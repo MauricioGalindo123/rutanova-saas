@@ -1,5 +1,7 @@
 # Resend: ensayo restringido sin dominio propio
 
+> Estado vigente: staging privado ya desplegado, ocho migraciones aplicadas, secretos configurados y pruebas HTTPS registradas. Ver [despliegue y requisitos actuales](PRIVATE_STAGING_DEPLOYMENT_2026-11-05.md). Las instrucciones de preparación que siguen son históricas; no volver a crear recursos ni repetir migraciones.
+
 Estado 05/11/2026: el propietario creó Resend Free y recibió una prueba en el Gmail de su cuenta. Autoriza usar `onboarding@resend.dev` exclusivamente con ese destinatario, sin comprar dominio ni desactivar activación. El Worker de RutaNova todavía no está publicado.
 
 ## Configuración privada

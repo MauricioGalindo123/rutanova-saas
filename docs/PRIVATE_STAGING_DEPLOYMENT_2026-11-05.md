@@ -1,34 +1,46 @@
 # Despliegue privado RutaNova — 05/11/2026
 
-## Alcance autorizado
+## Estado vigente
 
-El propietario autorizó migrar solamente D1 `rutanova-staging-db` (`6d0ef446-60bf-4528-b14e-8b6d16dbcfd1`) y desplegar el Worker exclusivo `rutanova-staging` cuando el acceso esté restringido y las verificaciones completas. Autorizó publicar los cambios seguros en GitHub develop sin force push. No autoriza planes de pago, R2 ni recursos de M&M.
+Staging desplegado y protegido en [rutanova-staging.tiendamm.workers.dev](https://rutanova-staging.tiendamm.workers.dev). Worker exclusivo rutanova-staging, versión a36b2546-ccf2-4401-8d2c-ab5c12f95ac4; código del commit b6d60033085d8fe0d2ea990e3a1810f6b5995863 publicado en GitHub privado develop antes del despliegue, sin force push. [CI del código: éxito](https://github.com/MauricioGalindo123/rutanova-saas/actions/runs/42122653842).
 
-Workers Free fue confirmado nuevamente por el propietario. La API billing devuelve403 y no se amplió el alcance OAuth; se mantuvo la confirmación del dashboard del propietario. El límite Free de100000 solicitudes/día es de la cuenta y se comparte con sus Workers; los ensayos son acotados, sin carga. El límite CPU publicado es10ms por invocación: el ensayo HTTPS deberá comprobar autenticación real sin debilitar el hash ni contratar un plan.
+La URL es accesible por Internet con autenticación obligatoria para cada documento, imagen, asset y API. Los registros de terceros permanecen bloqueados y solo se usan datos sintéticos con el correo del operador autorizado. No es un lanzamiento comercial.
 
-## Protección
+## Acceso del propietario
 
-La URL prevista es `https://rutanova-staging.tiendamm.workers.dev`. Preparada con `run_worker_first=true`, `STAGING_HTTP_GATE=true` y `STAGING_RESTRICTED=true`. Todo documento, imagen, asset y API pasa por la misma barrera Basic sobre HTTPS, con contraseña aleatoria de alta entropía. Producción restringida sin configuración completa responde503 sin contenido privado. Credenciales incorrectas o ausentes reciben401; respuestas autorizadas no se guardan en caché pública.
+1. Abrir primero /login en Edge o Chrome habitual. La ventana HTTP de acceso utiliza el valor privado STAGING_ALLOWED_EMAIL como usuario y STAGING_HTTP_PASSWORD como contraseña. Ambos están en C:/BD/RutaNova-SaaS/rutanova-saas/.dev.vars.staging, excluido de Git. No son credenciales de Gmail ni Cloudflare.
+2. Iniciar sesión dentro de RutaNova con el mismo correo y la contraseña de la cuenta SaaS. Tras la recuperación personal, utilizar la contraseña elegida por el propietario; STAGING_APP_TEST_PASSWORD solo refleja el último valor guardado localmente y no se sincroniza automáticamente. No confundirla con STAGING_HTTP_PASSWORD ni con una variable NEXT de un ensayo anterior.
+3. Usar únicamente el negocio sintético y su formulario. El acceso al formulario requiere sesión verificada del propietario del mismo negocio. No compartir credenciales ni cargar datos reales.
 
-Las credenciales no se imprimen: usuario = valor privado STAGING_ALLOWED_EMAIL; contraseña de la barrera = STAGING_HTTP_PASSWORD en el archivo local ignorado. No es la contraseña de Gmail ni de Cloudflare. Después de atravesar esa barrera, la cuenta SaaS sigue requiriendo su activación por correo. Solo el Gmail autorizado puede registrarse, iniciar sesión, recibir activación/recuperación y usar su formulario con sesión verificada. Previews, rutas personalizadas y cron deshabilitados.
+La activación por correo sigue obligatoria. Activación y recuperación remotas se comprobaron con Resend real, solo hacia el Gmail autorizado. El propietario confirmó los correos y abrió sus enlaces. Un ensayo controlado posterior utilizó un token generado por el backend, leído de la D1 exclusiva y mantenido solo en memoria, para verificar restablecimiento, rechazo de reutilización y revocación de la sesión anterior. Una nueva recuperación personal fue solicitada después para que el propietario elija su contraseña. No se publicaron enlaces ni contraseñas.
 
-## Sin R2 ni API logística
+## Recursos y plan
 
-Se eliminó el binding R2 solo de staging. Los logos conservan rutas, validación y máximo2MiB mediante almacenamiento D1 por fragmentos128KiB, con escritura transaccional y respaldo/restauración incluidos. Sin el flag de staging se mantiene R2 normal. No se contrató ni activó R2.
+Cuenta fijada: 55dfd9d16af8272ce9a973331b648c83. Ocho migraciones aplicadas exclusivamente a D1 rutanova-staging-db, UUID 6d0ef446-60bf-4528-b14e-8b6d16dbcfd1. Se verificó el esquema vacío antes de migrar y se revisó la reconstrucción de shipments que copia los datos antes de DROP/RENAME. Después de las pruebas: quick_check=ok y cero violaciones de claves foráneas. Ahora hay datos de ensayo; no debe volver a asumirse una base vacía. Ver [revisión de migraciones](STAGING_MIGRATION_REVIEW_2026-11-05.md).
 
-Tracking Perú permanece sin clave/licencia, aprobaciónfalse y sin sincronización. Las agencias DEMO de migración están marcadas is_demo=1 y producción las excluye; no se presentan como reales.
+Workers Free fue reconfirmado por el propietario en su panel. La API de facturación devuelve403; no se ampliaron permisos ni se certificó la suscripción por API. Autenticación HTTPS y logo de 2MiB funcionaron en el plan actual, sin debilitar el hash. No se activaron servicios de pago. Los límites Free de la cuenta se comparten con otros Workers; los ensayos fueron acotados, sin carga.
 
-## Verificaciones previas
+No existe binding R2 en staging ni se activó R2. Los logos mantienen rutas, validación y máximo2MiB usando D1 por fragmentos128KiB con escritura transaccional y respaldo/restauración. El entorno habitual conserva su adaptador R2. Retención dry-run, cron vacío, previews deshabilitadas y sin rutas personalizadas.
 
-- Cuenta, subdominio y nombres exclusivos comprobados por metadatos.
-- D1 remota reporta vacía; el ejecutor vuelve a comprobar esquema y UUID antes de aplicar.
-- Ocho migraciones revisadas, incluida reconstrucción de shipments que conserva columnas; ver revisión específica.
-- Widget Turnstile consultado por API: Managed, hostname y Secret Key coincidentes. La respuesta pública del informe contiene solo booleanos; validación de token real pendiente del ensayo HTTPS.
-- API Key anterior de Resend revocada por el propietario tras exposición en el título de una nota; nueva clave Sending access guardada localmente. Una prueba técnica al único Gmail autorizado fue aceptada por Resend. No se imprimió la clave nueva.
-- Mapa/estilos/diseño aprobados sin cambios; SHA del mapa4369c90428ca3f3d6f1ce4ad1cb1addfd9a78d1c691d39597d09c045e86308da. RUC opcional.
+Se consultaron solo metadatos de M&M: su D1 conserva UUID y tamaño233472 y su Worker sigue presente. No se consultó SQL ni se modificaron recursos de ese proyecto; el subdominio compartido tiendamm permanece intacto.
 
-Este documento describe la preparación. El resultado efectivo de migraciones, GitHub, despliegue y pruebas HTTPS se registrará al completarse; una dirección prevista no acredita un Worker ya desplegado.
+## Seguridad y pruebas
 
-## Resultado previo al despliegue
+- run_worker_first=true protege también assets; accesos anónimos y credenciales incorrectas reciben401, configuración privada incompleta falla cerrado y respuestas privadas no se guardan en caché pública.
+- Ocho valores de configuración están como Worker Secrets cifrados; ninguna clave actual se incluyó en código, Git o los informes públicos. La clave anterior de Resend fue revocada por el propietario tras exposición en el título de una nota y reemplazada por una clave exclusiva Sending access.
+- 102/102 pruebas automatizadas, compilación normal y staging, y tres suites de navegador locales en escritorio/móvil aprobadas. Los dobles SDK/API locales están identificados y no acreditan un desafío real.
+- HTTPS real: assets protegidos, login y cookie Secure/HttpOnly, verificación obligatoria, recuperación de un solo uso, sesión anterior revocada, buzón dev deshabilitado y registro ajeno bloqueado.
+- Aislamiento HTTPS: lectura, edición, eliminación y edición masiva de un pedido ajeno rechazadas; manipular tenantId no cambia el alcance y el formulario de otro negocio responde403. El pedido ajeno quedó intacto y todos los registros temporales de la empresa B se retiraron.
+- Logo de 2MiB subido y leído con bytes/hash idénticos por HTTPS; se restauró un logo pequeño para la demostración. RUC opcional y diseño conservados. La imagen del mapa servido mantiene SHA2564369c90428ca3f3d6f1ce4ad1cb1addfd9a78d1c691d39597d09c045e86308da.
 
-Ocho migraciones aplicadas a la D1 exclusiva; quick_check=ok, cero violaciones FK, cero usuarios/empresas/pedidos iniciales. 102/102 pruebas y las tres suites de navegador aprobadas, incluidas escritorio/móvil. Ambas compilaciones correctas. Gate probado con el bundle completo y assets; logos de 2MiB verificados en workerd/D1 local real. Repositorio GitHub confirmado privado y sin cambios remotos ajenos. Evidencia sin secretos en validation-private-staging-predeploy-2026-11-05.json.
+## Turnstile y catálogo
+
+Widget Managed, hostname y pareja de claves coincidentes comprobados con Cloudflare. El backend real rechazó un token inválido antes de guardar un pedido. La prueba positiva sigue pendiente: el propietario reportó fallo del desafío en la ventana de pruebas automatizadas. Esa ventana se cerró al vencer el ensayo, sin pedido guardado. [Cloudflare indica que los navegadores automatizados no admiten sus desafíos de producción](https://developers.cloudflare.com/turnstile/troubleshooting/testing/). Se solicitó repetir en un navegador habitual; no se reemplazaron claves reales por claves de prueba ni se desactivó la protección.
+
+Tracking Perú permanece deshabilitado sin clave ni autorización de uso/caché multiempresa. Las tres agencias DEMO están marcadas is_demo=1 y excluidas de producción; no hay agencias reales cargadas. Activar un transportista en administración no proporciona su catálogo. El negocio sintético tiene delivery propio de prueba con tarifa S/0, zona LIMA/LIMA/MIRAFLORES y WhatsApp de envíos deshabilitado para no abrir conversaciones con teléfonos ficticios.
+
+## Requisitos antes de abrir a terceros
+
+Completar la comprobación positiva pendiente de Turnstile si todavía figura así en la evidencia. Mantener las dos barreras de acceso durante la demostración. Antes de registrar clientes reales: verificar dominio remitente en Resend y DNS correspondiente, revisar identidad/documentación legal y conservación/recuperación, obtener clave/licencia del catálogo cuando se usen agencias reales y autorizar expresamente la apertura. Comprar dominio, activar R2 o cambiar de plan requiere revisión de costos y autorización; no se realizó ninguna de esas acciones.
+
+[Evidencia HTTPS saneada](validation-private-staging-https-2026-11-05.json) · [Verificación previa al despliegue](validation-private-staging-predeploy-2026-11-05.json). Los informes anteriores conservan sus estados históricos locales; el documento actual describe el entorno publicado.

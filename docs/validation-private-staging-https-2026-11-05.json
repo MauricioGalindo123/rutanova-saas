@@ -1,0 +1,130 @@
+{
+  "date": "2026-11-05",
+  "url": "https://rutanova-staging.tiendamm.workers.dev",
+  "sourceCommit": "b6d60033085d8fe0d2ea990e3a1810f6b5995863",
+  "worker": {
+    "name": "rutanova-staging",
+    "version": "a36b2546-ccf2-4401-8d2c-ab5c12f95ac4",
+    "deployed": true,
+    "fullRequestGate": true,
+    "previewUrls": false,
+    "customRoutes": 0,
+    "cronTriggers": 0
+  },
+  "database": {
+    "name": "rutanova-staging-db",
+    "id": "6d0ef446-60bf-4528-b14e-8b6d16dbcfd1",
+    "migrationsApplied": 8,
+    "emptyBeforeAppTests": true,
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "onlySyntheticBusinessRecords": true
+  },
+  "github": {
+    "privateRepository": true,
+    "branch": "develop",
+    "forcePush": false,
+    "codeCi": "https://github.com/MauricioGalindo123/rutanova-saas/actions/runs/42122653842",
+    "codeCiConclusion": "success"
+  },
+  "validation": {
+    "automatedTestsPassed": 102,
+    "automatedTestsFailed": 0,
+    "normalBuild": true,
+    "stagingBuild": true,
+    "localBrowserSuitesPassed": 3,
+    "localDesktopAndMobile": true
+  },
+  "https": {
+    "anonymousRequestsRejected": true,
+    "wrongCredentialsRejected": true,
+    "assetsProtected": true,
+    "developmentMailboxDisabled": true,
+    "thirdPartyRegistrationDenied": true,
+    "publicFormsRequireVerifiedOwnerSession": true,
+    "uiLoginPassed": true,
+    "secureHttpOnlySession": true,
+    "rucOptional": true,
+    "mapPreserved": true,
+    "logo2MiBRoundtrip": true,
+    "smallLogoRestored": true
+  },
+  "auth": {
+    "emailActivationConfirmedByOwner": true,
+    "remoteVerifiedLogin": true,
+    "recoveryMailConfirmedByOwner": true,
+    "controlledRecovery": {
+      "recoveryRequested": true,
+      "normalBackendResetPassed": true,
+      "reusedTokenRejected": true,
+      "newPasswordAccepted": true,
+      "previousSessionRevoked": true
+    },
+    "controlledResetTokenKeptOnlyInMemory": true,
+    "laterOwnerPersonalRecoveryRequested": true
+  },
+  "isolation": {
+    "foreignReadDenied": true,
+    "foreignUpdateDenied": true,
+    "foreignBulkDenied": true,
+    "foreignDeleteDenied": true,
+    "tenantParameterCannotBypass": true,
+    "foreignPublicFormDenied": true,
+    "foreignRowUnchanged": true,
+    "demoAgenciesExcluded": true,
+    "temporaryFixtureRemoved": true
+  },
+  "turnstile": {
+    "managedWidget": true,
+    "hostnameMatches": true,
+    "secretMatches": true,
+    "invalidTokenRejectedByRealBackend": true,
+    "positiveRealChallenge": false,
+    "automatedBrowserAttemptPassed": false,
+    "automatedBrowserLimit": "Cloudflare production challenges do not support automated browsers",
+    "normalBrowserTest": "pending-owner",
+    "reference": "https://developers.cloudflare.com/turnstile/troubleshooting/testing/"
+  },
+  "secrets": {
+    "encryptedWorkerBindings": [
+      "BETTER_AUTH_SECRET",
+      "TURNSTILE_SITE_KEY",
+      "TURNSTILE_SECRET_KEY",
+      "EMAIL_API_URL",
+      "EMAIL_API_TOKEN",
+      "EMAIL_FROM",
+      "STAGING_ALLOWED_EMAIL",
+      "STAGING_HTTP_PASSWORD"
+    ],
+    "allBindingsSecretText": true,
+    "currentSecretsPublished": false,
+    "valuesIncluded": false
+  },
+  "providers": {
+    "resendOnlyAuthorizedGmail": true,
+    "testSender": "onboarding@resend.dev",
+    "trackingPeruEnabled": false,
+    "realAgencyCount": 0,
+    "demoAgenciesExcluded": true,
+    "r2Activated": false,
+    "paidServicesActivated": false,
+    "workersFreeReconfirmedByOwner": true,
+    "billingApiStatus": 403
+  },
+  "isolationOfOtherProjects": {
+    "mmDatabaseIdUnchanged": true,
+    "mmDatabaseSizeUnchanged": true,
+    "mmWorkerStillPresent": true,
+    "sharedSubdomainUnchanged": true,
+    "noOtherProjectSqlOrMutations": true
+  },
+  "publicCustomerRegistrationEnabled": false,
+  "pendingPrivateVerification": [
+    "Complete real Turnstile and submit a synthetic shipment in an ordinary browser"
+  ],
+  "productionPending": [
+    "Verified sender domain before sending to third parties",
+    "Tracking Peru key and storage/use permission before presenting real agencies",
+    "Owner approval and final legal/security/operational review before public registration"
+  ]
+}

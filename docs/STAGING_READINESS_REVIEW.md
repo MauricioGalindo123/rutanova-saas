@@ -1,5 +1,7 @@
 # Antes del ensayo remoto exclusivo de RutaNova
 
+> Estado vigente: staging privado ya desplegado, ocho migraciones aplicadas, secretos configurados y pruebas HTTPS registradas. Ver [despliegue y requisitos actuales](PRIVATE_STAGING_DEPLOYMENT_2026-11-05.md). Las instrucciones de preparación que siguen son históricas; no volver a crear recursos ni repetir migraciones.
+
 **Autorización posterior vigente:** migraciones exclusivas de staging y Worker protegido permitidos tras verificaciones; sin R2 ni pagos. El modo privado usa logos en D1 y barrera para todas las solicitudes. Ver [estado actual del despliegue privado](PRIVATE_STAGING_DEPLOYMENT_2026-11-05.md). Los estados previos que siguen abajo son históricos.
 
 Estado 05/11/2026: correo personal de prueba completado. Resend aceptó dos mensajes de activación/recuperación y el propietario confirmó ambos en Gmail. No se compró dominio ni se desplegó RutaNova.
