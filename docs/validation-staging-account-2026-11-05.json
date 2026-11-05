@@ -42,8 +42,9 @@
     "readiness": "configuration safe; deployment blocked by pending approvals and controls"
   },
   "pending": [
-    "Owner confirmation of Workers plan and permission for empty D1.",
+    "Cloud resource creation deferred by owner; plan confirmation only when resuming.",
     "Explicit authorization before R2 or chargeable services.",
     "Turnstile, mail, catalogue licence/key and legal identity."
-  ]
+  ],
+  "ownerDecision": "Files and local validation only; defer all Cloudflare resource creation."
 }

@@ -18,3 +18,5 @@ Integración backend preparada y bloqueada sin clave/licencia, selección sin di
 ## Autenticación Cloudflare verificada — 05/11/2026
 
 Wrangler OAuth válido. Se verificaron solo metadatos: existen Worker/D1 mm-barber-supply, sin recursos RutaNova todavía. Se fijó account_id, origen futuro rutanova-staging.tiendamm.workers.dev, workers_dev=false, preview_urls=false, routes=[] y cron vacío. Preflight ahora valida UUID+nombre D1 y no consulta SQL si falla identidad/Worker/secretos. Billing API403: plan y creación de D1 pendientes de confirmación del propietario; R2 y cualquier gasto requieren autorización. Ver docs/CLOUDFLARE_NEXT_STEPS.md. No se modificaron recursos ajenos ni se publicó un Worker.
+
+Decisión posterior explícita del propietario: **solo preparar archivos por ahora**. No crear D1/R2/Worker ni ejecutar migraciones remotas. La verificación de plan/costos se retoma solo cuando el propietario decida continuar con recursos.

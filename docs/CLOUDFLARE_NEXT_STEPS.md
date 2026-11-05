@@ -1,5 +1,7 @@
 # Cloudflare: próximos pasos exactos para RutaNova staging
 
+**Decisión del propietario: solo preparar archivos por ahora.** No crear D1, R2 ni Worker. Los pasos de servicios siguientes son una referencia para una futura autorización, no acciones que debas realizar ahora.
+
 Verificación del 05/11/2026: Wrangler autenticado correctamente. Cuenta fijada en la configuración; recursos de RutaNova todavía sin crear. Se revisaron solo nombres/metadatos de la cuenta, sin acceder a registros de M&M Barber Supply ni modificar sus recursos.
 
 ## 1. Confirmar el plan y el límite de gastos
