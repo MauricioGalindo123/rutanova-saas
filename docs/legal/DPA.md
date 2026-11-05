@@ -1,6 +1,6 @@
 # Acuerdo de tratamiento de datos para empresas
 
-BORRADOR — PENDIENTE DE REVISIÓN LEGAL Y FIRMA. Versión técnica: 2026-10-30-draft-v2. Faltan partes, representantes, RUC, domicilios, contactos, anexos y aprobación contractual.
+BORRADOR — PENDIENTE DE REVISIÓN LEGAL Y FIRMA. Versión técnica: 2026-11-05-draft-v3. Faltan partes, representantes, RUC, domicilios, contactos, anexos y aprobación contractual.
 
 Objeto y roles
 
@@ -33,3 +33,7 @@ Definir canales y responsabilidades de aviso inmediato entre partes, evaluación
 Anexos pendientes
 
 Identidad y firmas; inventario de tratamientos; medidas técnicas y organizativas; lista de subencargados; transferencias; conservación y copias; atención de derechos; incidentes; continuidad; devolución y terminación. La implementación técnica no certifica cumplimiento ni reemplaza esos anexos.
+
+Proveedor de catálogo
+
+La consulta de páginas del catálogo preparada para Tracking Perú no envía datos de los compradores ni crea guías. Deben verificarse licencia y condiciones del directorio antes de su activación. No se califica automáticamente a este proveedor como encargado de datos de destinatarios por suministrar información de agencias; cualquier ampliación que transmita datos personales exige nueva evaluación, información, contrato e instrucciones autorizadas.

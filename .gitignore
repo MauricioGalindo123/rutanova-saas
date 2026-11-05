@@ -16,3 +16,6 @@ playwright-report/
 *.db-shm
 *.db-wal
 *.log
+
+dist-worker-staging/
+.staging-secrets*.json

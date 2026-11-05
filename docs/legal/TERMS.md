@@ -1,6 +1,6 @@
 # Términos y condiciones de RutaNova
 
-BORRADOR — PENDIENTE DE REVISIÓN LEGAL. Versión técnica: 2026-10-30-draft-v2. El propietario debe completar operador, RUC, domicilio, contactos, jurisdicción y procedimiento de reclamos antes de ofrecer contratación comercial.
+BORRADOR — PENDIENTE DE REVISIÓN LEGAL. Versión técnica: 2026-11-05-draft-v3. El propietario debe completar operador, RUC, domicilio, contactos, jurisdicción y procedimiento de reclamos antes de ofrecer contratación comercial.
 
 Servicio y alcance
 
@@ -29,3 +29,7 @@ El resumen mediante wa.me es opcional y requiere que el cliente lo envíe en Wha
 Terminación y continuidad
 
 Antes de contratar deben acordarse exportación, devolución, conservación, supresión y cierre de la empresa. La recuperación exige respaldos y ensayos comprobados; no se promete disponibilidad ilimitada ni recuperación sin pérdida sin un acuerdo y evidencia operativa. Cualquier cláusula de responsabilidad o controversias requiere revisión conforme a los derechos aplicables y no puede sustituirse por este borrador técnico.
+
+Catálogo de terceros y promoción
+
+La integración preparada de agencias usa un proveedor independiente y depende de su autorización, vigencia y límites. No equivale a un convenio con Shalom o Marvisur ni garantiza atención en una sede. El negocio y el comprador deben revisar dirección y disponibilidad. La promoción de RutaNova al pie del formulario es opcional para el visitante; su enlace comercial no contiene datos del pedido ni envía mensajes por sí solo.

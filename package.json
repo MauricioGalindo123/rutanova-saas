@@ -20,7 +20,10 @@
     "test:browser": "node scripts/browser-check.mjs",
     "check": "npm run build && npm test",
     "format": "prettier --write src server shared scripts tests docs .vscode .github *.json *.jsonc *.ts README.md",
-    "check:history": "node scripts/check-history.mjs"
+    "check:history": "node scripts/check-history.mjs",
+    "staging:check": "node scripts/staging-check.mjs",
+    "build:staging": "npm run typecheck && vite build && wrangler deploy --config wrangler.staging.json --dry-run --outdir dist-worker-staging",
+    "test:browser:logistics": "node scripts/browser-logistics-check.mjs"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.14",

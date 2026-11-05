@@ -1,6 +1,6 @@
 # Política de privacidad de RutaNova
 
-BORRADOR — PENDIENTE DE REVISIÓN LEGAL. Versión técnica de referencia: 2026-10-30-draft-v2. No constituye declaración de cumplimiento certificado.
+BORRADOR — PENDIENTE DE REVISIÓN LEGAL. Versión técnica de referencia: 2026-11-05-draft-v3. No constituye declaración de cumplimiento certificado.
 
 Responsables y contacto
 
@@ -41,3 +41,9 @@ WhatsApp tiene condiciones y política propias. Operador y negocio deben revisar
 Marco y pendientes
 
 Revisión requerida conforme a Ley N.º 29733 y su reglamento aprobado por D.S. N.º 016-2024-JUS, con las disposiciones vigentes aplicables. Deben revisarse inscripción de bancos de datos, roles, contratos, transferencias y procedimientos. Fuente oficial del reglamento: https://www3.congreso.gob.pe/Docs/DGP/DIDP/files/ds_016-2024-jus.pdf . La asesoría peruana debe adaptar este borrador a la operación efectiva.
+
+Directorio logístico y promoción de RutaNova
+
+Se prepara un proveedor independiente de catálogo de agencias. La sincronización se limita a transportista y páginas del directorio: no transmite nombre, teléfono, documento, domicilio, contenido ni identificadores de pedidos del comprador. El permiso para almacenar/exhibir el catálogo está pendiente y debe comprobarse antes de activarlo. Elegir una sede no envía una orden al transportista ni genera guía o seguimiento.
+
+El pie promocional dirige a la landing o al WhatsApp comercial del operador. Su mensaje es fijo y no incorpora datos del formulario. Abrir esa consulta no modifica el WhatsApp del negocio ni autoriza campañas al comprador. La información del operador y el canal para derechos deben completarse por separado; el contacto comercial no se convierte automáticamente en canal de atención de derechos.

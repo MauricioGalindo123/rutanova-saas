@@ -19,3 +19,10 @@ RETENTION_MODE=dry-run
 # LEGAL_OPERATOR_ADDRESS=
 # LEGAL_CONTACT_EMAIL=
 # LEGAL_CONTACT_URL=
+
+# Directorio logístico: secreto backend y aprobación documentada. No habilitar sin permiso.
+# TRACKING_PERU_API_KEY=CONFIGURAR_LOCALMENTE
+LOGISTICS_CATALOG_CACHE_APPROVED=false
+# LOGISTICS_LICENSE_REFERENCE=REFERENCIA_REAL_DE_AUTORIZACION
+# Contacto público central del operador, separado de cada tenant.
+RUTANOVA_COMMERCIAL_WHATSAPP=51924868826

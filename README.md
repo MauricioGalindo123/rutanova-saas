@@ -140,3 +140,11 @@ La prueba de navegador pasó en escritorio y móvil: configuración de WhatsApp,
 TypeScript y la compilación con empaquetado Worker --dry-run pasaron. La instalación reportó cero vulnerabilidades. La migración 0004 se aplicó a D1 local, con copia previa en .local-backups/ (excluida de Git). Los datos anteriores conservan sus fechas históricas; una fecha programada ausente permanece vacía.
 
 `npm run check:history` revisa el historial sin imprimir valores de credenciales. La revisión incluye nombres de archivos privados, bases, estado local y patrones de tokens/claves. Las copias, estados de prueba, capturas, .env y .dev.vars permanecen excluidos. El formateo del proyecto se ejecuta con npm run format.
+
+## Directorio logístico y preparación de staging
+
+La integración con Tracking Perú está preparada, sin activar hasta obtener clave y autorización de caché/uso SaaS. No se presentan las agencias DEMO como un directorio real. Los filtros de agencia permiten ubicación incompleta sin inventar distrito y las búsquedas incluyen localidad. La sincronización completa se controla desde el panel de plataforma y conserva IDs e historial. Ver [LOGISTICS.md](docs/LOGISTICS.md).
+
+El formulario avisa la hora de corte de Lima y actualiza su calendario al cambiar el minuto; una fecha que deja de ser válida se limpia con un aviso y exige nueva confirmación. El pie comercial usa únicamente el WhatsApp central del operador y no envía datos del comprador ni reemplaza el número de cada empresa. El RUC de registro sigue siendo opcional.
+
+`npm run test:browser:logistics` valida estas interacciones con fixtures explícitos; no prueba un directorio real autorizado. `npm run build:staging` solo empaqueta con dry-run. `npm run staging:check` informa requisitos pendientes y no aprueba despliegues. La cuenta y los recursos exclusivos, correo, Turnstile, costos y pasos personales están en [STAGING_SETUP.md](docs/STAGING_SETUP.md). No se publican registros reales mientras falten controles ni se activan planes o facturación.

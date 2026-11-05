@@ -1,0 +1,89 @@
+{
+  "date": "2026-11-05",
+  "automatedTests": {
+    "total": 68,
+    "passed": 68,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "durationMs": 129773.9155,
+    "api": 39,
+    "configuration": 2,
+    "fulfillment": 8,
+    "logistics": 12,
+    "operations": 7,
+    "original54Preserved": true
+  },
+  "browser": {
+    "existing": "passed",
+    "logisticsSyntheticDesktopAndMobile": "passed",
+    "realAuthorizedCatalogSelection": "not executed; credentials and licence pending"
+  },
+  "build": {
+    "standard": "passed; dry-run",
+    "staging": "passed; dry-run"
+  },
+  "sourceObservation": {
+    "timeUtc": "2026-11-05T18:28:55Z",
+    "authenticatedCarriersStatus": 401,
+    "publicAgencySamplesPerCarrier": 1,
+    "totalsReported": {
+      "shalom": 566,
+      "marvisur": 195
+    },
+    "importedRealAgencies": 0,
+    "completeSourcePaginationValidated": false
+  },
+  "cloud": {
+    "deployed": false,
+    "resourcesCreated": false,
+    "costsContracted": false,
+    "session": "expired at last whoami check; owner login pending validation"
+  },
+  "retentionMode": "dry-run",
+  "rucOptional": true,
+  "map": {
+    "sha256": "4369c90428ca3f3d6f1ce4ad1cb1addfd9a78d1c691d39597d09c045e86308da",
+    "cssBlockUnchanged": true,
+    "heroDesktopIdentical": true,
+    "heroMobileIdentical": true
+  },
+  "localDatabasePreservation": {
+    "integrity": {
+      "integrity_check": "ok"
+    },
+    "foreignKeyViolations": 0,
+    "tables": {
+      "tenants": {
+        "before": 14,
+        "now": 15,
+        "preexistingPreserved": true
+      },
+      "user": {
+        "before": 14,
+        "now": 15,
+        "preexistingPreserved": true
+      },
+      "shipments": {
+        "before": 21,
+        "now": 23,
+        "preexistingPreserved": true
+      },
+      "agencies": {
+        "before": 3,
+        "now": 3,
+        "preexistingPreserved": true
+      },
+      "carriers": {
+        "before": 3,
+        "now": 3,
+        "preexistingPreserved": true
+      },
+      "memberships": {
+        "before": 14,
+        "now": 15,
+        "preexistingPreserved": true
+      }
+    }
+  }
+}
