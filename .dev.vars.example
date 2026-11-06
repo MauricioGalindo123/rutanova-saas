@@ -26,3 +26,6 @@ LOGISTICS_CATALOG_CACHE_APPROVED=false
 # LOGISTICS_LICENSE_REFERENCE=REFERENCIA_REAL_DE_AUTORIZACION
 # Contacto público central del operador, separado de cada tenant.
 RUTANOVA_COMMERCIAL_WHATSAPP=51924868826
+
+# Real CSV catalog remains blocked until written carrier permissions are verified.
+CSV_CATALOG_LICENSES={}

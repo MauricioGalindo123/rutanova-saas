@@ -118,6 +118,7 @@ try {
     'browser-logistics-check.mjs',
     'browser-turnstile-check.mjs',
     'browser-delivery-cost-check.mjs',
+    'browser-csv-catalog-check.mjs',
   ]) {
     step = file;
     run('scripts/' + file, []);

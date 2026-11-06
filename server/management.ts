@@ -70,6 +70,22 @@ async function agencyStatements(
   input: z.infer<typeof agencySchema>,
   agencyId: string,
 ) {
+  const prior = await c.env.DB.prepare(
+    'SELECT carrier_id AS carrierId,external_provider AS provider FROM agencies WHERE id=?',
+  )
+    .bind(agencyId)
+    .first<{ carrierId: string; provider: string | null }>();
+  if (prior && (prior.carrierId !== input.carrierId || prior.provider === 'manual-csv'))
+    fail(
+      422,
+      'Usa el importador CSV verificado para actualizar IDs de su catálogo; no se reasignan transportistas.',
+    );
+  if (['shalom', 'marvisur'].includes(input.carrierId) && input.active && !input.isDemo)
+    fail(
+      403,
+      'Para publicar agencias reales de este transportista usa CSV verificable con autorización documental.',
+      'CSV_LICENSE_REQUIRED',
+    );
   const carrier = await c.env.DB.prepare('SELECT id FROM carriers WHERE id=?')
     .bind(input.carrierId)
     .first();
@@ -481,6 +497,12 @@ export function registerManagement(app: Hono<AppEnvironment>) {
         })
         .strict(),
     );
+    if (!data.isDemo)
+      fail(
+        403,
+        'Para datos reales usa CSV verificable con autorización documental.',
+        'CSV_LICENSE_REQUIRED',
+      );
     const rows = parseCsv(data.csv);
     if (rows.length < 2 || rows.length > 501)
       fail(422, 'El CSV requiere cabecera y entre 1 y 500 agencias.');
@@ -538,6 +560,12 @@ export function registerManagement(app: Hono<AppEnvironment>) {
         isDemo: form.get('isDemo') ?? 'false',
       });
     if (!metadata.success) fail(422, 'Indica la fuente y confirma la autorización del directorio.');
+    if (metadata.data.isDemo !== 'true')
+      fail(
+        403,
+        'Para datos reales usa CSV verificable con autorización documental.',
+        'CSV_LICENSE_REQUIRED',
+      );
     let rows: string[][];
     try {
       rows = readAgencyWorkbook(new Uint8Array(await file.arrayBuffer()));

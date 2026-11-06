@@ -30,7 +30,9 @@
     "staging:email:auth-test": "node --use-system-ca scripts/resend-auth-check.mjs",
     "staging:migrate": "node --use-system-ca scripts/staging-migrate.mjs",
     "test:browser:all": "node --use-system-ca scripts/browser-full-check.mjs",
-    "test:browser:delivery-cost": "node scripts/browser-delivery-cost-check.mjs"
+    "test:browser:delivery-cost": "node scripts/browser-delivery-cost-check.mjs",
+    "test:browser:csv-catalog": "node scripts/browser-csv-catalog-check.mjs",
+    "catalog:csv:check": "node scripts/catalog-csv-check.mjs"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.14",

@@ -1,6 +1,8 @@
+import { importCatalogCsv, csvCatalogStatus } from './csv-catalog.ts';
+import { CatalogCsvError } from '../shared/catalog-csv';
 import type { Hono } from 'hono';
 import { z } from 'zod';
-import { audit, body, fail, superadmin } from './lib';
+import { audit, body, fail, superadmin, rateLimit } from './lib';
 import type { AppEnvironment } from './types';
 import {
   advanceCatalogSync,
@@ -21,6 +23,49 @@ export function commercialContact(number?: string) {
   };
 }
 export function registerLogistics(app: Hono<AppEnvironment>) {
+  app.get('/api/admin/logistics/csv', async (c) => {
+    await superadmin(c);
+    return c.json(await csvCatalogStatus(c.env));
+  });
+  app.post('/api/admin/logistics/import-csv', async (c) => {
+    const actor = await superadmin(c);
+    await rateLimit(c, 'catalog-csv-import', 10, 60);
+    const data = await body(
+      c,
+      z
+        .object({
+          csv: z
+            .string()
+            .min(1)
+            .max(1024 * 1024),
+          isDemo: z.boolean(),
+          dryRun: z.boolean().default(true),
+          confirm: z.boolean().optional(),
+          revision: z.number().int().nonnegative().optional(),
+          expectedDigest: z
+            .string()
+            .regex(/^[a-f0-9]{64}$/)
+            .optional(),
+        })
+        .strict(),
+    );
+    try {
+      const result = await importCatalogCsv(c.env, actor.user.id, data);
+      return c.json(result, result.applied ? 201 : 200);
+    } catch (error) {
+      if (error instanceof CatalogCsvError)
+        fail(
+          error.code === 'CSV_REVISION_CONFLICT'
+            ? 409
+            : error.code === 'CSV_LICENSE_REQUIRED'
+              ? 403
+              : 422,
+          (error.row ? 'Fila ' + error.row + ': ' : '') + error.message,
+          error.code,
+        );
+      throw error;
+    }
+  });
   app.get('/api/platform/contact', (c) =>
     c.json(commercialContact(c.env.RUTANOVA_COMMERCIAL_WHATSAPP)),
   );

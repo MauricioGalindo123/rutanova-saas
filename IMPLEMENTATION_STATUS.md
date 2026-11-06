@@ -52,7 +52,7 @@ El propietario confirmó llegada de ambos mensajes a Gmail. Evidencia de recepci
 
 ## Despliegue privado autorizado — 05/11/2026
 
-Propietario autorizó migraciones D1 y Worker con acceso restringido, publicación segura develop y ningún pago. Plan Workers Free reconfirmado; Resend rotado y clave Sending access verificada al único Gmail. Gate HTTPS para todos los documentos/assets/API preparado, falla cerrado; logos D1 de hasta2MiB en staging preservan R2 normal sin activación. Ocho migraciones remotas exclusivamente en UUID6d0ef446-60bf-4528-b14e-8b6d16dbcfd1: quick_checkok/FK0, usuarios/empresas/pedidos0 y tres agencias DEMO excluidas en producción. 102/102 pruebas, tres suites navegador y builds correctos. Mapa/RUC/diseño conservados. Worker todavía no desplegado en esta entrada; resultados efectivos posteriores en docs/PRIVATE_STAGING_DEPLOYMENT_2026-11-05.md.
+Propietario autorizó migraciones D1 y Worker con acceso restringido, publicación segura develop y ningún pago. Plan Workers Free reconfirmado; Resend rotado y clave Sending access verificada al único Gmail. Gate HTTPS para todos los documentos/assets/API preparado, falla cerrado; logos D1 de hasta2MiB en staging preservan R2 normal sin activación. Ocho migraciones remotas exclusivamente en UUID 6d0ef446-60bf-4528-b14e-8b6d16dbcfd1: quick_checkok/FK0, usuarios/empresas/pedidos0 y tres agencias DEMO excluidas en producción. 102/102 pruebas, tres suites navegador y builds correctos. Mapa/RUC/diseño conservados. Worker todavía no desplegado en esta entrada; resultados efectivos posteriores en docs/PRIVATE_STAGING_DEPLOYMENT_2026-11-05.md.
 
 ## Propuesta de demo compartible — 05/11/2026
 
@@ -61,3 +61,9 @@ Propietario confirmó acceso a la barrera privada tras separar sus credenciales 
 ## Delivery propio sin precios públicos — 05/11/2026
 
 Corrección implementada y preparada para staging, sin despliegue remoto. Formulario solo con aviso de costo por confirmar; confirmación y WhatsApp con costo pendiente. Tarifas omitidas en respuestas públicas y conservadas en configuración/D1 privada, distinguiendo null,0 e importe. 105/105 pruebas, cuatro suites de navegador y seis escenarios de costo escritorio/móvil aprobados, más builds normal/staging dry-run. Agencia, RUC, calendario, mapa, diseño y seguridad conservados. Detalle en docs/DELIVERY_COST_PRIVACY_2026-11-05.md.
+
+## Catálogo CSV verificable — 05/11/2026
+
+Importador manual preparado sin API Key, permisos documentales por transportista independientes de Tracking Perú, preview/confirmación, transacción/revisión y metadata de fuente/fecha. Migración0009 aditiva solo local. Selección parcial de31 candidatas Marvisur de copia indexada (14 ubicaciones completas), todas pendientes; Shalom0 filas obtenidas y plantilla vacía. CSV reales en catalogs/review ignorados por Git. Sin autorización comercial confirmada, importación remota ni despliegue; M&M intacto. Ver docs/CATALOG_CSV_REPORT_2026-11-05.md y evidencia de pruebas posterior.
+
+Cierre CSV 06/11/2026:117/117 pruebas y cinco suites navegador aprobadas, TypeScript y empaquetado normal/staging dry-run correctos. Sin SQL remoto, importación real ni Worker publicado. Evidencia docs/validation-catalog-csv-2026-11-06.json.

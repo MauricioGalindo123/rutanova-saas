@@ -1,3 +1,4 @@
+import { csvPublicVisibility } from './csv-catalog.ts';
 import type { Env } from './types';
 import type { AppContext } from './lib';
 export async function getCarriers(env: Env, enabled?: string[], includeInactive = false) {
@@ -5,8 +6,12 @@ export async function getCarriers(env: Env, enabled?: string[], includeInactive 
   const values: string[] = [];
   if (env.ENVIRONMENT === 'production' && !includeInactive)
     where.push(
-      'EXISTS(SELECT 1 FROM agencies a WHERE a.carrier_id=carriers.id AND a.active=1 AND a.is_demo=0)',
+      'EXISTS(SELECT 1 FROM agencies a WHERE a.carrier_id=carriers.id AND a.active=1 AND a.is_demo=0 AND ' +
+        csvPublicVisibility(env).sql +
+        ')',
     );
+  if (env.ENVIRONMENT === 'production' && !includeInactive)
+    values.push(...csvPublicVisibility(env).values);
   if (enabled) {
     where.push('id IN (SELECT value FROM json_each(?))');
     values.push(JSON.stringify(enabled));
@@ -19,7 +24,7 @@ export async function getCarriers(env: Env, enabled?: string[], includeInactive 
   return rows.results.map((row) => ({ ...row, active: Boolean(row.active) }));
 }
 const selection =
-  'SELECT a.id,a.carrier_id AS carrierId,a.name,a.department,a.province,a.district,a.address,a.active,a.is_demo AS isDemo,a.source,a.updated_at AS updatedAt,a.external_provider AS externalProvider,a.external_id AS externalId,a.locality,a.latitude,a.longitude,a.services,a.synced_at AS syncedAt,a.upstream_synced_at AS upstreamSyncedAt FROM agencies a JOIN carriers c ON c.id=a.carrier_id';
+  'SELECT a.id,a.carrier_id AS carrierId,a.name,a.department,a.province,a.district,a.address,a.active,a.is_demo AS isDemo,a.source,a.updated_at AS updatedAt,a.external_provider AS externalProvider,a.external_id AS externalId,a.locality,a.latitude,a.longitude,a.services,a.synced_at AS syncedAt,a.upstream_synced_at AS upstreamSyncedAt,a.source_url AS sourceUrl,a.consulted_at AS consultedAt,a.agency_reference AS reference,a.catalog_verification AS verificationStatus,a.operational_status AS operationalStatus FROM agencies a JOIN carriers c ON c.id=a.carrier_id';
 export async function agencyPage(
   c: AppContext,
   enabled?: string[],
@@ -37,6 +42,11 @@ export async function agencyPage(
   const clauses = [includeInactive ? '1=1' : 'a.active=1 AND c.active=1'];
   if (c.env.ENVIRONMENT === 'production' && !includeInactive) clauses.push('a.is_demo=0');
   const values: string[] = [];
+  if (!includeInactive) {
+    const visible = csvPublicVisibility(c.env);
+    clauses.push(visible.sql);
+    values.push(...visible.values);
+  }
   if (enabled) {
     clauses.push('a.carrier_id IN (SELECT value FROM json_each(?))');
     values.push(JSON.stringify(enabled));
@@ -129,10 +139,15 @@ export async function initialCatalog(env: Env, enabled?: string[], includeInacti
   const where = includeInactive
     ? '1=1'
     : 'a.active=1 AND c.active=1' + (env.ENVIRONMENT === 'production' ? ' AND a.is_demo=0' : '');
+  const visible = csvPublicVisibility(env);
+  const visibilityClause = includeInactive ? '' : ' AND ' + visible.sql;
   const enabledClause = enabled ? ' AND a.carrier_id IN (SELECT value FROM json_each(?))' : '';
-  const values = enabled ? [JSON.stringify(enabled)] : [];
+  const values = [
+    ...(includeInactive ? [] : visible.values),
+    ...(enabled ? [JSON.stringify(enabled)] : []),
+  ];
   const rows = await env.DB.prepare(
-    `${selection} WHERE ${where}${enabledClause} ORDER BY a.name,a.id LIMIT 50`,
+    `${selection} WHERE ${where}${visibilityClause}${enabledClause} ORDER BY a.name,a.id LIMIT 50`,
   )
     .bind(...values)
     .all();

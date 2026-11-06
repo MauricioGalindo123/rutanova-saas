@@ -19,3 +19,6 @@ playwright-report/
 
 dist-worker-staging/
 .staging-secrets*.json
+
+# Unlicensed source candidates remain local until written reuse permission.
+catalogs/review/

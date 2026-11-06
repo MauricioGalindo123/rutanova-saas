@@ -49,7 +49,11 @@ if (applying && tables.length) throw Error('STAGING_NOT_EMPTY_REQUIRES_REVIEW');
 const files = readdirSync('migrations')
   .filter((n) => /^000[1-8]_.+[.]sql$/.test(n))
   .sort();
-if (files.length !== 8) throw Error('MIGRATION_SET_UNEXPECTED');
+if (
+  files.length !== 8 ||
+  readdirSync('migrations').filter((n) => /^\d+_.+[.]sql$/.test(n)).length !== 8
+)
+  throw Error('NEW_MIGRATION_REQUIRES_EXPLICIT_REVIEW');
 const manifest = files.map((file) => ({
   file,
   sha256: createHash('sha256')

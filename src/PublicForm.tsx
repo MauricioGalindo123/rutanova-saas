@@ -819,6 +819,21 @@ export default function PublicForm() {
                           {destinations.find((agency) => agency.id === location.agencyId)?.address}
                         </div>
                       )}
+                      {selectedAgency?.sourceUrl && (
+                        <p className="public-disclaimer">
+                          Fuente:{' '}
+                          <a
+                            href={selectedAgency.sourceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Directorio del transportista
+                          </a>
+                          {selectedAgency.consultedAt
+                            ? ' · Consultado: ' + selectedAgency.consultedAt
+                            : ''}
+                        </p>
+                      )}
                       {directory.data?.catalog?.lastSyncedAt && (
                         <p className="public-disclaimer">
                           Catálogo actualizado:{' '}

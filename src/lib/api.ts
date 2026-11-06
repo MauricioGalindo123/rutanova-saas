@@ -84,6 +84,11 @@ export interface Agency {
   services?: Record<string, boolean>;
   syncedAt?: string | null;
   upstreamSyncedAt?: string | null;
+  sourceUrl?: string | null;
+  consultedAt?: string | null;
+  reference?: string;
+  verificationStatus?: string;
+  operationalStatus?: string;
 }
 export type Status = 'recibido' | 'preparacion' | 'empaquetado' | 'despachado' | 'cancelado';
 export interface Shipment {

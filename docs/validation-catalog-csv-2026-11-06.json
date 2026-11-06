@@ -1,0 +1,77 @@
+{
+  "date": "2026-11-06",
+  "sourceConsultedOn": "2026-11-05",
+  "status": "prepared-not-deployed",
+  "tests": {
+    "passed": 117,
+    "failed": 0,
+    "skipped": 0,
+    "latestDurationMs": 153567.3289,
+    "manualJsonLicenseBypassBlockedForBothCarriers": true,
+    "demoPromotionAndInactiveActivationBlocked": true
+  },
+  "browsers": {
+    "browser-check.mjs": "passed",
+    "browser-logistics-check.mjs": "passed",
+    "browser-turnstile-check.mjs": "passed",
+    "browser-delivery-cost-check.mjs": "passed",
+    "browser-csv-catalog-check.mjs": "passed",
+    "csvUiFixtures": [
+      {
+        "view": "desktop",
+        "preview": true,
+        "confirmationRequired": true,
+        "unlicensedBlocked": true,
+        "noOverflow": true
+      },
+      {
+        "view": "mobile",
+        "preview": true,
+        "confirmationRequired": true,
+        "unlicensedBlocked": true,
+        "noOverflow": true
+      }
+    ],
+    "realCsvImportAndD1CoveredByApiTests": true
+  },
+  "builds": {
+    "typecheck": true,
+    "normalClientBuild": true,
+    "stagingClientBuild": true,
+    "finalNormalWorkerDryRun": true,
+    "finalStagingWorkerDryRun": true
+  },
+  "data": [
+    {
+      "carrier": "shalom",
+      "extracted": 0,
+      "verifiedCurrent": 0,
+      "pendingReview": 0,
+      "completeLocation": 0,
+      "commercialPermission": "pendiente",
+      "reason": "Buscador público sin filas visibles en consulta de Lima. HTML inicial no incluye agencias. No se accedió a endpoints internos ni se eludió reCAPTCHA."
+    },
+    {
+      "carrier": "marvisur",
+      "extracted": 31,
+      "verifiedCurrent": 0,
+      "pendingReview": 31,
+      "completeLocation": 14,
+      "commercialPermission": "pendiente",
+      "sourceCurrentPdfDownloaded": false,
+      "indexedSourceCrawled": "Hace nueve meses según la herramienta de consulta; no fecha actual del proveedor"
+    }
+  ],
+  "commercialPermissionConfirmed": false,
+  "realCandidateFilesIgnoredByGit": true,
+  "trackingPeruRequired": false,
+  "trackingPeruActivated": false,
+  "newMigration": "0009_csv_catalog.sql",
+  "migrationAdditive": true,
+  "remoteMigrationsApplied": false,
+  "remoteCatalogImported": false,
+  "workerDeployed": false,
+  "paidServicesActivated": false,
+  "mmModified": false,
+  "staticReview": "Sin bloqueos graves restantes en permisos, licencias e históricos; la vía JSON detectada fue corregida y cubierta por API local."
+}

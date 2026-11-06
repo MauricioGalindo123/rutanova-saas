@@ -1,3 +1,4 @@
+import { CATALOG_CSV_HEADERS, catalogCsvText } from '../shared/catalog-csv.ts';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -79,6 +80,8 @@ async function api(path, { method = 'GET', data, cookie, headers = {}, raw } = {
     },
     body: raw ?? (data !== undefined ? JSON.stringify(data) : undefined),
     redirect: 'manual',
+  }).catch((error) => {
+    throw new Error('Petición local fallida: ' + method + ' ' + path, { cause: error });
   });
   const text = await response.text();
   let body;
@@ -221,6 +224,7 @@ before(
   { timeout: 180000 },
 );
 after(async () => {
+  writeFileSync(join(configDir, 'worker-output.txt'), output);
   if (worker && worker.exitCode === null) {
     // Wrangler launches a child Node process and workerd. Stop only our own tree.
     if (process.platform === 'win32')
@@ -557,6 +561,191 @@ test('superadministrador gestiona catálogo y planes sin cobrar y queda auditado
   const audit = good(await api('/api/admin/audit', { cookie: a.cookie })).body.events;
   assert.ok(audit.some((event) => event.action === 'platform.agency_import'));
   assert.ok(audit.some((event) => event.action === 'platform.subscription_update'));
+});
+test('CSV verificable: permisos, licencia, D1 real, concurrencia, procedencia y recojo sin Tracking Perú', async () => {
+  const row = {
+    transportista: 'shalom',
+    id_agencia: 'api-stable-csv',
+    origen_identificador: 'local_rutanova',
+    nombre_agencia: 'DEMO CSV API',
+    departamento: 'CSV DEPARTAMENTO',
+    provincia: 'CSV PROVINCIA',
+    distrito: '',
+    localidad: 'Localidad CSV sintética',
+    direccion: 'Dirección sintética CSV 123',
+    referencia: 'Punto de referencia sintético',
+    latitud: '',
+    longitud: '',
+    tipo_servicio: 'envio_y_recojo',
+    permite_envio: 'si',
+    permite_recojo: 'si',
+    estado_agencia: 'activa',
+    estado_verificacion: 'verificada',
+    url_fuente: 'https://example.test/agencias.csv',
+    fecha_consulta: localDate(0),
+    observaciones: 'Fixture explícito para API local',
+  };
+  const content = (data) =>
+    catalogCsvText([CATALOG_CSV_HEADERS, CATALOG_CSV_HEADERS.map((h) => data[h])]);
+  const path = '/api/admin/logistics/import-csv';
+  const data = { csv: content(row), isDemo: true, dryRun: true };
+  good(await api(path, { method: 'POST', data }), 401);
+  good(await api(path, { method: 'POST', cookie: b.cookie, data }), 403);
+  good(await api('/api/admin/logistics/csv', { cookie: b.cookie }), 403);
+  const preview = good(await api(path, { method: 'POST', cookie: a.cookie, data })).body;
+  assert.equal(preview.canImport, true);
+  const commit = {
+    ...data,
+    dryRun: false,
+    confirm: true,
+    revision: preview.revision,
+    expectedDigest: preview.digest,
+  };
+  const requests = await Promise.all([
+    api(path, { method: 'POST', cookie: a.cookie, data: commit }),
+    api(path, { method: 'POST', cookie: a.cookie, data: commit }),
+  ]);
+  assert.deepEqual(requests.map((r) => r.status).sort(), [200, 201]);
+  const imported = requests.find((r) => r.status === 201).body;
+  assert.equal(imported.applied, true);
+  const directory = good(
+    await api('/api/admin/agencies?q=DEMO%20CSV%20API', { cookie: a.cookie }),
+  ).body;
+  assert.equal(directory.total, 1);
+  const agency = directory.agencies[0];
+  assert.equal(agency.sourceUrl, row.url_fuente);
+  assert.equal(agency.consultedAt, row.fecha_consulta);
+  const form = {
+    ...payload('Cliente CSV sintético'),
+    department: 'CSV DEPARTAMENTO',
+    province: 'CSV PROVINCIA',
+    district: '',
+    agencyId: agency.id,
+  };
+  const shipment = good(await submit(a, form), 201).body;
+  const closed = { ...row, estado_agencia: 'cerrada' };
+  const checked = good(
+    await api(path, { method: 'POST', cookie: a.cookie, data: { ...data, csv: content(closed) } }),
+  ).body;
+  good(
+    await api(path, {
+      method: 'POST',
+      cookie: a.cookie,
+      data: {
+        ...commit,
+        csv: content(closed),
+        revision: checked.revision,
+        expectedDigest: checked.digest,
+      },
+    }),
+    201,
+  );
+  sql("UPDATE agencies SET active=1 WHERE id='" + agency.id + "'");
+  invalid(await submit(a, form));
+  const publicList = good(
+    await api(
+      '/api/public/' + a.tenant.slug + '/agencies?carrierId=shalom&browse=1&q=DEMO%20CSV%20API',
+    ),
+  ).body;
+  assert.equal(
+    publicList.total,
+    0,
+    'Tampoco un ID directo o active forzado puede publicar una agencia cerrada.',
+  );
+  good(await api('/api/shipments/' + shipment.shipment.id, { cookie: a.cookie }));
+  sql("UPDATE agencies SET active=0 WHERE id='" + agency.id + "'");
+  const realCsv = content({ ...row, url_fuente: 'https://shalom.com.pe/agencias' });
+  const unlicensed = good(
+    await api(path, {
+      method: 'POST',
+      cookie: a.cookie,
+      data: { csv: realCsv, isDemo: false, dryRun: true },
+    }),
+  ).body;
+  assert.equal(unlicensed.canImport, false);
+  good(
+    await api(path, {
+      method: 'POST',
+      cookie: a.cookie,
+      data: {
+        csv: realCsv,
+        isDemo: false,
+        dryRun: false,
+        confirm: true,
+        revision: unlicensed.revision,
+        expectedDigest: unlicensed.digest,
+      },
+    }),
+    403,
+  );
+  good(
+    await api('/api/admin/agencies/import', {
+      method: 'POST',
+      cookie: a.cookie,
+      data: {
+        csv: 'carrierId,name,department,province,district,address\nshalom,Sin permiso,LIMA,LIMA,LIMA,Dirección',
+        source: 'Prueba sin licencia',
+        authorized: true,
+        isDemo: false,
+      },
+    }),
+    403,
+  );
+  // Generic JSON create/update cannot bypass documentary CSV permissions either.
+  for (const carrierId of ['shalom', 'marvisur']) {
+    const agencyPath = '/api/admin/agencies';
+    const fixture = {
+      id: 'license-guard-' + carrierId,
+      carrierId,
+      name: 'DEMO guardia licencia ' + carrierId,
+      department: 'GUARD DEPARTAMENTO',
+      province: 'GUARD PROVINCIA',
+      district: 'GUARD DISTRITO',
+      address: 'Dirección sintética para probar permisos 456',
+      source: 'Fixture sintético de seguridad local',
+      active: true,
+      isDemo: false,
+    };
+    const denied = good(
+      await api(agencyPath, { method: 'POST', cookie: a.cookie, data: fixture }),
+      403,
+    );
+    assert.equal(denied.body.code, 'CSV_LICENSE_REQUIRED');
+    good(
+      await api(agencyPath, {
+        method: 'POST',
+        cookie: a.cookie,
+        data: { ...fixture, active: false },
+      }),
+      201,
+    );
+    const itemPath = agencyPath + '/' + fixture.id;
+    good(await api(itemPath, { method: 'PATCH', cookie: a.cookie, data: { active: true } }), 403);
+    good(
+      await api(itemPath, {
+        method: 'PATCH',
+        cookie: a.cookie,
+        data: { active: true, isDemo: true },
+      }),
+    );
+    good(await api(itemPath, { method: 'PATCH', cookie: a.cookie, data: { isDemo: false } }), 403);
+    const directory = good(
+      await api(agencyPath + '?q=' + encodeURIComponent(fixture.name), { cookie: a.cookie }),
+    ).body;
+    assert.equal(directory.total, 1);
+    assert.equal(
+      directory.agencies[0].isDemo,
+      true,
+      'El PATCH rechazado conserva el carácter DEMO.',
+    );
+    good(await api(itemPath, { method: 'PATCH', cookie: a.cookie, data: { active: false } }));
+    good(await api(itemPath, { method: 'PATCH', cookie: a.cookie, data: { isDemo: false } }));
+    good(await api(itemPath, { method: 'PATCH', cookie: a.cookie, data: { active: true } }), 403);
+  }
+  assert.equal(
+    good(await api('/api/admin/logistics', { cookie: a.cookie })).body.configured,
+    false,
+  );
 });
 test('colaboradores solo acceden a funciones autorizadas y se pueden desactivar', async () => {
   const created = good(

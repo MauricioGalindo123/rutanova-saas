@@ -1,0 +1,111 @@
+{
+  "consultedOn": "2026-11-05",
+  "timeZone": "America/Lima",
+  "scope": "Selección manual parcial de la copia indexada oficial de Marvisur; NO catálogo vigente completo",
+  "carriers": [
+    {
+      "carrier": "shalom",
+      "extracted": 0,
+      "verifiedCurrent": 0,
+      "pendingReview": 0,
+      "completeLocation": 0,
+      "commercialPermission": "pendiente",
+      "reason": "Buscador público sin filas visibles en consulta de Lima. HTML inicial no incluye agencias. No se accedió a endpoints internos ni se eludió reCAPTCHA."
+    },
+    {
+      "carrier": "marvisur",
+      "extracted": 31,
+      "verifiedCurrent": 0,
+      "pendingReview": 31,
+      "completeLocation": 14,
+      "commercialPermission": "pendiente",
+      "sourceCurrentPdfDownloaded": false,
+      "indexedSourceCrawled": "Hace nueve meses según la herramienta de consulta; no fecha actual del proveedor"
+    }
+  ],
+  "quality": {
+    "exactDuplicatesInDeliveredCsv": 0,
+    "unknownDistrict": 5,
+    "incompleteDepartmentOrProvince": 16,
+    "incompleteAddress": 0,
+    "coordinatesMissing": 31,
+    "operationalStatusUnknown": 31,
+    "confirmedClosed": 0,
+    "pickupDocumentedInIndexedSource": 5,
+    "pickupUnknown": 26,
+    "issueCounts": {
+      "GEOGRAPHY_INCOMPLETE": 16,
+      "PICKUP_UNKNOWN": 26,
+      "OPERATION_UNKNOWN": 31,
+      "VERIFICATION_PENDING": 31,
+      "DISTRICT_UNKNOWN": 5
+    }
+  },
+  "sources": [
+    {
+      "name": "shalom-agencias",
+      "url": "https://shalom.com.pe/agencias",
+      "finalUrl": "https://shalom.com.pe/agencias",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "isPdf": false,
+      "bytes": 3666,
+      "sha256": "da709b4dd18fcde84d1f7775b5825e33fe5fe5b2bc45b81ee9d60d87953932fd",
+      "title": "Shalom Envíos a todo el Perú",
+      "queriedAt": "2026-11-05T23:49:14.821Z"
+    },
+    {
+      "name": "shalom-robots",
+      "url": "https://shalom.com.pe/robots.txt",
+      "finalUrl": "https://shalom.com.pe/robots.txt",
+      "status": 200,
+      "contentType": "text/plain; charset=utf-8",
+      "isPdf": false,
+      "bytes": 23,
+      "sha256": "eaeaa8d3511d1622227d89707d995b8b1f0902f5b86fdbe58882d1cef260d4d7",
+      "title": null,
+      "queriedAt": "2026-11-05T23:49:14.937Z"
+    },
+    {
+      "name": "marvisur-directorio",
+      "url": "https://expresomarvisur.com/assets/pdf/DIRECTORIO-ACTUALIZADO-AGOSTO.pdf",
+      "finalUrl": "https://expresomarvisur.com/assets/pdf/DIRECTORIO-ACTUALIZADO-AGOSTO.pdf",
+      "status": 200,
+      "contentType": "text/html",
+      "isPdf": false,
+      "bytes": 15782,
+      "sha256": "2870492670a8c09c3cb6b9e344df7795a7996913ff3621fc02352083958dc782",
+      "title": "Expreso Marvisur | Transporte y Logística a Nivel Nacional en Perú",
+      "queriedAt": "2026-11-05T23:49:15.916Z"
+    },
+    {
+      "name": "marvisur-robots",
+      "url": "https://expresomarvisur.com/robots.txt",
+      "finalUrl": "https://expresomarvisur.com/robots.txt",
+      "status": 200,
+      "contentType": "text/plain",
+      "isPdf": false,
+      "bytes": 135,
+      "sha256": "e1ff372f10aa850357e94490c58f50c360b7d19224448f1194d85d07dd81212e",
+      "title": null,
+      "queriedAt": "2026-11-05T23:49:16.470Z"
+    }
+  ],
+  "limitations": [
+    "Shalom no proporcionó registros legibles mediante HTML o la búsqueda pública observada; el archivo Shalom es solo una plantilla con cero filas.",
+    "El PDF Marvisur solicitado devolvió HTML por HTTP actual. Se transcribió una selección de oficinas físicas con domicilio desde su copia indexada pública; no se descargó un PDF vigente.",
+    "Las listas Envíos a y los mapas se excluyeron: no identifican oficinas físicas independientes.",
+    "Los puntos listados para envío no se marcaron automáticamente como habilitados para recojo; servicio desconocido permanece desconocido.",
+    "Las secciones de direcciones y destinos reiteran oficinas de Lima. Cada oficina seleccionada figura una sola vez; las agencias distintas de Juliaca mantienen IDs separados.",
+    "No se completó geografía usando suposiciones o geocodificación. Callao y Barrios Altos no se promovieron por suposición a provincia/distrito/departamento.",
+    "Los encabezados de La Oroya y Huancayo coexisten con distritos postales distintos en sus direcciones; se conservaron los valores explícitos.",
+    "No hay comparación válida contra un directorio actual íntegro ni evidencia de cobertura nacional completa.",
+    "Un robots Allow no concede derechos comerciales. No se encontró licencia explícita de reutilización; se necesita autorización escrita."
+  ],
+  "candidateFiles": ["shalom_agencias.csv", "marvisur_agencias.csv", "agencias_rutanova.csv"],
+  "utf8Bom": true,
+  "commercialUseAuthorized": false,
+  "remoteImportPerformed": false,
+  "workerDeployed": false,
+  "trackingPeruActivated": false
+}

@@ -1,3 +1,4 @@
+import CsvCatalogImportPanel from './CsvCatalogImportPanel';
 import { useEffect, useRef, useState } from 'react';
 import { api, json } from './lib/api';
 import { Notice, useLoad } from './components';
@@ -92,65 +93,68 @@ export default function LogisticsCatalogPanel() {
     }
   }
   return (
-    <div className="section-card">
-      <h3>Sincronización de agencias</h3>
-      <p>
-        Tracking Perú es un proveedor independiente. Solo se publica una actualización cuando se
-        reciben y validan todas sus páginas. No crea guías ni contrata transporte.
-      </p>
-      {catalog.error && <Notice kind="error">{catalog.error}</Notice>}
-      {catalog.data && !catalog.data.configured && (
-        <Notice>
-          Integración preparada, sin activar. Faltan{' '}
-          {!catalog.data.keyConfigured ? 'la clave privada del proveedor' : ''}
-          {!catalog.data.keyConfigured && !catalog.data.cacheApproved ? ' y ' : ''}
-          {!catalog.data.cacheApproved
-            ? 'la autorización documentada de almacenamiento y uso del catálogo'
-            : ''}
-          . El operador debe completar estos requisitos de forma segura.
-        </Notice>
-      )}
-      <div className="button-row">
-        {['shalom', 'marvisur'].map((carrier) => (
-          <button
-            type="button"
-            className="button secondary small"
-            key={carrier}
-            disabled={busy || !catalog.data?.configured}
-            onClick={() => sync(carrier)}
-          >
-            Sincronizar {carrier === 'shalom' ? 'Shalom' : 'Marvisur'}
-          </button>
-        ))}
-        {busy && (
-          <button
-            type="button"
-            className="text-link"
-            onClick={() => {
-              stop.current = true;
-              setMessage('Sincronización pausada. Puedes continuar con el mismo botón.');
-            }}
-          >
-            Pausar al terminar esta página
-          </button>
-        )}
-      </div>
-      {message && <Notice>{message}</Notice>}
-      {error && <Notice kind="error">{error}</Notice>}
-      {catalog.data?.counts.map((row) => (
-        <p key={row.carrierId}>
-          {row.carrierId}: {row.active} agencias activas ·{' '}
-          {row.syncedAt
-            ? new Date(row.syncedAt).toLocaleString('es-PE', { timeZone: 'America/Lima' })
-            : 'Sin sincronización verificada'}
+    <>
+      <CsvCatalogImportPanel />
+      <div className="section-card">
+        <h3>Sincronización de agencias</h3>
+        <p>
+          Tracking Perú es un proveedor independiente. Solo se publica una actualización cuando se
+          reciben y validan todas sus páginas. No crea guías ni contrata transporte.
         </p>
-      ))}
-      {catalog.data?.runs.slice(0, 3).map((run) => (
-        <small className="cell-sub" key={run.id}>
-          {run.carrierId}: {run.status} · {run.received}/{run.expectedTotal ?? '—'}
-          {run.errorCode ? ' · ' + run.errorCode : ''}
-        </small>
-      ))}
-    </div>
+        {catalog.error && <Notice kind="error">{catalog.error}</Notice>}
+        {catalog.data && !catalog.data.configured && (
+          <Notice>
+            Integración preparada, sin activar. Faltan{' '}
+            {!catalog.data.keyConfigured ? 'la clave privada del proveedor' : ''}
+            {!catalog.data.keyConfigured && !catalog.data.cacheApproved ? ' y ' : ''}
+            {!catalog.data.cacheApproved
+              ? 'la autorización documentada de almacenamiento y uso del catálogo'
+              : ''}
+            . El operador debe completar estos requisitos de forma segura.
+          </Notice>
+        )}
+        <div className="button-row">
+          {['shalom', 'marvisur'].map((carrier) => (
+            <button
+              type="button"
+              className="button secondary small"
+              key={carrier}
+              disabled={busy || !catalog.data?.configured}
+              onClick={() => sync(carrier)}
+            >
+              Sincronizar {carrier === 'shalom' ? 'Shalom' : 'Marvisur'}
+            </button>
+          ))}
+          {busy && (
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => {
+                stop.current = true;
+                setMessage('Sincronización pausada. Puedes continuar con el mismo botón.');
+              }}
+            >
+              Pausar al terminar esta página
+            </button>
+          )}
+        </div>
+        {message && <Notice>{message}</Notice>}
+        {error && <Notice kind="error">{error}</Notice>}
+        {catalog.data?.counts.map((row) => (
+          <p key={row.carrierId}>
+            {row.carrierId}: {row.active} agencias activas ·{' '}
+            {row.syncedAt
+              ? new Date(row.syncedAt).toLocaleString('es-PE', { timeZone: 'America/Lima' })
+              : 'Sin sincronización verificada'}
+          </p>
+        ))}
+        {catalog.data?.runs.slice(0, 3).map((run) => (
+          <small className="cell-sub" key={run.id}>
+            {run.carrierId}: {run.status} · {run.received}/{run.expectedTotal ?? '—'}
+            {run.errorCode ? ' · ' + run.errorCode : ''}
+          </small>
+        ))}
+      </div>
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import { csvPublicVisibility } from './csv-catalog.ts';
 import { agencyPage } from './catalog';
 import { submissionProtection, verifySubmission, protectPublicQuota } from './public-protection';
 import { CONSENT_VERSION } from './privacy';
@@ -73,10 +74,17 @@ export async function validateAgency(
   if (!data.carrierId || !data.agencyId) fail(422, 'Selecciona transportista y agencia.');
   if (!(JSON.parse(tenant.enabled_carriers) as string[]).includes(data.carrierId))
     fail(422, 'Transportista no habilitado.');
+  const csvVisible = csvPublicVisibility(c.env);
   const agency = await c.env.DB.prepare(
-    'SELECT a.department,a.province,a.district FROM agencies a JOIN carriers c ON c.id=a.carrier_id WHERE a.id=? AND a.carrier_id=? AND a.active=1 AND c.active=1 AND (?=0 OR a.is_demo=0)',
+    'SELECT a.department,a.province,a.district FROM agencies a JOIN carriers c ON c.id=a.carrier_id WHERE a.id=? AND a.carrier_id=? AND a.active=1 AND c.active=1 AND (?=0 OR a.is_demo=0) AND ' +
+      csvVisible.sql,
   )
-    .bind(data.agencyId, data.carrierId, Number(c.env.ENVIRONMENT === 'production'))
+    .bind(
+      data.agencyId,
+      data.carrierId,
+      Number(c.env.ENVIRONMENT === 'production'),
+      ...csvVisible.values,
+    )
     .first<{ department: string; province: string; district: string }>();
   if (
     !agency ||
