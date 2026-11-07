@@ -1,3 +1,4 @@
+import { trackingPickupVisibility } from './logistics.ts';
 import { csvPublicVisibility } from './csv-catalog.ts';
 import type { Env } from './types';
 import type { AppContext } from './lib';
@@ -8,6 +9,9 @@ export async function getCarriers(env: Env, enabled?: string[], includeInactive 
     where.push(
       'EXISTS(SELECT 1 FROM agencies a WHERE a.carrier_id=carriers.id AND a.active=1 AND a.is_demo=0 AND ' +
         csvPublicVisibility(env).sql +
+        ' AND ' +
+        trackingPickupVisibility +
+        " AND (a.external_provider IS NULL OR a.external_provider<>'tracking-peru-direct')" +
         ')',
     );
   if (env.ENVIRONMENT === 'production' && !includeInactive)
@@ -44,7 +48,11 @@ export async function agencyPage(
   const values: string[] = [];
   if (!includeInactive) {
     const visible = csvPublicVisibility(c.env);
-    clauses.push(visible.sql);
+    clauses.push(
+      visible.sql,
+      trackingPickupVisibility,
+      "(a.external_provider IS NULL OR a.external_provider<>'tracking-peru-direct')",
+    );
     values.push(...visible.values);
   }
   if (enabled) {
@@ -140,7 +148,13 @@ export async function initialCatalog(env: Env, enabled?: string[], includeInacti
     ? '1=1'
     : 'a.active=1 AND c.active=1' + (env.ENVIRONMENT === 'production' ? ' AND a.is_demo=0' : '');
   const visible = csvPublicVisibility(env);
-  const visibilityClause = includeInactive ? '' : ' AND ' + visible.sql;
+  const visibilityClause = includeInactive
+    ? ''
+    : ' AND ' +
+      visible.sql +
+      ' AND ' +
+      trackingPickupVisibility +
+      " AND (a.external_provider IS NULL OR a.external_provider<>'tracking-peru-direct')";
   const enabledClause = enabled ? ' AND a.carrier_id IN (SELECT value FROM json_each(?))' : '';
   const values = [
     ...(includeInactive ? [] : visible.values),

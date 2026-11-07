@@ -21,7 +21,7 @@ export default function FulfillmentCalendar({
   onUnavailable?: (reason: string) => void;
 }) {
   const id = useId();
-  const today = limaNow(now).date;
+  const today = limaNow(now, schedule.timeZone || 'America/Lima').date;
   const calendar = useRef<HTMLDivElement>(null);
   const [focusDate, setFocusDate] = useState('');
   const [navigationMessage, setNavigationMessage] = useState('');
@@ -113,7 +113,7 @@ export default function FulfillmentCalendar({
         {delivery
           ? 'Entrega programada por el negocio, sujeta a confirmación.'
           : 'Es la fecha de entrega del paquete a la transportista; no es la fecha de llegada a destino.'}{' '}
-        Zona horaria: Lima.
+        Zona horaria: {schedule.timeZone || 'America/Lima'}.
       </small>
       {open && (
         <div

@@ -1,6 +1,7 @@
+import { LabelOutput } from './LabelOutput';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Printer, Download, Check, CreditCard, LockKeyhole, BarChart3 } from 'lucide-react';
+import { Download, Check, CreditCard, LockKeyhole, BarChart3 } from 'lucide-react';
 import {
   Badge,
   Empty,
@@ -86,8 +87,8 @@ export function LabelsPage() {
         ) : (
           <>
             <Notice>
-              Estas etiquetas no son guías oficiales de transporte. La impresión y la opción Guardar
-              como PDF se realizan desde el navegador.
+              Estas etiquetas no son guías oficiales de transporte. Puedes descargar PDF térmico o
+              A4 desde este navegador.
             </Notice>
             {err && <Notice kind="error">{err}</Notice>}
             <section className="panel">
@@ -216,57 +217,10 @@ export function LabelsPage() {
             <Notice kind="success">
               {prepared.shipments.length} etiquetas listas para imprimir.
             </Notice>
-            <button className="button" onClick={() => window.print()}>
-              <Printer size={17} />
-              Imprimir / Guardar PDF
-            </button>
           </div>
         )}
       </div>
-      {prepared && (
-        <section id="label-print" className="label-print">
-          {prepared.shipments.map((s) => (
-            <article className="shipping-label" key={s.id}>
-              <div className="label-heading">
-                <strong>RutaNova</strong>
-                <span>{s.reference}</span>
-              </div>
-              <small>REMITENTE</small>
-              <h3>{prepared.tenant.name}</h3>
-              <p>{prepared.tenant.senderAddress || 'Dirección del remitente no configurada'}</p>
-              <p>{prepared.tenant.phone}</p>
-              <hr />
-              <small>DESTINATARIO</small>
-              <h2>{s.recipientName}</h2>
-              <p>Tel. {s.phone}</p>
-              <p>
-                {s.department} / {s.province} / {s.district}
-              </p>
-              <div className="label-carrier">
-                <strong>
-                  {s.deliveryMethod === 'delivery' ? 'Delivery propio' : s.carrierName}
-                </strong>
-                <span>
-                  {s.deliveryMethod === 'delivery' ? 'Zona: ' + s.district : s.agencyName}
-                </span>
-              </div>
-              <p>
-                {s.deliveryMethod === 'delivery'
-                  ? 'Entrega programada: '
-                  : 'Despacho a transportista: '}
-                {formatScheduledDate(s.scheduledDate)}
-              </p>
-              {s.deliveryAddress && <p>Dirección: {s.deliveryAddress}</p>}
-              {s.deliveryReference && <p>Referencia: {s.deliveryReference}</p>}
-              {s.deliveryFeeCents != null && (
-                <p>Tarifa: S/ {(s.deliveryFeeCents / 100).toFixed(2)}</p>
-              )}
-              {s.notes && <p>Observaciones: {s.notes}</p>}
-              <footer>{prepared.disclaimer}</footer>
-            </article>
-          ))}
-        </section>
-      )}
+      {prepared && <LabelOutput prepared={prepared} />}
     </>
   );
 }
@@ -281,11 +235,15 @@ export function ExportsPage() {
     setBusy(true);
     setError('');
     setDone(false);
+    const format =
+      (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'xlsx' ? 'xlsx' : 'csv';
     const params = new URLSearchParams(
       Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>,
     );
     try {
-      const r = await fetch('/api/exports/shipments.csv?' + params, { credentials: 'include' });
+      const r = await fetch('/api/exports/shipments.' + format + '?' + params, {
+        credentials: 'include',
+      });
       if (!r.ok) {
         const b = await r.json();
         throw new Error(b.error || 'No se pudo exportar');
@@ -293,7 +251,13 @@ export function ExportsPage() {
       const url = URL.createObjectURL(await r.blob());
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'rutanova-envios.csv';
+      a.download =
+        'rutanova-envios-' +
+        session!.tenant.slug +
+        '-' +
+        new Date().toISOString().slice(0, 10) +
+        '.' +
+        format;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setDone(true);
@@ -308,7 +272,7 @@ export function ExportsPage() {
       <PageTitle
         eyebrow="TUS DATOS, A MANO"
         title="Exportaciones"
-        description="Descarga tus registros en CSV, compatible con hojas de cálculo."
+        description="Descarga tus registros en Excel o CSV, con los filtros que necesites."
       />
       {!session!.subscription.active ||
       !session!.subscription.features.includes('exports') ||
@@ -327,7 +291,7 @@ export function ExportsPage() {
             {error && <Notice kind="error">{error}</Notice>}
             {done && (
               <Notice kind="success">
-                Archivo CSV generado. Revisa las descargas de tu navegador.
+                Archivo generado. Revisa las descargas de tu navegador.
               </Notice>
             )}
             <div className="form-grid">
@@ -360,6 +324,16 @@ export function ExportsPage() {
                   ))}
                 </select>
               </Field>
+              <Field label="Agencia">
+                <input name="agency" maxLength={160} placeholder="Nombre de agencia" />
+              </Field>
+              <Field label="Destino">
+                <input
+                  name="destination"
+                  maxLength={200}
+                  placeholder="Departamento, provincia, distrito o dirección"
+                />
+              </Field>
               <Field label="Transportista">
                 <select name="carrierId">
                   <option value="">Todos los transportistas</option>
@@ -376,7 +350,11 @@ export function ExportsPage() {
               elimínalo cuando deje de ser necesario. No es un formato de carga oficial de
               transportistas.
             </Notice>
-            <button className="button" disabled={busy}>
+            <button className="button" value="xlsx" disabled={busy}>
+              <Download size={17} />
+              {busy ? 'Generando…' : 'Descargar Excel (.xlsx)'}
+            </button>
+            <button className="button secondary" value="csv" disabled={busy}>
               <Download size={17} />
               {busy ? 'Generando…' : 'Descargar CSV'}
             </button>

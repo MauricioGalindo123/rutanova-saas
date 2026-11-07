@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { ArrowRight, ArrowLeft, Check, ShieldCheck, Eye, EyeOff, Route } from 'lucide-react';
 import { Logo, Field, Notice } from './components';
 import { api, json, ApiError } from './lib/api';
@@ -12,6 +12,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
   const [verificationEmail, setVerificationEmail] = useState('');
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { refresh } = useAuth();
   const title =
     mode === 'register'
@@ -47,7 +48,13 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
           body: json({ email: d.email, password: d.password }),
         });
         await refresh();
-        navigate('/app');
+        const target = location.state?.returnTo;
+        navigate(
+          typeof target === 'string' && /^\/app(?:\/|\?|$)/.test(target) && !target.includes('\\')
+            ? target
+            : '/app',
+          { replace: true },
+        );
       } else if (mode === 'forgot') {
         await api('/api/auth/request-password-reset', {
           method: 'POST',
@@ -65,7 +72,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
       }
     } catch (e) {
       setError((e as Error).message);
-      if (e instanceof ApiError && (e.code === 'EMAIL_NOT_VERIFIED' || e.status === 403))
+      if (
+        e instanceof ApiError &&
+        mode === 'login' &&
+        (e.status === 401 || e.code === 'EMAIL_NOT_VERIFIED' || e.status === 403)
+      )
         setVerificationEmail(String(d.email || ''));
     } finally {
       setBusy(false);
@@ -337,7 +348,7 @@ export function EmailVerificationPage() {
               ? 'Ya puedes iniciar sesión y acceder a tu negocio.'
               : deliveryPending
                 ? 'Tu cuenta quedó registrada. El envío del enlace de activación está pendiente de habilitación por el operador. No necesitas repetir el registro.'
-                : 'Revisa tu bandeja de entrada y abre el enlace de activación. Tu negocio conserva sus datos mientras completas este paso.'}
+                : 'Si corresponde, recibirás instrucciones de activación. Revisa también spam; no se inicia sesión antes de verificar el correo.'}
           </p>
           {verified ? (
             <Link className="button full" to="/login">

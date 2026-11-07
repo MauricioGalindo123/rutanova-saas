@@ -1,0 +1,214 @@
+.rn-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.rn-view-switch {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  gap: 6px;
+  padding: 12px 24px;
+}
+.rn-view-switch button[aria-pressed='true'],
+.rn-view-switch button[aria-pressed='true']:hover {
+  background: var(--ink, #111827);
+  color: #fff;
+}
+.rn-board {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  padding: 16px 24px 24px;
+  align-items: flex-start;
+}
+.rn-board-column {
+  flex: 0 0 280px;
+  min-width: 0;
+  background: #f5f6f8;
+  border: 1px solid #e4e6eb;
+  border-radius: 12px;
+  padding: 12px;
+}
+.rn-board-column h2 {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+  margin: 0 0 14px;
+}
+.rn-board-column h2 span {
+  font-variant-numeric: tabular-nums;
+}
+.rn-shipment-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  padding: 14px;
+  margin-bottom: 12px;
+  background: #fff;
+  border: 1px solid #e0e3e8;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.rn-shipment-card p {
+  margin: 0;
+  font-size: 13px;
+}
+.rn-shipment-card small {
+  color: #606979;
+}
+.rn-card-top {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.rn-card-top button {
+  min-width: 0;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rn-card-top input {
+  flex-shrink: 0;
+}
+.rn-column-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.rn-urgency {
+  color: #9a3412;
+  background: #fff1e6;
+  border-radius: 5px;
+  padding: 4px 7px;
+  font-size: 12px;
+  align-self: flex-start;
+}
+.rn-board-column.is-drag-over {
+  outline: 2px solid #f97316;
+  outline-offset: 2px;
+}
+.rn-bell {
+  position: relative;
+}
+.rn-bell > span {
+  position: absolute;
+  right: -6px;
+  top: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 3px;
+  border-radius: 20px;
+  background: #c2410c;
+  color: #fff;
+  font-size: 10px;
+  display: grid;
+  place-items: center;
+}
+.rn-notifications article {
+  padding: 16px 0;
+  border-bottom: 1px solid #e4e6eb;
+}
+.rn-notifications article.is-unread {
+  border-left: 3px solid #f97316;
+  padding-left: 12px;
+}
+.rn-notifications p {
+  margin: 8px 0;
+}
+.public-help {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.business-top-name {
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.filters input[aria-label='Filtrar por agencia'],
+.filters input[aria-label='Filtrar por destino'] {
+  min-width: 140px;
+  width: 160px;
+}
+@media (max-width: 640px) {
+  .rn-board {
+    padding: 12px;
+    gap: 12px;
+    scroll-snap-type: x proximity;
+  }
+  .rn-board-column {
+    flex-basis: min(300px, calc(100vw - 64px));
+    scroll-snap-align: start;
+  }
+  .rn-view-switch {
+    padding: 12px;
+  }
+  .filters input[aria-label='Filtrar por agencia'],
+  .filters input[aria-label='Filtrar por destino'] {
+    width: 100%;
+  }
+  .business-top-name {
+    font-size: 17px;
+  }
+  .public-help {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+/* Keep long columns usable while the other drop targets remain on screen. */
+.rn-board-column {
+  height: min(70vh, 760px);
+  max-height: min(76vh, 850px);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+}
+.rn-board-column h2 {
+  position: sticky;
+  top: -12px;
+  z-index: 1;
+  background: #f5f6f8;
+  padding: 12px 0;
+  margin-top: -12px;
+}
+.rn-drag-handle {
+  cursor: grab;
+  flex-shrink: 0;
+  width: 28px;
+  min-width: 28px;
+}
+.rn-drag-handle:active {
+  cursor: grabbing;
+}
+.rn-card-top .row-button {
+  flex: 1;
+}
+@media (max-width: 640px) {
+  .rn-view-switch {
+    flex-wrap: wrap;
+  }
+  .rn-board-column {
+    max-height: 70vh;
+  }
+}
+
+.rn-view-switch .button {
+  max-width: 100%;
+  white-space: normal;
+}
+.rn-card-top .row-button {
+  min-width: 0;
+  white-space: normal;
+  align-items: flex-start;
+}
+.rn-card-top .row-button strong,
+.rn-card-top .row-button small {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

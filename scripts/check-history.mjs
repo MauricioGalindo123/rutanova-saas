@@ -14,9 +14,13 @@ for (const file of ['.dev.vars', '.dev.vars.staging']) {
     'BETTER_AUTH_SECRET',
     'TURNSTILE_SECRET_KEY',
     'EMAIL_API_TOKEN',
+    'TRACKING_PERU_API_KEY',
     'STAGING_HTTP_PASSWORD',
+    'STAGING_APP_TEST_PASSWORD',
+    'STAGING_APP_TEST_PASSWORD_NEXT',
+    'DEMO_SESSION_SECRET',
   ])
-    if (values[name] && values[name].length >= 20) privateValues.push(values[name]);
+    if (values[name] && values[name].length >= 8) privateValues.push(values[name]);
 }
 const commits = git(['rev-list', '--all']).trim().split('\n').filter(Boolean);
 const seen = new Set();

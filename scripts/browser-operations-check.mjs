@@ -1,0 +1,817 @@
+import { chromium, expect } from '@playwright/test';
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { resolve, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { PDFDocument } from 'pdf-lib';
+import QRCode from 'qrcode';
+import { unzipSync, strFromU8 } from 'fflate';
+import { defaultFulfillment } from '../shared/fulfillment.ts';
+
+const root = resolve(import.meta.dirname, '..');
+const base = process.env.RUTANOVA_BASE_URL || 'http://127.0.0.1:5180';
+const baseUrl = new URL(base);
+assert.ok(['localhost', '127.0.0.1'].includes(baseUrl.hostname), 'LOCAL_SYNTHETIC_ONLY');
+assert.ok(['http:', 'https:'].includes(baseUrl.protocol) && !baseUrl.username && !baseUrl.password);
+const configPath = process.env.RUTANOVA_TEST_CONFIG;
+const statePath = process.env.RUTANOVA_TEST_STATE;
+assert.ok(
+  configPath && statePath,
+  'Requiere el entorno aislado de browser-full-check y sus rutas de configuración/estado.',
+);
+const config = JSON.parse(readFileSync(configPath, 'utf8'));
+assert.equal(config.name, 'rutanova-browser-local');
+assert.equal(config.vars.ENVIRONMENT, 'development');
+assert.equal(config.d1_databases.length, 1);
+assert.equal(config.d1_databases[0].database_id, '00000000-0000-0000-0000-000000000098');
+assert.equal(config.d1_databases[0].database_name, 'rutanova-browser-db');
+assert.equal(new URL(config.vars.APP_ORIGIN).origin, baseUrl.origin);
+assert.ok(!config.vars.TRACKING_PERU_API_KEY && !config.vars.EMAIL_API_TOKEN);
+mkdirSync(join(root, 'test-results'), { recursive: true });
+mkdirSync(join(root, '.local-backups'), { recursive: true });
+const report = {
+  localOnly: true,
+  realBackendAndD1: true,
+  syntheticTenants: 2,
+  realProviderRequests: 0,
+  realMessagesSent: 0,
+  localPlanFixtures: true,
+  cases: [],
+  passed: false,
+};
+let browser;
+let activePage;
+let phase = 'launch';
+const errors = [];
+const password = 'Synthetic_Operations_RutaNova_2026!';
+const run = randomUUID();
+
+async function check(response, status = 200) {
+  assert.equal(response.status(), status, `HTTP inesperado en ${new URL(response.url()).pathname}`);
+  return response.json();
+}
+function date(offset = 1) {
+  const result = new Date(Date.now() - 5 * 60 * 60 * 1000);
+  result.setUTCDate(result.getUTCDate() + offset);
+  return result.toISOString().slice(0, 10);
+}
+async function contextFor(index) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  await context.setExtraHTTPHeaders({ 'CF-Connecting-IP': `198.18.210.${index}` });
+  context.on('page', (page) => page.on('pageerror', (error) => errors.push(error.message)));
+  await context.route('**/*', (route) => {
+    const target = new URL(route.request().url());
+    if (['localhost', '127.0.0.1'].includes(target.hostname)) return route.continue();
+    report.realProviderRequests++;
+    return route.abort();
+  });
+  return context;
+}
+async function register(index, letter) {
+  const context = await contextFor(index);
+  const email = `operations-${run}-${letter.toLowerCase()}@example.test`;
+  await check(
+    await context.request.post(base + '/api/register', {
+      headers: { Origin: baseUrl.origin },
+      data: {
+        name: 'Operador sintético ' + letter,
+        businessName: 'Operaciones sintéticas ' + letter,
+        phone: '999111222',
+        email,
+        password,
+        termsAccepted: true,
+      },
+    }),
+    201,
+  );
+  const mailbox = await check(await context.request.get(base + '/api/dev/mail'));
+  const activation = mailbox.messages.find(
+    (item) => item.recipient === email && new URL(item.url).pathname === '/api/auth/verify-email',
+  );
+  assert.ok(activation, 'Debe emitirse la activación local.');
+  const url = new URL(activation.url);
+  await context.request.get(base + url.pathname + url.search);
+  await check(
+    await context.request.post(base + '/api/auth/sign-in/email', {
+      headers: { Origin: baseUrl.origin },
+      data: { email, password },
+    }),
+  );
+  return { context, email, ...(await check(await context.request.get(base + '/api/me'))) };
+}
+function fixtureUuid(id) {
+  assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+  return id;
+}
+function localFixtureSql(sql) {
+  const result = spawnSync(
+    process.execPath,
+    [
+      join(root, 'node_modules/wrangler/bin/wrangler.js'),
+      'd1',
+      'execute',
+      'rutanova-browser-db',
+      '--local',
+      '--config',
+      resolve(configPath),
+      '--persist-to',
+      resolve(statePath),
+      '--command',
+      sql,
+    ],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 60_000,
+      env: {
+        ...process.env,
+        WRANGLER_SEND_METRICS: 'false',
+        CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+      },
+    },
+  );
+  assert.equal(
+    result.status,
+    0,
+    'No se pudo preparar el fixture sintético en la D1 local aislada.',
+  );
+}
+function setSyntheticPlans(owners) {
+  const ids = owners.map((owner) => fixtureUuid(owner.tenant.id));
+  // Only tenants just created by this invocation in the disposable local D1.
+  localFixtureSql(
+    `UPDATE subscriptions SET plan_id='empresa' WHERE tenant_id IN (${ids.map((id) => `'${id}'`).join(',')});`,
+  );
+}
+function seedNotifications(fixtures) {
+  const at = new Date().toISOString(),
+    target = new Date(Date.now() + 24 * 3600_000).toISOString();
+  const statements = fixtures.map(({ owner, shipment }) => {
+    const notificationId = randomUUID();
+    fixtureUuid(owner.tenant.id);
+    fixtureUuid(shipment.id);
+    fixtureUuid(notificationId);
+    // The INSERT cannot attach an event to an order from a different tenant.
+    owner.notificationId = notificationId;
+    return `INSERT INTO notifications(id,tenant_id,shipment_id,kind,target_at,created_at) SELECT '${notificationId}',tenant_id,id,'dispatch:24','${target}','${at}' FROM shipments WHERE id='${shipment.id}' AND tenant_id='${owner.tenant.id}';`;
+  });
+  localFixtureSql(statements.join('\n'));
+}
+async function configure(owner, letter, color) {
+  const fulfillment = defaultFulfillment();
+  fulfillment.delivery.enabled = true;
+  fulfillment.delivery.zones = [
+    {
+      id: 'synthetic-miraflores',
+      department: 'LIMA',
+      province: 'LIMA',
+      district: 'MIRAFLORES',
+      feeCents: null,
+    },
+  ];
+  await check(
+    await owner.context.request.patch(base + '/api/tenant', {
+      headers: { Origin: baseUrl.origin },
+      data: { fulfillment },
+    }),
+  );
+  const page = await owner.context.newPage();
+  activePage = page;
+  await page.goto(base + '/app/configuracion');
+  await page.getByRole('heading', { name: 'Configuración del negocio', exact: true }).waitFor();
+  owner.businessName = 'Marca sintética ' + letter;
+  owner.publicEmail = `contacto-${letter.toLowerCase()}@example.test`;
+  owner.senderAddress = 'Dirección sintética del negocio ' + letter + ' 123';
+  owner.color = color;
+  await page.getByLabel('Nombre comercial', { exact: true }).fill(owner.businessName);
+  await page.getByLabel('Correo público (opcional)', { exact: true }).fill(owner.publicEmail);
+  await page.getByLabel('Dirección del remitente', { exact: true }).fill(owner.senderAddress);
+  await page
+    .getByLabel('Mostrar la dirección del remitente como contacto público', { exact: true })
+    .check();
+  await page.getByRole('button', { name: 'Guardar configuración', exact: true }).click();
+  await page.getByText('La configuración de tu negocio fue guardada.', { exact: true }).waitFor();
+  const png = await page.evaluate((background) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 120;
+    canvas.height = 80;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, 120, 80);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 25px Arial';
+    ctx.fillText('DEMO', 17, 29);
+    return canvas.toDataURL('image/png').split(',')[1];
+  }, color);
+  await page.getByLabel('Seleccionar logo', { exact: true }).setInputFiles({
+    name: `logo-demo-${letter}.png`,
+    mimeType: 'image/png',
+    buffer: Buffer.from(png, 'base64'),
+  });
+  await page.getByRole('button', { name: 'Subir logo', exact: true }).click();
+  await page.getByText('Logo actualizado.', { exact: true }).waitFor();
+  owner.tenant = (await check(await owner.context.request.get(base + '/api/me'))).tenant;
+  await page.close();
+}
+async function createShipment(owner, index, agency = false) {
+  const headers = { Origin: baseUrl.origin, 'CF-Connecting-IP': `198.18.211.${index + 1}` };
+  const ticket = await check(
+    await owner.context.request.get(base + '/api/public/' + owner.tenant.slug + '/challenge', {
+      headers,
+    }),
+  );
+  const wait = Math.max(0, Date.parse(ticket.minimumSubmitAt) - Date.now());
+  await delay(Math.min(wait + 100, 2000));
+  const result = await check(
+    await owner.context.request.post(base + '/api/public/' + owner.tenant.slug + '/shipments', {
+      headers: { ...headers, 'Idempotency-Key': randomUUID() },
+      data: {
+        recipientName: `Operación ${owner.businessName.endsWith('A') ? 'A' : 'B'} cliente ${index}`,
+        phone: '999222333',
+        deliveryMethod: agency ? 'agency' : 'delivery',
+        scheduledDate: date(),
+        department: agency ? 'DEMO — departamento' : 'LIMA',
+        province: agency ? 'DEMO — provincia' : 'LIMA',
+        district: agency ? 'DEMO — distrito' : 'MIRAFLORES',
+        ...(agency
+          ? { carrierId: 'shalom', agencyId: 'demo-shalom' }
+          : {
+              deliveryZoneId: 'synthetic-miraflores',
+              deliveryAddress: 'Destino ficticio 123',
+              deliveryReference: 'Referencia ficticia',
+            }),
+        notes:
+          index === 1
+            ? 'Prueba con acentos: envío, preparación y Ñ. ' +
+              'Observación sintética extensa. '.repeat(18)
+            : 'Datos sintéticos; no realizar envíos.',
+        privacyAccepted: true,
+        website: '',
+        formToken: ticket.formToken,
+      },
+    }),
+    201,
+  );
+  return (
+    await check(await owner.context.request.get(base + '/api/shipments/' + result.shipment.id))
+  ).shipment;
+}
+async function noOverflow(page) {
+  const navigation = page.locator('#business-navigation');
+  if (await navigation.count()) {
+    await expect(navigation).not.toHaveClass(/\bis-open\b/);
+    if (await page.evaluate(() => matchMedia('(max-width: 700px)').matches)) {
+      await expect
+        .poll(() => navigation.evaluate((element) => element.getBoundingClientRect().right))
+        .toBeLessThanOrEqual(0);
+    }
+  }
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
+    false,
+    'Desbordamiento horizontal de página.',
+  );
+  const clippedControls = await page
+    .locator('.rn-view-switch, .rn-card-top .row-button')
+    .evaluateAll((elements) =>
+      elements
+        .filter(
+          (element) => element.clientWidth > 0 && element.scrollWidth > element.clientWidth + 1,
+        )
+        .map((element) => ({
+          component: element.className,
+          clientWidth: element.clientWidth,
+          scrollWidth: element.scrollWidth,
+        })),
+    );
+  assert.deepEqual(clippedControls, [], 'Botones del tablero con contenido horizontal recortado.');
+}
+async function prepareScreenshot(page) {
+  await page.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }));
+  await noOverflow(page);
+}
+async function status(owner, shipment, expected) {
+  await expect
+    .poll(
+      async () =>
+        (await check(await owner.context.request.get(base + '/api/shipments/' + shipment.id)))
+          .shipment.status,
+    )
+    .toBe(expected);
+}
+async function download(page, action, name) {
+  const pending = page.waitForEvent('download');
+  await action();
+  const file = await pending;
+  assert.equal(await file.failure(), null);
+  const path = join(root, 'test-results', name);
+  await file.saveAs(path);
+  return { bytes: await readFile(path), filename: file.suggestedFilename() };
+}
+function xlsxRows(bytes) {
+  assert.equal(Buffer.from(bytes).subarray(0, 2).toString(), 'PK');
+  const zip = unzipSync(bytes);
+  assert.ok(zip['xl/workbook.xml'] && zip['[Content_Types].xml']);
+  const xml = strFromU8(zip['xl/worksheets/sheet1.xml']);
+  return { xml, count: (xml.match(/<row\b/g) || []).length - 1 };
+}
+async function publicBrand(owner, other, view, anonymous) {
+  const page = await anonymous.newPage();
+  activePage = page;
+  await page.setViewportSize(
+    view === 'mobile' ? { width: 390, height: 844 } : { width: 1440, height: 1000 },
+  );
+  await page.goto(base + '/form/' + owner.tenant.slug);
+  await page.getByRole('heading', { name: owner.businessName, exact: true }).waitFor();
+  const logo = page.getByRole('img', { name: 'Logo de ' + owner.businessName, exact: true });
+  await expect(logo).toBeVisible();
+  await expect(logo).toHaveAttribute('src', '/api/logos/' + owner.tenant.id);
+  await expect(logo).toHaveJSProperty('naturalWidth', 120);
+  await expect(page.getByRole('link', { name: owner.publicEmail, exact: true })).toHaveAttribute(
+    'href',
+    'mailto:' + owner.publicEmail,
+  );
+  await expect(page.getByText(owner.senderAddress, { exact: true })).toBeVisible();
+  const text = await page.locator('body').innerText();
+  assert.ok(
+    !text.includes(other.businessName) &&
+      !text.includes(other.publicEmail) &&
+      !text.includes(owner.email),
+  );
+  await page.locator('[name=deliveryMethod]').selectOption('delivery');
+  await expect(
+    page.getByText(
+      'Costo de delivery por confirmar. El negocio te informará el costo de entrega según tu dirección.',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  assert.doesNotMatch(await page.locator('body').innerText(), /S\/\s*\d|Tarifa de entrega/);
+  await noOverflow(page);
+  await prepareScreenshot(page);
+  await page.screenshot({
+    path: join(
+      root,
+      `test-results/operations-form-${owner.businessName.endsWith('A') ? 'a' : 'b'}-${view}.png`,
+    ),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await page.close();
+}
+
+try {
+  try {
+    browser = await chromium.launch({ channel: 'msedge', headless: true });
+  } catch {
+    browser = await chromium.launch({ channel: 'chrome', headless: true });
+  }
+  phase = 'synthetic-registration';
+  const a = await register(241, 'A'),
+    b = await register(242, 'B');
+  setSyntheticPlans([a, b]);
+  for (const owner of [a, b])
+    assert.equal(
+      (await check(await owner.context.request.get(base + '/api/me'))).subscription.plan,
+      'empresa',
+    );
+  phase = 'branding';
+  await configure(a, 'A', '#d51d29');
+  await configure(b, 'B', '#164de8');
+  phase = 'synthetic-orders';
+  const rows = [];
+  for (let index = 1; index <= 6; index++) rows.push(await createShipment(a, index, index > 4));
+  const otherRow = await createShipment(b, 8);
+  assert.equal((await check(await b.context.request.get(base + '/api/shipments'))).total, 1);
+  const anonymous = await contextFor(243);
+  for (const view of ['desktop', 'mobile']) {
+    await publicBrand(a, b, view, anonymous);
+    await publicBrand(b, a, view, anonymous);
+  }
+  report.cases.push({
+    name: 'branding',
+    twoTenantLogos: true,
+    publicContactOptIn: true,
+    loginEmailPrivate: true,
+    desktopMobile: true,
+    deliveryNoPublicPrice: true,
+  });
+
+  phase = 'board';
+  const page = await a.context.newPage();
+  activePage = page;
+  await page.goto(base + '/app/envios');
+  await page.getByRole('button', { name: 'Tablero', exact: true }).click();
+  const cards = page.locator('.rn-shipment-card');
+  await expect(cards).toHaveCount(6);
+  await page.getByLabel('Filtrar por transportista', { exact: true }).selectOption('shalom');
+  await expect(cards).toHaveCount(2);
+  await page.getByLabel('Filtrar por transportista', { exact: true }).selectOption('');
+  await expect(cards).toHaveCount(6);
+  await page.getByLabel('Filtrar por modalidad', { exact: true }).selectOption('delivery');
+  await expect(cards).toHaveCount(4);
+  await page.getByLabel('Filtrar por destino', { exact: true }).fill('MIRAFLORES');
+  await expect(cards).toHaveCount(4);
+  await page.getByLabel('Filtrar por agencia', { exact: true }).fill('inexistente-sintetica');
+  await expect(cards).toHaveCount(0);
+  await page.getByLabel('Filtrar por agencia', { exact: true }).fill('');
+  await expect(cards).toHaveCount(4);
+  await page.getByLabel('Filtrar por destino', { exact: true }).fill('');
+  await page.getByLabel('Filtrar por modalidad', { exact: true }).selectOption('');
+  await expect(cards).toHaveCount(6);
+  await page.getByLabel('Filtrar por agencia', { exact: true }).fill('Shalom');
+  await expect(cards).toHaveCount(2);
+  await page.getByLabel('Filtrar por agencia', { exact: true }).fill('');
+  await expect(cards).toHaveCount(6);
+  await page.getByLabel('Buscar envíos', { exact: true }).fill(rows[0].reference);
+  await expect(cards).toHaveCount(1);
+  await page.getByLabel('Buscar envíos', { exact: true }).fill('');
+  await expect(cards).toHaveCount(6);
+  await page.getByLabel('Fecha de referencia', { exact: true }).fill(date());
+  await expect(cards).toHaveCount(6);
+  await page.getByRole('button', { name: 'Limpiar fecha', exact: true }).click();
+  await page.getByLabel('Filtrar por estado', { exact: true }).selectOption('recibido');
+  await expect(page.locator('.rn-board-column')).toHaveCount(1);
+  await expect(cards).toHaveCount(6);
+  await page.getByLabel('Filtrar por estado', { exact: true }).selectOption('');
+  await expect(page.locator('.rn-board-column')).toHaveCount(5);
+  await page
+    .getByLabel('Cambiar estado de ' + rows[0].reference, { exact: true })
+    .selectOption('preparacion');
+  await status(a, rows[0], 'preparacion');
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page
+    .getByLabel('Cambiar estado de ' + rows[0].reference, { exact: true })
+    .selectOption('despachado');
+  await status(a, rows[0], 'preparacion');
+  page.once('dialog', (dialog) => dialog.accept());
+  await page
+    .getByLabel('Cambiar estado de ' + rows[0].reference, { exact: true })
+    .selectOption('despachado');
+  await status(a, rows[0], 'despachado');
+  await expect(
+    page.getByLabel('Cambiar estado de ' + rows[1].reference, { exact: true }),
+  ).toBeEnabled();
+  await page
+    .locator(`[data-shipment-id="${rows[1].id}"]`)
+    .getByLabel('Arrastrar ' + rows[1].reference, { exact: true })
+    .dragTo(page.getByRole('region', { name: 'En preparación', exact: true }));
+  await status(a, rows[1], 'preparacion');
+  for (const row of rows.slice(2, 4))
+    await page.getByLabel('Seleccionar ' + row.reference, { exact: true }).check();
+  await page.getByLabel('Estado para selección', { exact: true }).selectOption('empaquetado');
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Aplicar estado', exact: true }).click();
+  for (const row of rows.slice(2, 4)) await status(a, row, 'empaquetado');
+  await expect(page.locator('.bulk-bar')).toHaveCount(0);
+  await prepareScreenshot(page);
+  await page.screenshot({
+    path: join(root, 'test-results/operations-board-desktop.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await prepareScreenshot(page);
+  await page.screenshot({
+    path: join(root, 'test-results/operations-board-tablet.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareScreenshot(page);
+  await page.screenshot({
+    path: join(root, 'test-results/operations-board-mobile.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  report.cases.push({
+    name: 'board',
+    filters: true,
+    desktopDrag: true,
+    individualState: true,
+    cancellationRespected: true,
+    confirmedBulk: true,
+    tabletNoOverflow: true,
+    desktopMobileNoOverflow: true,
+  });
+
+  phase = 'xlsx';
+  for (const row of rows.slice(2, 4))
+    await page.getByLabel('Seleccionar ' + row.reference, { exact: true }).check();
+  const selected = await download(
+    page,
+    () => page.getByRole('button', { name: 'Exportar selección a Excel', exact: true }).click(),
+    'operations-selected.xlsx',
+  );
+  const selection = xlsxRows(selected.bytes);
+  assert.equal(selection.count, 2);
+  for (const row of rows.slice(2, 4)) assert.ok(selection.xml.includes(row.reference));
+  assert.ok(!selection.xml.includes(otherRow.reference));
+  await page.goto(base + '/app/exportaciones');
+  await page.locator('select[name=status]').selectOption('empaquetado');
+  const filtered = await download(
+    page,
+    () => page.getByRole('button', { name: 'Descargar Excel (.xlsx)', exact: true }).click(),
+    'operations-filtered.xlsx',
+  );
+  assert.equal(xlsxRows(filtered.bytes).count, 2);
+  await noOverflow(page);
+  report.cases.push({
+    name: 'xlsx',
+    actualFiles: true,
+    selectedRows: 2,
+    statusFilteredRows: 2,
+    otherTenantAbsent: true,
+  });
+
+  phase = 'labels';
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(base + '/app/etiquetas');
+  for (const row of rows.slice(0, 5))
+    await page.getByLabel('Etiqueta ' + row.reference, { exact: true }).check();
+  await page.getByRole('button', { name: 'Preparar 5 etiquetas', exact: true }).click();
+  await expect(page.locator('#label-print .rn-label-artwork')).toHaveCount(5, { timeout: 60_000 });
+  await expect(page.getByRole('button', { name: 'Descargar PDF', exact: true })).toBeEnabled();
+  const firstArticle = page.locator('#label-print article').first();
+  const description = await firstArticle.locator('dl').innerText();
+  const firstRow = rows.find((row) => description.includes(row.reference));
+  assert.ok(firstRow);
+  const artwork = await firstArticle.locator('img').getAttribute('src');
+  const targetUrl = new URL('/app/envios', baseUrl.origin);
+  targetUrl.searchParams.set('pedido', firstRow.id);
+  const expectedQr = await QRCode.toDataURL(targetUrl.href, {
+    errorCorrectionLevel: 'M',
+    margin: 4,
+    width: 300,
+    color: { dark: '#000000', light: '#ffffff' },
+  });
+  const pixels = await page.evaluate(
+    async ({ artwork, expectedQr }) => {
+      const read = (source) =>
+        new Promise((resolve, reject) => {
+          const image = new Image();
+          image.onload = () => resolve(image);
+          image.onerror = reject;
+          image.src = source;
+        });
+      const [label, qr] = await Promise.all([read(artwork), read(expectedQr)]);
+      const canvas = document.createElement('canvas');
+      canvas.width = 1181;
+      canvas.height = 1772;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(label, 0, 0);
+      const actual = ctx.getImageData(48, 1420, 300, 300).data;
+      const logo = ctx.getImageData(900, 43, 225, 145).data;
+      let red = 0,
+        blue = 0;
+      for (let n = 0; n < logo.length; n += 4) {
+        if (logo[n] > 150 && logo[n + 1] < 70 && logo[n + 2] < 90) red++;
+        if (logo[n + 2] > 150 && logo[n] < 70) blue++;
+      }
+      ctx.clearRect(0, 0, 300, 300);
+      ctx.drawImage(qr, 0, 0);
+      const expected = ctx.getImageData(0, 0, 300, 300).data;
+      let different = 0;
+      for (let n = 0; n < expected.length; n++) if (actual[n] !== expected[n]) different++;
+      return { red, blue, different, width: label.naturalWidth, height: label.naturalHeight };
+    },
+    { artwork, expectedQr },
+  );
+  assert.equal(pixels.width, 1181);
+  assert.equal(pixels.height, 1772);
+  assert.ok(pixels.red > 500);
+  assert.equal(pixels.blue, 0);
+  assert.equal(pixels.different, 0);
+  for (const format of ['thermal', 'a4']) {
+    await page.getByLabel('Formato de etiqueta', { exact: true }).selectOption(format);
+    const pdfFile = await download(
+      page,
+      () => page.getByRole('button', { name: 'Descargar PDF', exact: true }).click(),
+      `operations-labels-${format}.pdf`,
+    );
+    const pdf = await PDFDocument.load(pdfFile.bytes);
+    assert.equal(pdf.getPageCount(), format === 'thermal' ? 5 : 2);
+    const first = pdf.getPage(0);
+    assert.ok(
+      Math.abs((first.getWidth() * 25.4) / 72 - (format === 'thermal' ? 100 : 210)) < 0.001,
+    );
+    assert.ok(
+      Math.abs((first.getHeight() * 25.4) / 72 - (format === 'thermal' ? 150 : 297)) < 0.001,
+    );
+    await prepareScreenshot(page);
+    await page.locator('#label-print').screenshot({
+      path: join(root, `test-results/operations-labels-${format}-desktop.png`),
+      animations: 'disabled',
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await prepareScreenshot(page);
+    await page.screenshot({
+      path: join(root, `test-results/operations-labels-${format}-mobile.png`),
+      fullPage: true,
+      animations: 'disabled',
+    });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+  }
+  report.cases.push({
+    name: 'labels',
+    realPdf: true,
+    thermalPages: 5,
+    a4Pages: 2,
+    tenantLogoPixelVerified: true,
+    qrExactExpectedMatrix: true,
+    independentQrDecoding: false,
+    desktopMobileNoOverflow: true,
+  });
+
+  phase = 'notification-bell';
+  const madridFulfillment = structuredClone(b.tenant.fulfillment);
+  madridFulfillment.dispatchSchedule.timeZone = 'America/Lima';
+  madridFulfillment.delivery.schedule.timeZone = 'Europe/Madrid';
+  await check(
+    await b.context.request.patch(base + '/api/tenant', {
+      headers: { Origin: baseUrl.origin },
+      data: { fulfillment: madridFulfillment },
+    }),
+  );
+  const aConfiguration = (await check(await a.context.request.get(base + '/api/tenant'))).tenant
+    .fulfillment;
+  assert.equal(aConfiguration.dispatchSchedule.timeZone || 'America/Lima', 'America/Lima');
+  assert.equal(aConfiguration.delivery.schedule.timeZone || 'America/Lima', 'America/Lima');
+  const notifiedRow = rows[4];
+  seedNotifications([
+    { owner: a, shipment: notifiedRow },
+    { owner: b, shipment: otherRow },
+  ]);
+  await page.goto(base + '/app');
+  await page.getByRole('button', { name: 'Notificaciones: 1 sin leer', exact: true }).click();
+  const notices = page.getByRole('dialog', { name: 'Notificaciones', exact: true });
+  await expect(notices.locator('.rn-notifications article')).toHaveCount(1);
+  await expect(notices).toContainText(notifiedRow.reference);
+  assert.ok(!(await notices.innerText()).includes(otherRow.reference));
+  await prepareScreenshot(page);
+  await page.screenshot({
+    path: join(root, 'test-results/operations-notifications-desktop.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await notices.getByRole('button', { name: 'Marcar como leída', exact: true }).click();
+  await expect(notices.locator('.rn-notifications article')).toContainText('Leído');
+  await expect(page.getByRole('button', { name: 'Notificaciones', exact: true })).toBeVisible();
+  await expect
+    .poll(
+      async () => (await check(await a.context.request.get(base + '/api/notifications'))).unread,
+    )
+    .toBe(0);
+  assert.equal((await check(await b.context.request.get(base + '/api/notifications'))).unread, 1);
+  assert.equal(
+    (
+      await b.context.request.post(base + '/api/notifications/' + a.notificationId + '/read', {
+        headers: { Origin: baseUrl.origin },
+        data: {},
+      })
+    ).status(),
+    404,
+  );
+  await page.reload();
+  await page.getByRole('button', { name: 'Notificaciones', exact: true }).click();
+  await expect(notices.locator('.rn-notifications article')).toContainText('Leído');
+  const persisted = await check(await a.context.request.get(base + '/api/notifications'));
+  assert.ok(
+    persisted.notifications.find((notification) => notification.id === a.notificationId)?.readAt,
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareScreenshot(page);
+  await page.screenshot({
+    path: join(root, 'test-results/operations-notifications-mobile.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await notices.getByRole('button', { name: 'Ver pedido', exact: true }).click();
+  await page.waitForURL(
+    (url) => url.pathname === '/app/envios' && url.searchParams.get('pedido') === notifiedRow.id,
+  );
+  await expect(page.getByRole('dialog').locator('[name=recipientName]')).toHaveValue(
+    notifiedRow.recipientName,
+  );
+  await page.getByRole('button', { name: 'Cerrar diálogo', exact: true }).click();
+  const bellB = await b.context.newPage();
+  activePage = bellB;
+  await bellB.goto(base + '/app');
+  await bellB.getByRole('button', { name: 'Notificaciones: 1 sin leer', exact: true }).click();
+  const noticesB = bellB.getByRole('dialog', { name: 'Notificaciones', exact: true });
+  await expect(noticesB.locator('.rn-notifications article')).toHaveCount(1);
+  await expect(noticesB).toContainText(otherRow.reference);
+  const bNotifications = await check(await b.context.request.get(base + '/api/notifications'));
+  const bNotification = bNotifications.notifications.find(
+    (notification) => notification.id === b.notificationId,
+  );
+  assert.ok(bNotification);
+  assert.equal(bNotification.deliveryMethod, 'delivery');
+  const formatNotificationDate = (timeZone) =>
+    new Intl.DateTimeFormat('es-PE', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone,
+    }).format(new Date(bNotification.targetAt));
+  const madridDate = formatNotificationDate('Europe/Madrid');
+  assert.notEqual(madridDate, formatNotificationDate('America/Lima'));
+  await expect(noticesB).toContainText('Europe/Madrid');
+  await expect(noticesB).toContainText(madridDate);
+  assert.ok(!(await noticesB.innerText()).includes(notifiedRow.reference));
+  await prepareScreenshot(bellB);
+  await bellB.screenshot({
+    path: join(root, 'test-results/operations-notifications-tenant-b.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  await noticesB.getByRole('button', { name: 'Marcar todas como leídas', exact: true }).click();
+  await expect(noticesB.locator('.rn-notifications article')).toContainText('Leído');
+  await bellB.reload();
+  await bellB.getByRole('button', { name: 'Notificaciones', exact: true }).click();
+  await expect(noticesB.locator('.rn-notifications article')).toContainText('Leído');
+  await noticesB.getByRole('button', { name: 'Ver pedido', exact: true }).click();
+  await bellB.waitForURL(
+    (url) => url.pathname === '/app/envios' && url.searchParams.get('pedido') === otherRow.id,
+  );
+  await expect(bellB.getByRole('dialog').locator('[name=recipientName]')).toHaveValue(
+    otherRow.recipientName,
+  );
+  await bellB.close();
+  report.cases.push({
+    name: 'notification-bell',
+    syntheticEvents: 2,
+    individualRead: true,
+    readAll: true,
+    reloadPersistence: true,
+    correctOrderLinks: true,
+    otherTenantUnreadPreserved: true,
+    otherTenantReadDenied: true,
+    companyTimeZoneVerified: true,
+    desktopMobileNoOverflow: true,
+  });
+
+  phase = 'authenticated-qr-deeplink';
+  const authPage = await anonymous.newPage();
+  activePage = authPage;
+  assert.equal((await anonymous.request.get(base + '/api/shipments/' + firstRow.id)).status(), 401);
+  await authPage.goto(targetUrl.href);
+  await authPage.waitForURL('**/login');
+  await authPage.locator('[name=email]').fill(a.email);
+  await authPage.locator('[name=password]').fill(password);
+  await authPage.getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
+  await authPage.waitForURL(
+    (url) => url.pathname === '/app/envios' && url.searchParams.get('pedido') === firstRow.id,
+  );
+  await expect(authPage.getByRole('dialog')).toBeVisible();
+  await expect(authPage.getByRole('dialog').locator('[name=recipientName]')).toHaveValue(
+    firstRow.recipientName,
+  );
+  assert.equal((await b.context.request.get(base + '/api/shipments/' + firstRow.id)).status(), 404);
+  const otherPage = await b.context.newPage();
+  activePage = otherPage;
+  await otherPage.goto(targetUrl.href);
+  await expect(otherPage.getByRole('heading', { name: 'Tus envíos', exact: true })).toBeVisible();
+  await expect(otherPage.getByRole('dialog')).toHaveCount(0);
+  assert.ok(!(await otherPage.locator('body').innerText()).includes(firstRow.reference));
+  await prepareScreenshot(otherPage);
+  await otherPage.screenshot({
+    path: join(root, 'test-results/operations-tenant-guard.png'),
+    fullPage: true,
+    animations: 'disabled',
+  });
+  report.cases.push({
+    name: 'qr-auth',
+    unauthenticatedDenied: true,
+    loginReturnsToOrder: true,
+    correctOrderOpened: true,
+    otherTenantDenied: true,
+  });
+  assert.deepEqual(errors, []);
+  assert.equal(report.realProviderRequests, 0);
+  report.passed = true;
+} catch (error) {
+  report.failedAt = phase;
+  report.error = error instanceof Error ? error.message : String(error);
+  if (activePage && !activePage.isClosed())
+    await activePage
+      .screenshot({
+        path: join(root, 'test-results/operations-failure.png'),
+        fullPage: true,
+        animations: 'disabled',
+      })
+      .catch(() => {});
+  process.exitCode = 1;
+} finally {
+  await browser?.close();
+  writeFileSync(
+    join(root, '.local-backups/browser-operations-result.json'),
+    JSON.stringify(report, null, 2),
+  );
+  console.log(JSON.stringify(report, null, 2));
+}

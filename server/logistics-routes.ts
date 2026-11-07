@@ -1,3 +1,4 @@
+import { directLogisticsStatus } from './direct-logistics.ts';
 import { importCatalogCsv, csvCatalogStatus } from './csv-catalog.ts';
 import { CatalogCsvError } from '../shared/catalog-csv';
 import type { Hono } from 'hono';
@@ -23,6 +24,10 @@ export function commercialContact(number?: string) {
   };
 }
 export function registerLogistics(app: Hono<AppEnvironment>) {
+  app.get('/api/admin/logistics/direct', async (c) => {
+    await superadmin(c);
+    return c.json(await directLogisticsStatus(c.env));
+  });
   app.get('/api/admin/logistics/csv', async (c) => {
     await superadmin(c);
     return c.json(await csvCatalogStatus(c.env));

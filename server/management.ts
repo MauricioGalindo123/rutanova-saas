@@ -1,3 +1,5 @@
+import { hashPassword } from 'better-auth/crypto';
+import { reserveAuthMail } from './auth-guards';
 import { agencyPage, getCarriers } from './catalog';
 import { readAgencyWorkbook } from './excel-import';
 import type { Hono } from 'hono';
@@ -75,7 +77,11 @@ async function agencyStatements(
   )
     .bind(agencyId)
     .first<{ carrierId: string; provider: string | null }>();
-  if (prior && (prior.carrierId !== input.carrierId || prior.provider === 'manual-csv'))
+  if (
+    prior &&
+    (prior.carrierId !== input.carrierId ||
+      ['manual-csv', 'tracking-peru-direct'].includes(prior.provider || ''))
+  )
     fail(
       422,
       'Usa el importador CSV verificado para actualizar IDs de su catálogo; no se reasignan transportistas.',
@@ -188,13 +194,21 @@ export function registerManagement(app: Hono<AppEnvironment>) {
         'Configura el envío de correo antes de crear colaboradores.',
         'EMAIL_NOT_CONFIGURED',
       );
-    if (await c.env.DB.prepare('SELECT id FROM user WHERE email=?').bind(data.email).first())
-      fail(409, 'No se puede crear la cuenta con esos datos.');
+    await reserveAuthMail(c, 'collaborator', data.email);
+    const accepted = { requiresVerification: true, requestAccepted: true };
+    if (await c.env.DB.prepare('SELECT id FROM user WHERE email=?').bind(data.email).first()) {
+      await hashPassword(data.password);
+      return c.json(accepted, 201);
+    }
     const auth = createAuth(c.env);
     const result = await auth.api.signUpEmail({
       body: { name: data.name, email: data.email, password: data.password },
       headers: c.req.raw.headers,
     });
+    const persisted = await c.env.DB.prepare('SELECT id FROM user WHERE email=?')
+      .bind(data.email)
+      .first<{ id: string }>();
+    if (persisted?.id !== result.user.id) return c.json(accepted, 201);
     try {
       await c.env.DB.batch([
         c.env.DB.prepare(
@@ -209,7 +223,6 @@ export function registerManagement(app: Hono<AppEnvironment>) {
       await c.env.DB.prepare('DELETE FROM user WHERE id=?').bind(result.user.id).run();
       throw error;
     }
-    let emailDelivered = true;
     await auth.api
       .sendVerificationEmail({
         body: {
@@ -219,24 +232,9 @@ export function registerManagement(app: Hono<AppEnvironment>) {
         headers: new Headers({ Origin: new URL(c.env.APP_ORIGIN || c.req.url).origin }),
       })
       .catch(async () => {
-        emailDelivered = false;
         await audit(c, 'auth.verification_delivery_failed', result.user.id);
       });
-    return c.json(
-      {
-        requiresVerification: true,
-        emailDelivered,
-        user: {
-          id: result.user.id,
-          name: data.name,
-          email: data.email,
-          role: 'collaborator',
-          permissions: data.permissions,
-          active: true,
-        },
-      },
-      201,
-    );
+    return c.json(accepted, 201);
   });
   app.patch('/api/users/:id', async (c) => {
     const current = await authorize(c, undefined, true);

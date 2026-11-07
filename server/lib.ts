@@ -1,3 +1,4 @@
+import { readReminders } from '../shared/operations.ts';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
@@ -70,10 +71,11 @@ export async function rateLimit(
   scope: string,
   limit: number,
   windowSeconds: number,
+  identityOverride?: string,
 ) {
   const timestamp = Math.floor(Date.now() / 1000);
   // Only Cloudflare's trusted client IP header is used; X-Forwarded-For is attacker-controlled.
-  const client = c.req.header('cf-connecting-ip') || 'local';
+  const client = identityOverride ?? (c.req.header('cf-connecting-ip') || 'local');
   const key = await hash(`${c.env.BETTER_AUTH_SECRET}:${scope}:${client}`);
   const result = await c.env.DB.prepare(
     'INSERT INTO rate_limits(key,count,expires_at) VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN expires_at<=? THEN 1 ELSE count+1 END, expires_at=CASE WHEN expires_at<=? THEN ? ELSE expires_at END WHERE expires_at<=? OR count<? RETURNING count',
@@ -223,6 +225,9 @@ export function tenantJson(tenant: TenantRow) {
     retentionApprovedAt: tenant.retention_approved_at || null,
     enabledCarriers: JSON.parse(tenant.enabled_carriers) as string[],
     fulfillment: tenantFulfillment(tenant),
+    publicEmail: tenant.public_email || '',
+    showPublicAddress: Boolean(tenant.public_address_enabled),
+    reminders: readReminders(tenant.reminder_settings),
   };
 }
 export const shipmentSelect = `SELECT s.id,s.reference,s.recipient_name AS recipientName,s.phone,s.document_type AS documentType,s.document_number AS documentNumber,
@@ -237,9 +242,9 @@ export function shipmentFilters(c: AppContext, tenantId: string) {
   if (query) {
     // Literal substring matching avoids D1's 50-byte LIKE pattern limit.
     clauses.push(
-      '(instr(lower(s.recipient_name),lower(?))>0 OR instr(lower(s.reference),lower(?))>0 OR instr(s.phone,?)>0)',
+      '(instr(lower(s.recipient_name),lower(?))>0 OR instr(lower(s.reference),lower(?))>0 OR instr(s.phone,?)>0 OR instr(lower(s.id),lower(?))>0)',
     );
-    values.push(query, query, query);
+    values.push(query, query, query, query);
   }
   const status = c.req.query('status');
   if (status) {
@@ -252,6 +257,18 @@ export function shipmentFilters(c: AppContext, tenantId: string) {
   if (carrier) {
     clauses.push('s.carrier_id=?');
     values.push(carrier);
+  }
+  const agency = c.req.query('agency')?.trim().slice(0, 160);
+  if (agency) {
+    clauses.push("instr(lower(COALESCE(s.agency_name_snapshot,a.name,'')),lower(?))>0");
+    values.push(agency);
+  }
+  const destination = c.req.query('destination')?.trim().slice(0, 200);
+  if (destination) {
+    clauses.push(
+      "(instr(lower(s.department),lower(?))>0 OR instr(lower(s.province),lower(?))>0 OR instr(lower(s.district),lower(?))>0 OR instr(lower(COALESCE(s.delivery_address,s.agency_address_snapshot,a.address,'')),lower(?))>0)",
+    );
+    values.push(destination, destination, destination, destination);
   }
   const from = c.req.query('from');
   const to = c.req.query('to');

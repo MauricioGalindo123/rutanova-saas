@@ -32,7 +32,18 @@
     "test:browser:all": "node --use-system-ca scripts/browser-full-check.mjs",
     "test:browser:delivery-cost": "node scripts/browser-delivery-cost-check.mjs",
     "test:browser:csv-catalog": "node scripts/browser-csv-catalog-check.mjs",
-    "catalog:csv:check": "node scripts/catalog-csv-check.mjs"
+    "catalog:csv:check": "node scripts/catalog-csv-check.mjs",
+    "logistics:probe": "node --use-system-ca scripts/tracking-peru-probe.mjs",
+    "staging:tracking:prepare": "node scripts/staging-tracking-secret-prepare.mjs",
+    "staging:direct:migration-plan": "node scripts/direct-migration-plan.mjs",
+    "test:browser:direct-logistics": "node scripts/browser-direct-logistics-check.mjs",
+    "build:landing": "node scripts/build-landing.mjs",
+    "landing:check": "node scripts/landing-check.mjs",
+    "build:demo": "node scripts/build-demo.mjs",
+    "demo:check": "node scripts/demo-check.mjs",
+    "demo:invite:prepare": "node scripts/demo-invites.mjs",
+    "test:browser:public": "node scripts/browser-public-check.mjs",
+    "test:browser:demo": "node scripts/browser-demo-check.mjs"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.14",
@@ -43,6 +54,8 @@
     "fflate": "0.8.3",
     "hono": "4.13.14",
     "lucide-react": "1.63.0",
+    "pdf-lib": "1.17.1",
+    "qrcode": "1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router-dom": "7.18.5",

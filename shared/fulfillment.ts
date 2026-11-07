@@ -17,6 +17,22 @@ export const scheduleSchema = z
       .array(z.number().int().min(1).max(7))
       .max(7)
       .refine((v) => new Set(v).size === v.length, 'Los días no deben repetirse.'),
+    timeZone: z
+      .string()
+      .max(80)
+      .refine((v) => {
+        try {
+          new Intl.DateTimeFormat('es', { timeZone: v });
+          return true;
+        } catch {
+          return false;
+        }
+      }, 'Zona horaria inválida.')
+      .optional(),
+    dispatchTime: z
+      .string()
+      .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'Hora de salida inválida.')
+      .optional(),
     cutoffTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'Hora límite inválida.'),
     minLeadDays: z.number().int().min(0).max(90),
     maxAdvanceDays: z.number().int().min(1).max(365),
@@ -147,16 +163,26 @@ export function defaultFulfillment(): FulfillmentSettings {
     delivery: { enabled: false, zones: [], schedule: defaultSchedule() },
   };
 }
-export function limaNow(now: Date = new Date()): { date: string; minuteOfDay: number } {
-  const p = new Intl.DateTimeFormat('en-CA', {
-    timeZone: TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(now);
+const clockFormats = new Map<string, Intl.DateTimeFormat>();
+export function limaNow(
+  now: Date = new Date(),
+  timeZone: string = TIME_ZONE,
+): { date: string; minuteOfDay: number } {
+  let formatter = clockFormats.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    if (clockFormats.size >= 32) clockFormats.clear();
+    clockFormats.set(timeZone, formatter);
+  }
+  const p = formatter.formatToParts(now);
   const part = (type: string) => p.find((x) => x.type === type)!.value;
   return {
     date: `${part('year')}-${part('month')}-${part('day')}`,
@@ -170,7 +196,7 @@ export function availability(
 ): { available: boolean; reason: string } {
   const no = (reason: string) => ({ available: false, reason });
   if (!validDate(date)) return no('La fecha no es válida.');
-  const clock = limaNow(now);
+  const clock = limaNow(now, schedule.timeZone || TIME_ZONE);
   const days = Math.round(
     (Date.parse(date + 'T12:00:00Z') - Date.parse(clock.date + 'T12:00:00Z')) / 86400000,
   );
@@ -183,7 +209,9 @@ export function availability(
     if (!schedule.allowSameDay) return no('Este negocio no admite despachos del mismo día.');
     const [h, m] = schedule.cutoffTime.split(':').map(Number);
     if (clock.minuteOfDay >= h * 60 + m)
-      return no(`La hora límite de hoy (${schedule.cutoffTime}, Lima) ya pasó.`);
+      return no(
+        `La hora límite de hoy (${schedule.cutoffTime}, ${!schedule.timeZone || schedule.timeZone === TIME_ZONE ? 'Lima' : schedule.timeZone}) ya pasó.`,
+      );
   }
   if (schedule.extraDates.includes(date))
     return { available: true, reason: 'Fecha habilitada excepcionalmente.' };

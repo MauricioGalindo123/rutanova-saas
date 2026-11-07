@@ -1,3 +1,5 @@
+import { defaultReminders } from '../shared/operations';
+import ReminderSettingsEditor from './ReminderSettingsEditor';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { defaultFulfillment } from '../shared/fulfillment';
@@ -11,6 +13,7 @@ export default function SettingsPage() {
   const tenant = session!.tenant;
   const [enabled, setEnabled] = useState(tenant.enabledCarriers);
   const [fulfillment, setFulfillment] = useState(tenant.fulfillment || defaultFulfillment());
+  const [reminders, setReminders] = useState(tenant.reminders || defaultReminders());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -29,6 +32,8 @@ export default function SettingsPage() {
         body: json({
           ...fields,
           retentionDays: Number(fields.retentionDays),
+          showPublicAddress: fields.showPublicAddress === 'on',
+          reminders,
           enabledCarriers: enabled,
           fulfillment,
         }),
@@ -106,6 +111,17 @@ export default function SettingsPage() {
                 />
               </Field>
             </div>
+            <Field
+              label="Correo público (opcional)"
+              hint="Solo este correo se mostrará a tus compradores; no se publica el correo de acceso."
+            >
+              <input
+                name="publicEmail"
+                type="email"
+                defaultValue={tenant.publicEmail}
+                maxLength={254}
+              />
+            </Field>
             <Field label="Dirección del remitente">
               <textarea
                 name="senderAddress"
@@ -114,6 +130,14 @@ export default function SettingsPage() {
                 rows={2}
               />
             </Field>
+            <label className="check-label">
+              <input
+                name="showPublicAddress"
+                type="checkbox"
+                defaultChecked={tenant.showPublicAddress}
+              />
+              <span>Mostrar la dirección del remitente como contacto público</span>
+            </label>
             <Field
               label="Identificador del formulario"
               hint={
@@ -159,6 +183,7 @@ export default function SettingsPage() {
               tenantName={tenant.name}
               slug={tenant.slug}
             />
+            <ReminderSettingsEditor value={reminders} onChange={setReminders} />
             <Field
               label="Retención de registros (días)"
               hint="Entre 30 y 1825 días. Al cambiar el plazo se suspende la eliminación hasta volver a aprobar la política en Privacidad."

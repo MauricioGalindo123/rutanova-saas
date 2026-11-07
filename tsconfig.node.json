@@ -7,7 +7,14 @@
     "skipLibCheck": true,
     "esModuleInterop": true,
     "noEmit": true,
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["vite.config.ts", "drizzle.config.ts"]
+  "include": [
+    "vite.config.ts",
+    "drizzle.config.ts",
+    "vite.landing.config.ts",
+    "vite.demo.config.ts"
+  ]
 }

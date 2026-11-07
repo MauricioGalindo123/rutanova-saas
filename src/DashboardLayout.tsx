@@ -1,6 +1,8 @@
+import NotificationBell from './NotificationBell';
+import './operations.css';
 import { useRef, useState } from 'react';
 import { useFocusScope, useMobileMenu } from './lib/accessibility';
-import { Link, Navigate, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, Navigate, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   Package,
@@ -40,11 +42,15 @@ export default function DashboardLayout() {
   const [menu, setMenu] = useState(false);
   const [error, setError] = useState('');
   const navigate = useNavigate();
+  const location = useLocation();
   const sidebar = useRef<HTMLElement>(null);
   const mobile = useMobileMenu();
   useFocusScope(sidebar, mobile && menu, () => setMenu(false));
   if (loading) return <Spinner />;
-  if (!session) return <Navigate to="/login" replace />;
+  if (!session)
+    return (
+      <Navigate to="/login" replace state={{ returnTo: location.pathname + location.search }} />
+    );
   const { tenant, user, subscription, membership } = session;
   async function logout() {
     try {
@@ -154,6 +160,7 @@ export default function DashboardLayout() {
               <Search size={17} />
               Buscar un envío
             </Link>
+            {membership.permissions.includes('shipments:read') && <NotificationBell />}
             <span className="topbar-divider" />
             <div className="user-avatar">{user.name.slice(0, 1).toUpperCase()}</div>
             <div className="topbar-user">

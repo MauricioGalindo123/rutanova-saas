@@ -1,0 +1,176 @@
+{
+  "date": "2026-11-06",
+  "phase": "read-only-authenticated-probe",
+  "probe": {
+    "safety": {
+      "localFile": ".dev.vars",
+      "keyPresent": true,
+      "gitIgnoredAndUntracked": true,
+      "viteSecretAliasesAbsent": true,
+      "cacheApproval": false,
+      "licenseReferencePresent": false
+    },
+    "checkedAt": "2026-11-06T17:30:38.179Z",
+    "authenticated": true,
+    "requests": [
+      {
+        "path": "/v1/carriers",
+        "status": 200,
+        "quotaHeaders": {
+          "x-ratelimit-limit": 30,
+          "x-ratelimit-remaining": 9,
+          "x-ratelimit-reset": 1793986279
+        }
+      },
+      {
+        "path": "/v1/agencies?carrier=shalom&page=1&per_page=5",
+        "status": 200,
+        "quotaHeaders": {
+          "x-ratelimit-limit": 120,
+          "x-ratelimit-remaining": 29,
+          "x-ratelimit-reset": 1793986283
+        }
+      },
+      {
+        "path": "/v1/agencies?carrier=marvisur&page=1&per_page=5",
+        "status": 200,
+        "quotaHeaders": {
+          "x-ratelimit-limit": 120,
+          "x-ratelimit-remaining": 28,
+          "x-ratelimit-reset": 1793986284
+        }
+      }
+    ],
+    "successfulResponses": 3,
+    "estimatedQuotaConsumed": 3,
+    "carriers": [
+      {
+        "id": "shalom",
+        "listed": true,
+        "enabled": true,
+        "totalReported": 566,
+        "sampleSize": 5,
+        "missingInSample": {
+          "name": 0,
+          "department": 0,
+          "province": 0,
+          "district": 5,
+          "address": 0,
+          "locality": 0
+        },
+        "completeLocationInSample": 0,
+        "coordinatesMissingInSample": 0,
+        "pickup": {
+          "confirmed": 0,
+          "denied": 0,
+          "unknown": 5
+        },
+        "sourceTimestampPresentInSample": 5,
+        "qualityScope": "First page only; not a complete catalogue audit or verification against physical offices."
+      },
+      {
+        "id": "marvisur",
+        "listed": true,
+        "enabled": true,
+        "totalReported": 195,
+        "sampleSize": 5,
+        "missingInSample": {
+          "name": 0,
+          "department": 0,
+          "province": 0,
+          "district": 0,
+          "address": 0,
+          "locality": 0
+        },
+        "completeLocationInSample": 5,
+        "coordinatesMissingInSample": 0,
+        "pickup": {
+          "confirmed": 5,
+          "denied": 0,
+          "unknown": 0
+        },
+        "sourceTimestampPresentInSample": 5,
+        "qualityScope": "First page only; not a complete catalogue audit or verification against physical offices."
+      }
+    ],
+    "catalogStored": false,
+    "syncActivated": false,
+    "quotaBasis": "Provider documentation: only 2xx responses consume monthly quota; remaining monthly balance was not queried."
+  },
+  "staging": {
+    "checkedAt": "2026-11-06T17:31:27.017Z",
+    "worker": "rutanova-staging",
+    "configurationSafe": true,
+    "cacheApproved": false,
+    "https": [
+      {
+        "path": "/login",
+        "privateCredentialsUsed": false,
+        "status": 401,
+        "noStore": true
+      },
+      {
+        "path": "/api/admin/logistics",
+        "privateCredentialsUsed": false,
+        "status": 401,
+        "noStore": true
+      },
+      {
+        "path": "/login",
+        "privateCredentialsUsed": true,
+        "status": 200,
+        "noStore": true
+      },
+      {
+        "path": "/api/admin/logistics",
+        "privateCredentialsUsed": true,
+        "status": 401,
+        "noStore": true
+      }
+    ],
+    "deploymentsRead": true,
+    "latestDeployment": {
+      "id": "25bd221d-0dec-4f59-9f5d-292d0ca519fc",
+      "createdOn": "2026-11-05T22:38:34.95475Z",
+      "versions": [
+        {
+          "id": "a36b2546-ccf2-4401-8d2c-ab5c12f95ac4",
+          "percentage": 100
+        }
+      ]
+    },
+    "secretInventoryRead": true,
+    "trackingWorkerSecretPresent": false,
+    "turnstileSecretPresent": true,
+    "resendSecretPresent": true,
+    "remoteChanges": false
+  },
+  "terms": {
+    "url": "https://tracking-peru.com/terms",
+    "effectiveOn": "2026-09-17",
+    "persistentCatalogPermissionConfirmed": false,
+    "saasPublicDisplayClarificationPending": true
+  },
+  "validation": {
+    "status": "passed",
+    "typecheck": true,
+    "normalBuildDryRun": true,
+    "stagingBuildDryRun": true,
+    "tests": {
+      "passed": 122,
+      "failed": 0,
+      "skipped": 0,
+      "durationMs": 138154.4969
+    },
+    "newTests": 5,
+    "secretScan": {
+      "privateValues": 8,
+      "findings": 0,
+      "includesTrackingApiKey": true
+    },
+    "historyScanSafe": true,
+    "frontendChanged": false,
+    "remoteWrites": false
+  },
+  "remoteChanges": false
+}

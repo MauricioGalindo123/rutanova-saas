@@ -4,6 +4,9 @@ import type { Env } from './types';
 export const logisticsCarriers = ['shalom', 'marvisur'] as const;
 export type LogisticsCarrier = (typeof logisticsCarriers)[number];
 export const TRACKING_PERU_ORIGIN = 'https://api.tracking-peru.com';
+// A provider listing or active flag does not establish destination pickup capability.
+export const trackingPickupVisibility =
+  "(a.external_provider IS NULL OR a.external_provider NOT IN ('tracking-peru','tracking-peru-direct') OR json_type(a.services,'$.pickup')='true')";
 export class LogisticsError extends Error {
   code: string;
   retryAfterSeconds: number;
@@ -42,7 +45,7 @@ const pageSchema = z.object({
     page: z.number().int().min(1),
     per_page: z.number().int().min(1).max(100),
     total: z.number().int().min(0).max(20000),
-    total_pages: z.number().int().min(0).max(200),
+    total_pages: z.number().int().min(0).max(20000),
   }),
   meta: z
     .object({
@@ -172,13 +175,28 @@ export class TrackingPeruClient {
       carrier,
     );
   }
-  async page(carrier: LogisticsCarrier, page: number) {
+  async page(carrier: LogisticsCarrier, page: number, perPage = 100) {
+    if (
+      !logisticsCarriers.includes(carrier) ||
+      !Number.isInteger(page) ||
+      page < 1 ||
+      page > 20000 ||
+      !Number.isInteger(perPage) ||
+      perPage < 1 ||
+      perPage > 100
+    )
+      throw new LogisticsError('PROVIDER_INVALID_PAGINATION');
     const value = pageSchema.safeParse(
       await this.get(
-        '/v1/agencies?' + new URLSearchParams({ carrier, page: String(page), per_page: '100' }),
+        '/v1/agencies?' +
+          new URLSearchParams({ carrier, page: String(page), per_page: String(perPage) }),
       ),
     );
-    if (!value.success || value.data.pagination.page !== page)
+    if (
+      !value.success ||
+      value.data.pagination.page !== page ||
+      value.data.pagination.per_page !== perPage
+    )
       throw new LogisticsError('PROVIDER_INVALID_PAGINATION');
     const p = value.data.pagination;
     if (

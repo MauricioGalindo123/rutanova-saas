@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -20,7 +21,33 @@ import { useState } from 'react';
 import { Logo, useLoad } from './components';
 import { planFeatures, type CommercialPlan } from './lib/plans';
 import { brand } from './lib/brand';
-export default function Landing() {
+function AccessLink({
+  publicMode,
+  to,
+  className,
+  children,
+}: {
+  publicMode: boolean;
+  to: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return publicMode ? (
+    <a
+      className={className}
+      href="https://wa.me/51924868826?text=Quiero%20conocer%20RutaNova%20y%20solicitar%20una%20demostraci%C3%B3n"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {children}
+    </a>
+  ) : (
+    <Link className={className} to={to}>
+      {children}
+    </Link>
+  );
+}
+export default function Landing({ publicMode = false }: { publicMode?: boolean } = {}) {
   const [menu, setMenu] = useState(false);
   const plans = useLoad<{ plans: CommercialPlan[] }>('/api/plans');
   return (
@@ -39,12 +66,12 @@ export default function Landing() {
           </a>
         </nav>
         <div className="nav-actions">
-          <Link className="login-link" to="/login">
-            Iniciar sesión <ArrowUpRight size={15} />
-          </Link>
-          <Link className="button small" to="/registro">
-            Comenzar gratis <ArrowRight size={16} />
-          </Link>
+          <AccessLink publicMode={publicMode} className="login-link" to="/login">
+            {publicMode ? 'Contacto comercial' : 'Iniciar sesión'} <ArrowUpRight size={15} />
+          </AccessLink>
+          <AccessLink publicMode={publicMode} className="button small" to="/registro">
+            {publicMode ? 'Solicitar demo' : 'Comenzar gratis'} <ArrowRight size={16} />
+          </AccessLink>
           <button
             className="menu-toggle"
             aria-label="Abrir navegación"
@@ -71,9 +98,10 @@ export default function Landing() {
             tus despachos con una plataforma hecha para negocios peruanos.
           </p>
           <div className="hero-actions">
-            <Link className="button large" to="/registro">
-              Empieza con tu negocio <ArrowRight size={19} />
-            </Link>
+            <AccessLink publicMode={publicMode} className="button large" to="/registro">
+              {publicMode ? 'Solicitar demostración' : 'Empieza con tu negocio'}{' '}
+              <ArrowRight size={19} />
+            </AccessLink>
             <a className="button ghost large" href="#como-funciona">
               Ver cómo funciona <Route size={18} />
             </a>
@@ -98,20 +126,17 @@ export default function Landing() {
           </div>
         </div>
 
-
-<div className="hero-visual hero-visual-map">
-  <img
-    src="/rutanova-mapa-integrado.webp"
-    alt="Mapa de rutas de envíos de RutaNova en Perú"
-    className="hero-map-image"
-    width={1672}
-    height={941}
-    loading="eager"
-    decoding="async"
-  />
-</div>
-
-
+        <div className="hero-visual hero-visual-map">
+          <img
+            src="/rutanova-mapa-integrado.webp"
+            alt="Mapa de rutas de envíos de RutaNova en Perú"
+            className="hero-map-image"
+            width={1672}
+            height={941}
+            loading="eager"
+            decoding="async"
+          />
+        </div>
       </section>
       <section className="carriers-strip">
         <div className="wrap">
@@ -196,9 +221,9 @@ export default function Landing() {
                 estar en orden.
               </h2>
             </div>
-            <Link className="text-link" to="/registro">
+            <AccessLink publicMode={publicMode} className="text-link" to="/registro">
               Conoce tu nuevo espacio <ArrowUpRight size={18} />
-            </Link>
+            </AccessLink>
           </div>
           <div className="feature-grid">
             <article className="feature-main">
@@ -283,10 +308,18 @@ export default function Landing() {
                 {p.price}
                 <span>/ mes</span>
               </div>
-              <Link to="/registro" className={'button ' + (p.id === 'pro' ? '' : 'secondary')}>
-                {p.id === 'gratis' ? 'Comenzar gratis' : 'Crear cuenta gratis'}
+              <AccessLink
+                publicMode={publicMode}
+                to="/registro"
+                className={'button ' + (p.id === 'pro' ? '' : 'secondary')}
+              >
+                {publicMode
+                  ? 'Consultar este plan'
+                  : p.id === 'gratis'
+                    ? 'Comenzar gratis'
+                    : 'Crear cuenta gratis'}
                 <ArrowUpRight size={16} />
-              </Link>
+              </AccessLink>
               <ul>
                 {planFeatures(p).map((f) => (
                   <li key={f}>
@@ -360,9 +393,10 @@ export default function Landing() {
           </h2>
           <p>{brand.slogan}</p>
         </div>
-        <Link to="/registro" className="button dark large">
-          Crea tu cuenta gratis <ArrowUpRight size={20} />
-        </Link>
+        <AccessLink publicMode={publicMode} to="/registro" className="button dark large">
+          {publicMode ? 'Solicitar información' : 'Crea tu cuenta gratis'}{' '}
+          <ArrowUpRight size={20} />
+        </AccessLink>
       </section>
       <footer className="marketing-footer wrap">
         <div>

@@ -1,3 +1,4 @@
+import { probeTrackingPeru } from '../scripts/lib/tracking-probe.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -507,4 +508,150 @@ test('detalle documentado codifica ID externo y valida transportista sin enviar 
   assert.equal(called.url, 'https://api.tracking-peru.com/v1/agencies/shalom/external%2Fid');
   assert.equal(called.options.headers['X-API-Key'], 'synthetic-secret');
   assert.equal(called.options.body, undefined);
+});
+
+test('muestra de agencias usa página pequeña y acepta muchos resultados sin descargar el catálogo', async () => {
+  const calls = [];
+  const client = new TrackingPeruClient('synthetic-read-only-key', async (url) => {
+    calls.push(new URL(url));
+    return Response.json({
+      agencies: Array.from({ length: 5 }, (_, i) => sample(i + 1)),
+      pagination: { page: 1, per_page: 5, total: 1500, total_pages: 300 },
+    });
+  });
+  const page = await client.page('shalom', 1, 5);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].pathname, '/v1/agencies');
+  assert.equal(calls[0].searchParams.get('per_page'), '5');
+  assert.equal(page.pagination.total, 1500);
+  assert.equal(page.agencies.length, 5);
+  for (const size of [0, 101, 1.5, NaN])
+    await assert.rejects(client.page('shalom', 1, size), /PROVIDER_INVALID_PAGINATION/);
+  assert.equal(calls.length, 1, 'Los parámetros inválidos no consumen consultas.');
+});
+
+test('cliente rechaza tamaño de página distinto al solicitado y no reintenta la consulta', async () => {
+  let calls = 0;
+  const client = new TrackingPeruClient('synthetic-read-only-key', async () => {
+    calls++;
+    return Response.json({
+      agencies: [sample(1)],
+      pagination: { page: 1, per_page: 100, total: 1, total_pages: 1 },
+    });
+  });
+  await assert.rejects(client.page('shalom', 1, 5), /PROVIDER_INVALID_PAGINATION/);
+  assert.equal(calls, 1);
+});
+
+test('sondeo de lectura limita a tres GET y resume calidad sin persistir ni revelar agencias o claves', async () => {
+  const calls = [];
+  const report = await probeTrackingPeru('synthetic-private-probe-key', async (url, options) => {
+    calls.push(String(url));
+    assert.equal(options.headers['X-API-Key'], 'synthetic-private-probe-key');
+    assert.equal(options.redirect, 'error');
+    assert.ok(!String(url).includes('synthetic-private-probe-key'));
+    const u = new URL(url);
+    if (u.pathname === '/v1/carriers')
+      return Response.json({
+        carriers: [
+          { id: 'shalom', enabled: true },
+          { id: 'marvisur', enabled: true },
+        ],
+      });
+    const carrier = u.searchParams.get('carrier');
+    return Response.json(
+      {
+        agencies: Array.from({ length: 5 }, (_, i) => sample(i + 1, { carrier })),
+        pagination: { page: 1, per_page: 5, total: 500, total_pages: 100 },
+      },
+      {
+        headers: { 'x-ratelimit-remaining': '17', 'x-quota-secret': 'synthetic-private-probe-key' },
+      },
+    );
+  });
+  assert.equal(calls.length, 3);
+  assert.equal(report.authenticated, true);
+  assert.equal(report.estimatedQuotaConsumed, 3);
+  assert.equal(report.catalogStored, false);
+  assert.equal(report.syncActivated, false);
+  assert.equal(report.carriers[0].missingInSample.district, 5);
+  assert.equal(report.carriers[0].sampleSize, 5);
+  assert.equal(report.requests[1].quotaHeaders['x-ratelimit-remaining'], 17);
+  const serialized = JSON.stringify(report);
+  assert.ok(!serialized.includes('synthetic-private-probe-key'));
+  assert.ok(!serialized.includes('Dirección sintética'));
+  assert.ok(!serialized.includes('Agencia sintética'));
+});
+
+test('sondeo no reintenta 429 ni continúa con otro transportista y no cuenta fallos como consumo', async () => {
+  let calls = 0;
+  const report = await probeTrackingPeru('synthetic-key', async () => {
+    calls++;
+    if (calls === 1)
+      return Response.json({
+        carriers: [
+          { id: 'shalom', enabled: true },
+          { id: 'marvisur', enabled: true },
+        ],
+      });
+    return Response.json(
+      { error: { message: 'Respuesta privada no publicable' } },
+      { status: 429 },
+    );
+  });
+  assert.equal(calls, 2);
+  assert.equal(report.successfulResponses, 1);
+  assert.equal(report.estimatedQuotaConsumed, 1);
+  assert.equal(report.error, 'PROVIDER_RATE_LIMITED');
+  assert.ok(!JSON.stringify(report).includes('Respuesta privada'));
+});
+
+test('sondeo con clave inválida se detiene en descubrimiento sin imprimir respuesta del proveedor', async () => {
+  let calls = 0;
+  const report = await probeTrackingPeru('synthetic-key', async () => {
+    calls++;
+    return Response.json({ debug: 'PRIVATE_VALUE' }, { status: 401 });
+  });
+  assert.equal(calls, 1);
+  assert.equal(report.authenticated, false);
+  assert.equal(report.estimatedQuotaConsumed, 0);
+  assert.equal(report.error, 'PROVIDER_UNAUTHORIZED');
+  assert.ok(!JSON.stringify(report).includes('PRIVATE_VALUE'));
+});
+
+test('Shalom con recojo desconocido o falso no se publica ni se interpreta active como verificación', async () => {
+  const { db, env } = fixture();
+  try {
+    const run = await startCatalogSync(env, 'shalom', 'operator');
+    await complete(
+      env,
+      run,
+      provider([
+        sample(1, { services: undefined }),
+        sample(2, { services: { pickup: false } }),
+        sample(3),
+      ]),
+    );
+    const c = {
+      env,
+      req: { query: (n) => ({ carrierId: 'shalom', browse: '1', q: 'Agencia sintética' })[n] },
+    };
+    const visible = await agencyPage(c, ['shalom'], false, true);
+    assert.equal(visible.total, 1);
+    assert.equal(visible.agencies[0].services.pickup, true);
+    assert.equal(
+      (await agencyPage(c, ['shalom'], true)).total,
+      3,
+      'El catálogo privado conserva datos pendientes.',
+    );
+    const unknown = await normalizeAgency(sample(1, { services: undefined }), 'shalom');
+    assert.equal(unknown.services.pickup, undefined);
+    assert.equal('verified' in unknown, false);
+    assert.equal(unknown.active, true, 'Activo no equivale a recojo verificado.');
+    const empty = { ...env, ENVIRONMENT: 'production' };
+    db.exec("UPDATE agencies SET services='{}' WHERE external_provider='tracking-peru'");
+    assert.equal((await getCarriers(empty, ['shalom'])).length, 0);
+  } finally {
+    db.close();
+  }
 });

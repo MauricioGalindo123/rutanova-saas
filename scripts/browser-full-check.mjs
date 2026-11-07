@@ -4,6 +4,9 @@ import { randomUUID, randomBytes } from 'node:crypto';
 import { resolve, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 const root = resolve(import.meta.dirname, '..');
+const operationsOnly = process.argv.includes('--operations-only');
+if (process.argv.slice(2).some((a) => a !== '--operations-only'))
+  throw Error('UNKNOWN_LOCAL_TEST_OPTION');
 const folder = join(root, '.test-state', 'browser-' + randomUUID());
 mkdirSync(folder, { recursive: true });
 const state = join(folder, 'state'),
@@ -16,6 +19,8 @@ const env = {
   NODE_USE_SYSTEM_CA: '1',
   CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
   RUTANOVA_BASE_URL: 'http://127.0.0.1:5181',
+  RUTANOVA_TEST_CONFIG: config,
+  RUTANOVA_TEST_STATE: state,
 };
 writeFileSync(
   config,
@@ -47,7 +52,13 @@ writeFileSync(
   "import base from '../../vite.config.ts';import{mergeConfig}from'vite';export default mergeConfig(base,{server:{host:'127.0.0.1',port:5181,strictPort:true,proxy:{'/api':{target:'http://127.0.0.1:8793',changeOrigin:false}}}});",
 );
 const children = [];
-const report = { localOnly: true, remoteServicesCreated: false, realEmailsSent: 0, checks: {} };
+const report = {
+  scope: operationsOnly ? 'operations' : 'full',
+  localOnly: true,
+  remoteServicesCreated: false,
+  realEmailsSent: 0,
+  checks: {},
+};
 let step = 'migrations';
 function run(file, args) {
   const r = spawnSync(process.execPath, [file, ...args], {
@@ -113,13 +124,17 @@ try {
   ]);
   start('node_modules/vite/bin/vite.js', ['--config', viteConfig]);
   await Promise.all([ready('http://127.0.0.1:8793/api/health'), ready(env.RUTANOVA_BASE_URL)]);
-  for (const file of [
-    'browser-check.mjs',
-    'browser-logistics-check.mjs',
-    'browser-turnstile-check.mjs',
-    'browser-delivery-cost-check.mjs',
-    'browser-csv-catalog-check.mjs',
-  ]) {
+  for (const file of operationsOnly
+    ? ['browser-operations-check.mjs']
+    : [
+        'browser-check.mjs',
+        'browser-logistics-check.mjs',
+        'browser-turnstile-check.mjs',
+        'browser-delivery-cost-check.mjs',
+        'browser-csv-catalog-check.mjs',
+        'browser-direct-logistics-check.mjs',
+        'browser-operations-check.mjs',
+      ]) {
     step = file;
     run('scripts/' + file, []);
     report.checks[file] = 'passed';
@@ -146,7 +161,11 @@ try {
   }
 }
 writeFileSync(
-  join(root, '.local-backups', 'browser-full-result.json'),
+  join(
+    root,
+    '.local-backups',
+    operationsOnly ? 'browser-operations-run-result.json' : 'browser-full-result.json',
+  ),
   JSON.stringify(report, null, 2),
 );
 console.log(JSON.stringify(report, null, 2));

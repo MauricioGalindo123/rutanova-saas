@@ -1,0 +1,152 @@
+{
+  "date": "2026-11-06",
+  "status": "local-implementation-verified-not-deployed",
+  "scope": "Local direct-provider mode; no remote activation",
+  "tests": {
+    "passed": 145,
+    "failed": 0,
+    "skipped": 0,
+    "durationMs": 196290.5162,
+    "previousSuite": 126,
+    "newCases": 19
+  },
+  "builds": {
+    "normalDryRun": true,
+    "stagingDryRun": true,
+    "typecheck": true
+  },
+  "budget": {
+    "ownerConfirmedPlan": "Free",
+    "ownerReportedAvailable": 1000,
+    "ownerReportedUsed": 0,
+    "ownerReportedDate": "2026-11-06",
+    "ownerAuthorizedMaximum": 50,
+    "implementedGlobalMaximum": 50,
+    "implementedGlobalAttemptsPerMinute": 20,
+    "balanceMaxAgeHours": 24,
+    "liveProviderQueriesExecuted": 0
+  },
+  "storage": {
+    "completeCatalogCopied": false,
+    "selectedAgencySyntheticFlowVerified": true,
+    "liveRetentionStillPermissionGated": true,
+    "authorizedCacheOnly": true,
+    "persistentCatalogSyncActivated": false
+  },
+  "security": {
+    "selectionBoundToTenantClientMode": true,
+    "unknownPickupExcluded": true,
+    "idempotencyAndHistoryVerified": true,
+    "atomicQuotaAndSelectedRowWritesTested": true,
+    "realApiKeysUsedInTests": false,
+    "secretScan": {
+      "privateValuesChecked": 8,
+      "findings": 0
+    }
+  },
+  "migrations": [
+    {
+      "file": "0009_csv_catalog.sql",
+      "sha256": "568b24eecf606b1d2ca70266b0f4b77cf3c4759dd9239e918870401b282a7858",
+      "remoteApplied": false
+    },
+    {
+      "file": "0010_tracking_direct.sql",
+      "sha256": "df6ed59cdad03e7008af33776a9a2c1d3007e3adc5a0e904535788d1c8262349",
+      "remoteApplied": false
+    }
+  ],
+  "remoteChanges": false,
+  "workerDeployed": false,
+  "mmResourcesTouched": false,
+  "paidServicesActivated": false,
+  "changesLocalOnly": true,
+  "browsers": {
+    "suites": {
+      "browser-check.mjs": "passed",
+      "browser-logistics-check.mjs": "passed",
+      "browser-turnstile-check.mjs": "passed",
+      "browser-delivery-cost-check.mjs": "passed",
+      "browser-csv-catalog-check.mjs": "passed",
+      "browser-direct-logistics-check.mjs": "passed"
+    },
+    "directCases": [
+      {
+        "view": "desktop",
+        "scenario": "shalom",
+        "selection": true,
+        "signedTokenSubmitted": true,
+        "filtersWithoutRequests": true,
+        "pageRequests": 2,
+        "noOverflow": true
+      },
+      {
+        "view": "desktop",
+        "scenario": "marvisur",
+        "selection": true,
+        "signedTokenSubmitted": true,
+        "filtersWithoutRequests": true,
+        "pageRequests": 2,
+        "noOverflow": true
+      },
+      {
+        "view": "desktop",
+        "scenario": "shalom-unknown",
+        "unknownPickupNotSelectable": true,
+        "filtersWithoutRequests": true
+      },
+      {
+        "view": "desktop",
+        "scenario": "quota-error",
+        "quotaErrorVisible": true,
+        "noAutomaticRetry": true
+      },
+      {
+        "view": "mobile",
+        "scenario": "shalom",
+        "selection": true,
+        "signedTokenSubmitted": true,
+        "filtersWithoutRequests": true,
+        "pageRequests": 2,
+        "noOverflow": true
+      },
+      {
+        "view": "mobile",
+        "scenario": "marvisur",
+        "selection": true,
+        "signedTokenSubmitted": true,
+        "filtersWithoutRequests": true,
+        "pageRequests": 2,
+        "noOverflow": true
+      },
+      {
+        "view": "mobile",
+        "scenario": "shalom-unknown",
+        "unknownPickupNotSelectable": true,
+        "filtersWithoutRequests": true
+      },
+      {
+        "view": "mobile",
+        "scenario": "quota-error",
+        "quotaErrorVisible": true,
+        "noAutomaticRetry": true
+      }
+    ],
+    "realProviderRequests": 0,
+    "passed": true
+  },
+  "resolvedDevelopmentFindings": [
+    {
+      "finding": "TypeScript parameter property unsupported by Node strip-only tests",
+      "resolution": "Use explicit class fields"
+    },
+    {
+      "finding": "New browser page-number locator also matched an agency option",
+      "resolution": "Scope locator to existing pagination controls"
+    },
+    {
+      "finding": "Synthetic private PATCH could reuse a row flagged as real",
+      "resolution": "Require mode/is_demo and retention-reference equality; regression covered in real local Worker test"
+    }
+  ]
+}

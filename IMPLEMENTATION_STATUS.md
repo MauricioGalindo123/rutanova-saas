@@ -67,3 +67,16 @@ Corrección implementada y preparada para staging, sin despliegue remoto. Formul
 Importador manual preparado sin API Key, permisos documentales por transportista independientes de Tracking Perú, preview/confirmación, transacción/revisión y metadata de fuente/fecha. Migración0009 aditiva solo local. Selección parcial de31 candidatas Marvisur de copia indexada (14 ubicaciones completas), todas pendientes; Shalom0 filas obtenidas y plantilla vacía. CSV reales en catalogs/review ignorados por Git. Sin autorización comercial confirmada, importación remota ni despliegue; M&M intacto. Ver docs/CATALOG_CSV_REPORT_2026-11-05.md y evidencia de pruebas posterior.
 
 Cierre CSV 06/11/2026:117/117 pruebas y cinco suites navegador aprobadas, TypeScript y empaquetado normal/staging dry-run correctos. Sin SQL remoto, importación real ni Worker publicado. Evidencia docs/validation-catalog-csv-2026-11-06.json.
+
+Tracking Perú 06/11/2026: clave local autenticada; tres GET (carriers + cinco agencias por transportista), 566 Shalom y 195 Marvisur reportadas. Sin caché/D1/sincronización, Worker Secret ni despliegue. Permisos D1/exhibición SaaS aún pendientes. Evidencia docs/TRACKING_PERU_PROBE_2026-11-06.md.
+
+Preparación directa Tracking Perú 06/11/2026:126/126 pruebas, cuatro combinaciones de formulario sintético en escritorio/móvil. Recojo Tracking desconocido/falso queda fuera de selección y POST directo. Secreto preparado mediante versión no desplegada; pendiente autorización antes de cargarlo. Proxy directo no implementado: validar permiso de retención de agencia seleccionada y filtros. Cero consultas API y cero cambios Cloudflare en esta fase. Plan docs/TRACKING_DIRECT_STAGING_PLAN_2026-11-06.md.
+
+Carga autorizada de Tracking Perú 06/11/2026: secreto cifrado en versión NO desplegada 0b838b59-af03-4ca1-b999-44444c5d0236. Sigue activa a36b2546-ccf2-4401-8d2c-ab5c12f95ac4 al 100 %. Gate conservado, caché false, licencia vacía, sin SQL ni llamadas al proveedor. Verificación final docs/validation-tracking-secret-upload-2026-11-06.json.
+
+Modo directo local 06/11/2026: implementado cliente existente + paginación20 + filtros de página sin HTTP por tecla + cuota global de 50 intentos y 20 por minuto + caché opt-in + ticket de selección HMAC + registro transaccional de agencia elegida/histórico. Sintético solo local; real apagado y condicionado a permisos. Propietario confirmó Free 1.000/1.000 y autorizó50; fase con 0 llamadas reales. 145/145 pruebas y 6 suites de navegador aprobadas. Migraciones 0009/0010 preparadas, ninguna aplicada remotamente. Plan docs/TRACKING_DIRECT_IMPLEMENTATION_2026-11-06.md.
+
+
+## Landing pública, demo y seguridad — 07/11/2026
+
+Implementación local aislada y cinco mejoras conservadas. 240/240 pruebas, siete suites de aplicación y recorridos públicos/demo en escritorio/móvil emulado aprobados; builds/dry-runs correctos. Corregidos límites reales XLSX, carrera de logos y controles de autenticación/correo/sesiones. Sin publicación ni SQL remoto; staging conserva protección total, cron apagado y retención dry-run. Facturación devuelve403; confirmar Free y elegir destino/cuenta exclusiva antes de autorización de recursos/tráfico. Informe docs/PUBLIC_SECURITY_IMPLEMENTATION_2026-11-07.md y JSON adjunto.

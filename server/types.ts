@@ -18,12 +18,15 @@ export interface Env {
   LEGAL_CONTACT_EMAIL?: string;
   LEGAL_CONTACT_URL?: string;
   TRACKING_PERU_API_KEY?: string;
+  TRACKING_DIRECT_MODE?: 'off' | 'synthetic' | 'live';
+  TRACKING_DIRECT_AUTHORIZATION?: string;
   CSV_CATALOG_LICENSES?: string;
   LOGISTICS_CATALOG_CACHE_APPROVED?: string;
   LOGISTICS_LICENSE_REFERENCE?: string;
   RUTANOVA_COMMERCIAL_WHATSAPP?: string;
   STAGING_RESTRICTED?: 'true' | 'false';
   STAGING_ALLOWED_EMAIL?: string;
+  REMINDERS_JOB_ENABLED?: 'true' | 'false';
   EMAIL_FROM?: string;
   EMAIL_API_URL?: string;
   EMAIL_API_TOKEN?: string;
@@ -61,6 +64,9 @@ export interface TenantRow {
   retention_approved_at?: string | null;
   enabled_carriers: string;
   fulfillment_settings: string;
+  public_email?: string;
+  public_address_enabled?: number;
+  reminder_settings?: string;
   active: number;
   created_at: string;
 }

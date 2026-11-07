@@ -1,3 +1,4 @@
+import type { ReminderSettings } from '../../shared/operations';
 import type { FulfillmentSettings } from '../../shared/fulfillment';
 export class ApiError extends Error {
   constructor(
@@ -40,6 +41,9 @@ export interface Tenant {
   senderAddress?: string;
   legalName?: string;
   logoUrl?: string;
+  publicEmail?: string;
+  showPublicAddress?: boolean;
+  reminders?: ReminderSettings;
   retentionDays: number;
   enabledCarriers: string[];
   fulfillment: FulfillmentSettings;
@@ -89,6 +93,7 @@ export interface Agency {
   reference?: string;
   verificationStatus?: string;
   operationalStatus?: string;
+  selectionToken?: string;
 }
 export type Status = 'recibido' | 'preparacion' | 'empaquetado' | 'despachado' | 'cancelado';
 export interface Shipment {
@@ -123,11 +128,11 @@ export const statusLabels: Record<Status, string> = {
   despachado: 'Despachado',
   cancelado: 'Cancelado',
 };
-export const formatDate = (v: string) =>
+export const formatDate = (v: string, timeZone: string = 'America/Lima') =>
   new Intl.DateTimeFormat('es-PE', {
     dateStyle: 'medium',
     timeStyle: 'short',
-    timeZone: 'America/Lima',
+    timeZone,
   }).format(new Date(v));
 export { formatScheduledDate } from '../../shared/fulfillment';
 export interface WhatsAppSummary {

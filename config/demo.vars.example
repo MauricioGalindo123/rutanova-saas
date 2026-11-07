@@ -1,0 +1,4 @@
+# Copy only to private .dev.vars.demo after destination approval. Never reuse staging secrets.
+DEMO_SESSION_SECRET=
+TURNSTILE_SITE_KEY=
+TURNSTILE_SECRET_KEY=

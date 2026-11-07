@@ -142,3 +142,14 @@ test('configuración pública de staging rechaza valores de secretos backend en 
   config.vars.TURNSTILE_SITE_KEY = 'synthetic-public-site-key';
   assert.deepEqual(inspectStagingConfig(config).unsafe, []);
 });
+
+test('preflight impide autorización directa pública y modo sintético en staging', () => {
+  const c = baseline();
+  c.vars.TRACKING_DIRECT_AUTHORIZATION = 'synthetic-test-policy';
+  assert.ok(
+    inspectStagingConfig(c).unsafe.some((s) => s.includes('TRACKING_DIRECT_AUTHORIZATION')),
+  );
+  delete c.vars.TRACKING_DIRECT_AUTHORIZATION;
+  c.vars.TRACKING_DIRECT_MODE = 'synthetic';
+  assert.ok(inspectStagingConfig(c).unsafe.some((s) => s.includes('sintético')));
+});

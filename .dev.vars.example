@@ -29,3 +29,10 @@ RUTANOVA_COMMERCIAL_WHATSAPP=51924868826
 
 # Real CSV catalog remains blocked until written carrier permissions are verified.
 CSV_CATALOG_LICENSES={}
+
+# Direct mode stays off. Synthetic is local development only; live requires documented permissions and a recent balance check.
+TRACKING_DIRECT_MODE=off
+# TRACKING_DIRECT_AUTHORIZATION must be a private server-only JSON policy; never VITE or a fabricated permission.
+
+# Local operational reminder job remains disabled; remote Cron activation needs approval.
+REMINDERS_JOB_ENABLED=false

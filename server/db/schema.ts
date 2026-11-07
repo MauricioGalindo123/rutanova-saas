@@ -1,4 +1,13 @@
-import { integer, real, sqliteTable, text, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+import {
+  integer,
+  real,
+  sqliteTable,
+  text,
+  index,
+  uniqueIndex,
+  primaryKey,
+} from 'drizzle-orm/sqlite-core';
 
 // Auth dates use millisecond timestamps, as expected by Better Auth's Drizzle adapter.
 export const user = sqliteTable('user', {
@@ -74,6 +83,9 @@ export const tenants = sqliteTable('tenants', {
   senderAddress: text('sender_address').notNull().default(''),
   legalName: text('legal_name').notNull().default(''),
   logoKey: text('logo_key'),
+  publicEmail: text('public_email').notNull().default(''),
+  publicAddressEnabled: integer('public_address_enabled').notNull().default(0),
+  reminderSettings: text('reminder_settings').notNull().default('{}'),
   retentionDays: integer('retention_days').notNull().default(365),
   retentionEnabled: integer('retention_enabled').notNull().default(0),
   retentionApprovedAt: text('retention_approved_at'),
@@ -191,6 +203,7 @@ export const shipments = sqliteTable(
     deliveryReference: text('delivery_reference'),
     deliveryFeeCents: integer('delivery_fee_cents'),
     notes: text('notes').notNull().default(''),
+    reminderRevision: integer('reminder_revision').notNull().default(0),
     status: text('status').notNull().default('recibido'),
     privacyVersion: text('privacy_version').notNull(),
     idempotencyKey: text('idempotency_key').notNull(),
@@ -318,4 +331,84 @@ export const catalogSyncItems = sqliteTable(
 export const catalogProviderGate = sqliteTable('catalog_provider_gate', {
   provider: text('provider').primaryKey(),
   nextRequestAt: text('next_request_at').notNull(),
+});
+
+// Additive operational tables introduced by migration 0011.
+export const reminderRefresh = sqliteTable(
+  'reminder_refresh',
+  {
+    shipmentId: text('shipment_id')
+      .primaryKey()
+      .references(() => shipments.id, { onDelete: 'cascade' }),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    revision: integer('revision').notNull(),
+    requestedAt: text('requested_at').notNull(),
+  },
+  (table) => [index('reminder_refresh_order_idx').on(table.requestedAt, table.shipmentId)],
+);
+export const reminderSchedule = sqliteTable(
+  'reminder_schedule',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    shipmentId: text('shipment_id')
+      .notNull()
+      .references(() => shipments.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    notifyAt: text('notify_at').notNull(),
+    targetAt: text('target_at').notNull(),
+    revision: integer('revision').notNull(),
+    active: integer('active').notNull().default(1),
+  },
+  (table) => [
+    index('reminder_due_idx').on(table.active, table.notifyAt, table.id),
+    index('reminder_shipment_active_idx').on(table.shipmentId, table.active),
+    index('reminder_active_target_idx')
+      .on(table.targetAt)
+      .where(sql`${table.active}=1`),
+  ],
+);
+export const notifications = sqliteTable(
+  'notifications',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    shipmentId: text('shipment_id')
+      .notNull()
+      .references(() => shipments.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    targetAt: text('target_at').notNull(),
+    createdAt: text('created_at').notNull(),
+    resolvedAt: text('resolved_at'),
+  },
+  (table) => [
+    index('notification_tenant_idx').on(table.tenantId, table.resolvedAt, table.createdAt),
+    index('notification_target_idx')
+      .on(table.targetAt)
+      .where(sql`${table.resolvedAt} IS NULL`),
+  ],
+);
+export const notificationReads = sqliteTable(
+  'notification_reads',
+  {
+    notificationId: text('notification_id')
+      .notNull()
+      .references(() => notifications.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    readAt: text('read_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.notificationId, table.userId] })],
+);
+export const reminderJobGate = sqliteTable('reminder_job_gate', {
+  id: integer('id').primaryKey(),
+  leaseToken: text('lease_token'),
+  leaseUntil: integer('lease_until').notNull().default(0),
 });

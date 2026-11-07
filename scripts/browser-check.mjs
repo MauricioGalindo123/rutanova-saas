@@ -5,6 +5,20 @@ const base = process.env.RUTANOVA_BASE_URL || 'http://127.0.0.1:5180';
 if (!['localhost', '127.0.0.1'].includes(new URL(base).hostname))
   throw new Error('Las pruebas de navegador solo están habilitadas para una instancia local.');
 mkdirSync('test-results', { recursive: true });
+// Windows headless capture can stall after a tab was backgrounded by a popup.
+// Keep functional assertions unchanged; focus and retry only the image operation once.
+async function capture(target, options) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await target.bringToFront();
+    try {
+      return await target.screenshot({ ...options, animations: 'disabled', timeout: 15000 });
+    } catch (error) {
+      if (attempt || error.name !== 'TimeoutError') throw error;
+      console.log('RETRY_LOCAL_SCREENSHOT_CAPTURE');
+    }
+  }
+}
+
 let browser;
 try {
   browser = await chromium.launch({ channel: 'msedge', headless: true });
@@ -84,7 +98,12 @@ const password = 'Prueba_Navegador_RutaNova_2026!';
 try {
   await page.goto(base);
   await page.getByRole('heading', { name: /Menos desorden/ }).waitFor();
-  await page.screenshot({ path: 'test-results/landing-desktop.png', fullPage: true });
+  await capture(page, {
+    animations: 'disabled',
+    timeout: 60000,
+    path: 'test-results/landing-desktop.png',
+    fullPage: true,
+  });
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
     false,
@@ -105,7 +124,7 @@ try {
     data: { email, password },
     headers: { Origin: base },
   });
-  assert.equal(beforeVerification.status(), 403, 'El correo pendiente no puede iniciar sesión.');
+  assert.equal(beforeVerification.status(), 401, 'El correo pendiente no puede iniciar sesión ni distinguirse de credenciales inválidas.');
   const mailbox = await (await context.request.get(base + '/api/dev/mail')).json();
   const activation = mailbox.messages.find(
     (message) =>
@@ -235,7 +254,12 @@ try {
   await customer.locator('[name=privacyAccepted]').check();
   await customer.getByRole('button', { name: 'Registrar envío' }).click();
   await customer.getByRole('heading', { name: '¡Envío registrado!' }).waitFor();
-  await customer.screenshot({ path: 'test-results/public-form-success.png', fullPage: true });
+  await capture(customer, {
+    animations: 'disabled',
+    timeout: 60000,
+    path: 'test-results/public-form-success.png',
+    fullPage: true,
+  });
   const reference = await customer.locator('.reference-box strong').innerText();
   const calls = await customer.evaluate(() => window.__rutanovaOpenCalls);
   assert.equal(calls.length, 1);
@@ -276,7 +300,12 @@ try {
     false,
     'Formulario móvil con desbordamiento',
   );
-  await customer.screenshot({ path: 'test-results/public-delivery-mobile.png', fullPage: true });
+  await capture(customer, {
+    animations: 'disabled',
+    timeout: 60000,
+    path: 'test-results/public-delivery-mobile.png',
+    fullPage: true,
+  });
   await customer.locator('[name=privacyAccepted]').check();
   await customer.getByRole('button', { name: 'Registrar envío', exact: true }).click();
   await customer.getByRole('heading', { name: '¡Envío registrado!' }).waitFor();
@@ -390,7 +419,12 @@ try {
     false,
     'Tus envíos escritorio con desbordamiento horizontal',
   );
-  await page.screenshot({ path: 'test-results/shipments-date-desktop.png', fullPage: true });
+  await capture(page, {
+    animations: 'disabled',
+    timeout: 60000,
+    path: 'test-results/shipments-date-desktop.png',
+    fullPage: true,
+  });
   await changeShipmentFilter(
     () => page.getByRole('button', { name: 'Limpiar fecha', exact: true }).click(),
     { scheduledNear: '' },
@@ -408,7 +442,12 @@ try {
     false,
     'Tus envíos móvil con desbordamiento horizontal',
   );
-  await page.screenshot({ path: 'test-results/shipments-date-mobile.png', fullPage: true });
+  await capture(page, {
+    animations: 'disabled',
+    timeout: 60000,
+    path: 'test-results/shipments-date-mobile.png',
+    fullPage: true,
+  });
   await changeShipmentFilter(
     () => page.getByRole('button', { name: 'Limpiar fecha', exact: true }).click(),
     { scheduledNear: '' },
@@ -430,7 +469,12 @@ try {
   await page.goto(base + '/app');
   await page.getByRole('heading', { name: /Hola, Responsable/ }).waitFor();
   await page.getByText('Destinatario Navegador', { exact: true }).first().waitFor();
-  await page.screenshot({ path: 'test-results/dashboard-desktop.png', fullPage: true });
+  await capture(page, {
+    animations: 'disabled',
+    timeout: 60000,
+    path: 'test-results/dashboard-desktop.png',
+    fullPage: true,
+  });
   for (const route of [
     'formularios',
     'transportistas',
@@ -525,7 +569,8 @@ try {
     new Set(preparedIds),
     new Set(['ui-history-0', 'ui-history-100', 'ui-history-125']),
   );
-  assert.equal(await history.locator('#label-print article').count(), 3);
+  await expect(history.locator('#label-print article')).toHaveCount(3);
+  await expect(history.getByRole('button', { name: 'Descargar PDF', exact: true })).toBeEnabled();
   await history.setViewportSize({ width: 390, height: 844 });
   await expect
     .poll(() =>
@@ -539,7 +584,12 @@ try {
     false,
     'Etiquetas móviles con desbordamiento.',
   );
-  await history.screenshot({ path: 'test-results/labels-history-mobile.png', fullPage: true });
+  await capture(history, {
+    animations: 'disabled',
+    timeout: 60000,
+    path: 'test-results/labels-history-mobile.png',
+    fullPage: true,
+  });
   // Collaborator feedback differentiates accepted email from a delivery failure.
   // Only these UI requests are fulfilled with fixtures; no collaborator is persisted here.
   let emailDelivered = true;
@@ -584,7 +634,12 @@ try {
     false,
     'Dashboard móvil con desbordamiento',
   );
-  await page.screenshot({ path: 'test-results/dashboard-mobile.png', fullPage: true });
+  await capture(page, {
+    animations: 'disabled',
+    timeout: 60000,
+    path: 'test-results/dashboard-mobile.png',
+    fullPage: true,
+  });
   const menuTrigger = page.getByRole('button', { name: 'Abrir menú', exact: true });
   await expect(page.locator('#business-navigation')).toHaveAttribute('inert', '');
   await menuTrigger.click();
@@ -615,15 +670,23 @@ try {
     false,
     'Landing móvil con desbordamiento',
   );
-  await page.screenshot({ path: 'test-results/landing-mobile.png', fullPage: true });
+  await capture(page, {
+    animations: 'disabled',
+    timeout: 60000,
+    path: 'test-results/landing-mobile.png',
+    fullPage: true,
+  });
   assert.deepEqual(errors, [], 'El navegador no debe emitir errores de JavaScript.');
   console.log(
     'OK: landing y formularios escritorio/móvil, registro con verificación y sin sesión anticipada, sesión, configuración por empresa, agencia y delivery con calendarios diferentes, D1 antes de wa.me, popup bloqueado y botón manual, cierre sin envío, recarga sin duplicados, cobertura y tarifa opcional, estados, fecha única por proximidad y limpieza en escritorio/móvil, filtros combinados, mensajes de campo, próxima fecha explícita, foco/inert/Escape en diálogo y menú, historial de etiquetas con fixture UI de 126 filas y navegación. Sin errores JavaScript ni desbordamientos.',
   );
 } catch (e) {
-  await page
-    .screenshot({ path: 'test-results/browser-failure.png', fullPage: true })
-    .catch(() => {});
+  await capture(page, {
+    animations: 'disabled',
+    timeout: 60000,
+    path: 'test-results/browser-failure.png',
+    fullPage: true,
+  }).catch(() => {});
   throw e;
 } finally {
   await browser.close();

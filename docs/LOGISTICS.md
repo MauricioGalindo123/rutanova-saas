@@ -46,3 +46,11 @@ Las agencias DEMO siguen disponibles solo para pruebas locales. El catálogo pú
 Se probaron más de 100 registros/páginas, ambos transportistas con fixtures explícitos, varias sedes de una zona, ubicación/coordenadas ausentes, duplicados, cambios/bajas, fallos de autenticación/límites/red, permisos y snapshots. Las pruebas no prueban una descarga real autorizada.
 
 Pendiente: obtener permiso/clave, confirmar `/v1/carriers` y detalle autenticados, sincronizar todas las páginas reales y conciliar conteos, revisar Lima y provincias con el propietario y comprobar selección/guardado desde staging seguro. El módulo NO crea guías, reserva transporte, cotiza, cobra ni obtiene seguimiento real.
+
+## Actualización autenticada — 06/11/2026
+
+Clave local verificada con tres consultas reales: Shalom reporta 566 agencias y Marvisur 195. Se consultaron solo cinco filas de cada uno; no se descargó ni almacenó el catálogo. En la muestra Shalom faltan distritos y no se declara recojo. La clave aún no está en Worker Secrets. Almacenamiento y exhibición SaaS pendientes de aclaración documental; la sincronización continúa desactivada. Las condiciones y limitaciones anteriores que indicaban clave pendiente son históricas. Detalle y pasos actuales: [TRACKING_PERU_PROBE_2026-11-06.md](TRACKING_PERU_PROBE_2026-11-06.md).
+
+Carga posterior autorizada 06/11/2026: TRACKING_PERU_API_KEY ya existe cifrada en una versión NO desplegada de rutanova-staging. La versión activa sigue sin cambios; no se habilitaron sincronización ni agencias. Ver [verificación de carga](validation-tracking-secret-upload-2026-11-06.json).
+
+Modo directo local implementado 06/11/2026: [funcionamiento, permisos y actualización segura](TRACKING_DIRECT_IMPLEMENTATION_2026-11-06.md). Verificado con 145 pruebas y 6 suites de navegador; sin consultas reales ni despliegue. El planteamiento anterior que indicaba proxy pendiente describe el estado histórico previo. Ahora el modo existe localmente y sigue apagado para datos reales.

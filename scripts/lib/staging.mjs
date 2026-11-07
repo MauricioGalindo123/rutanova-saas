@@ -34,6 +34,8 @@ export function inspectStagingConfig(config, environment = {}) {
     unsafe.push(
       'Staging exige workers_dev explícito, previews/rutas/cron deshabilitados y el gate total configurado.',
     );
+  if (config.vars?.TRACKING_DIRECT_MODE === 'synthetic')
+    unsafe.push('El modo sintético directo está prohibido en staging productivo.');
   if (config.vars?.ENVIRONMENT !== 'production' || config.vars?.RETENTION_MODE !== 'dry-run')
     unsafe.push('Staging exige controles productivos y retención dry-run.');
   for (const name of [
@@ -43,6 +45,7 @@ export function inspectStagingConfig(config, environment = {}) {
     'STAGING_ALLOWED_EMAIL',
     'STAGING_HTTP_PASSWORD',
     'TRACKING_PERU_API_KEY',
+    'TRACKING_DIRECT_AUTHORIZATION',
   ])
     if (Object.hasOwn(config.vars || {}, name))
       unsafe.push(

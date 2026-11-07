@@ -1,3 +1,13 @@
+import {
+  directMode,
+  directPolicy,
+  directCarriers,
+  directAgencyPage,
+  resolveDirectSelection,
+  selectedAgencyStatements,
+  DirectLogisticsError,
+} from './direct-logistics.ts';
+import { trackingPickupVisibility, logisticsCarriers } from './logistics.ts';
 import { csvPublicVisibility } from './csv-catalog.ts';
 import { agencyPage } from './catalog';
 import { submissionProtection, verifySubmission, protectPublicQuota } from './public-protection';
@@ -76,8 +86,10 @@ export async function validateAgency(
     fail(422, 'Transportista no habilitado.');
   const csvVisible = csvPublicVisibility(c.env);
   const agency = await c.env.DB.prepare(
-    'SELECT a.department,a.province,a.district FROM agencies a JOIN carriers c ON c.id=a.carrier_id WHERE a.id=? AND a.carrier_id=? AND a.active=1 AND c.active=1 AND (?=0 OR a.is_demo=0) AND ' +
-      csvVisible.sql,
+    'SELECT a.department,a.province,a.district,a.external_provider AS provider,a.is_demo AS isDemo,a.license_reference AS licenseReference FROM agencies a JOIN carriers c ON c.id=a.carrier_id WHERE a.id=? AND a.carrier_id=? AND a.active=1 AND c.active=1 AND (?=0 OR a.is_demo=0) AND ' +
+      csvVisible.sql +
+      ' AND ' +
+      trackingPickupVisibility,
   )
     .bind(
       data.agencyId,
@@ -85,7 +97,22 @@ export async function validateAgency(
       Number(c.env.ENVIRONMENT === 'production'),
       ...csvVisible.values,
     )
-    .first<{ department: string; province: string; district: string }>();
+    .first<{
+      department: string;
+      province: string;
+      district: string;
+      provider: string | null;
+      isDemo: number;
+      licenseReference: string | null;
+    }>();
+  if (agency?.provider === 'tracking-peru-direct') {
+    const mode = directMode(c.env);
+    if (!mode || Boolean(agency.isDemo) !== (mode === 'synthetic'))
+      fail(422, 'La agencia directa requiere una selección autorizada.');
+    const permission = directPolicy(c.env).retentionReference;
+    if (!permission || agency.licenseReference !== permission)
+      fail(422, 'La agencia directa requiere una selección autorizada.');
+  }
   if (
     !agency ||
     agency.department !== data.department ||
@@ -109,6 +136,7 @@ export async function validateFulfillment(
     deliveryAddress?: string | null;
     deliveryReference?: string | null;
   },
+  validateDirectDestination?: () => Promise<void>,
 ) {
   const settings = tenantFulfillment(tenant);
   const delivery = data.deliveryMethod === 'delivery';
@@ -135,7 +163,8 @@ export async function validateFulfillment(
   }
   if (data.deliveryZoneId || data.deliveryAddress || data.deliveryReference)
     fail(422, 'La entrega por agencia no utiliza campos de delivery.');
-  await validateAgency(c, tenant, data);
+  if (validateDirectDestination) await validateDirectDestination();
+  else await validateAgency(c, tenant, data);
   return null;
 }
 export function whatsappFor(tenant: TenantRow, shipment: SummaryShipment) {
@@ -172,6 +201,7 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
       .first<TenantRow>();
     if (!tenant) fail(404, 'El formulario no está disponible.');
     const fulfillment = tenantFulfillment(tenant);
+    if (directMode(c.env)) c.header('Cache-Control', 'private, no-store');
     // Customers need availability ranges, not the business's internal exception labels.
     fulfillment.dispatchSchedule.vacations = fulfillment.dispatchSchedule.vacations.map(
       ({ from, to }) => ({ from, to }),
@@ -184,6 +214,13 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
         name: tenant.name,
         slug: tenant.slug,
         phone: tenant.phone,
+        publicContact: {
+          email: tenant.public_email || null,
+          address: tenant.public_address_enabled ? tenant.sender_address : null,
+          whatsapp: fulfillment.whatsapp.enabled
+            ? { countryCode: fulfillment.whatsapp.countryCode, number: fulfillment.whatsapp.number }
+            : null,
+        },
         logoUrl: tenant.logo_key ? `/api/logos/${tenant.id}` : null,
         fulfillment: {
           ...fulfillment,
@@ -195,7 +232,23 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
       },
       submissionProtection: await submissionProtection(c, tenant.id),
       serverNow: new Date().toISOString(),
-      ...(await catalog(c.env, JSON.parse(tenant.enabled_carriers))),
+      ...(directMode(c.env)
+        ? {
+            logisticsMode: 'direct-' + directMode(c.env),
+            carriers: [
+              ...(await directCarriers(c.env, JSON.parse(tenant.enabled_carriers))),
+              ...(
+                await catalog(
+                  c.env,
+                  JSON.parse(tenant.enabled_carriers).filter(
+                    (id: string) => !logisticsCarriers.includes(id as 'shalom'),
+                  ),
+                )
+              ).carriers,
+            ],
+            agencies: [],
+          }
+        : await catalog(c.env, JSON.parse(tenant.enabled_carriers))),
     });
   });
   app.get('/api/public/:slug/challenge', async (c) => {
@@ -209,11 +262,26 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
   app.get('/api/public/:slug/agencies', async (c) => {
     await rateLimit(c, 'public-catalog', 180, 60);
     const tenant = await c.env.DB.prepare(
-      'SELECT enabled_carriers FROM tenants WHERE slug=? AND active=1',
+      'SELECT id,enabled_carriers FROM tenants WHERE slug=? AND active=1',
     )
       .bind(c.req.param('slug'))
-      .first<{ enabled_carriers: string }>();
+      .first<{ id: string; enabled_carriers: string }>();
     if (!tenant) fail(404, 'El formulario no está disponible.');
+    if (directMode(c.env)) c.header('Cache-Control', 'private, no-store');
+    if (directMode(c.env) && logisticsCarriers.includes(c.req.query('carrierId') as 'shalom'))
+      return c.json(
+        await directAgencyPage(
+          c.env,
+          tenant.id,
+          c.req.header('cf-connecting-ip') || 'local',
+          JSON.parse(tenant.enabled_carriers),
+          Object.fromEntries(
+            ['carrierId', 'page', 'pageSize', 'department', 'province', 'district', 'q'].map(
+              (k) => [k, c.req.query(k)],
+            ),
+          ),
+        ),
+      );
     return c.json(await agencyPage(c, JSON.parse(tenant.enabled_carriers), false, true));
   });
   app.post('/api/public/:slug/shipments', async (c) => {
@@ -229,6 +297,7 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
           website: z.literal('').optional(),
           formToken: z.string().max(2000),
           turnstileToken: z.string().max(2048).optional(),
+          agencySelectionToken: z.string().max(4096).optional(),
         })
         .strict(),
     );
@@ -236,7 +305,9 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
     const key = c.req.header('Idempotency-Key');
     if (!key || !/^[A-Za-z0-9_-]{16,100}$/.test(key))
       fail(422, 'Se requiere una clave de reintento válida.', 'IDEMPOTENCY_REQUIRED');
-    const { formToken, turnstileToken, ...shipmentData } = data;
+    const { formToken, turnstileToken, agencySelectionToken, ...shipmentData } = data;
+    if (data.deliveryMethod === 'delivery' && agencySelectionToken)
+      fail(422, 'Delivery no utiliza agencia directa.');
     const requestHash = await hash(JSON.stringify(shipmentData));
     const existing = await c.env.DB.prepare(
       'SELECT id,request_hash FROM shipments WHERE tenant_id=? AND idempotency_key=?',
@@ -250,7 +321,25 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
     }
     const nonce = await verifySubmission(c, tenant.id, formToken, turnstileToken);
     await protectPublicQuota(c, tenant.id);
-    const feeCents = await validateFulfillment(c, tenant, data);
+    let directSelection: Awaited<ReturnType<typeof resolveDirectSelection>> | undefined;
+    const feeCents = await validateFulfillment(
+      c,
+      tenant,
+      data,
+      directMode(c.env) &&
+        data.deliveryMethod === 'agency' &&
+        logisticsCarriers.includes(data.carrierId as 'shalom')
+        ? async () => {
+            directSelection = await resolveDirectSelection(
+              c.env,
+              tenant.id,
+              c.req.header('cf-connecting-ip') || 'local',
+              JSON.parse(tenant.enabled_carriers),
+              data,
+            );
+          }
+        : undefined,
+    );
     const shipmentId = id();
     const reference = `RN-${id().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
     // Concurrent retries skip INSERT entirely, therefore also skip quota increment.
@@ -279,12 +368,16 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
       feeCents,
       nonce,
     ];
-    await c.env.DB.prepare(
+    const shipmentStatement = c.env.DB.prepare(
       `INSERT INTO shipments(id,tenant_id,reference,recipient_name,phone,document_type,document_number,department,province,district,carrier_id,agency_id,notes,privacy_version,idempotency_key,request_hash,delivery_method,scheduled_date,delivery_zone_id,delivery_address,delivery_reference,delivery_fee_cents,submission_nonce)
       SELECT ${values.map(() => '?').join(',')} WHERE NOT EXISTS(SELECT 1 FROM shipments WHERE tenant_id=? AND idempotency_key=?)`,
-    )
-      .bind(...values, tenant.id, key)
-      .run();
+    ).bind(...values, tenant.id, key);
+    if (directSelection)
+      await c.env.DB.batch([
+        ...(await selectedAgencyStatements(c.env, directSelection)),
+        shipmentStatement,
+      ]);
+    else await shipmentStatement.run();
     const saved = await c.env.DB.prepare(
       'SELECT id,request_hash FROM shipments WHERE tenant_id=? AND idempotency_key=?',
     )

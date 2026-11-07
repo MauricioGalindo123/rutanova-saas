@@ -1,0 +1,11 @@
+import ReactDOM from 'react-dom/client';
+import DemoSite, { captureDemoInvitation } from './DemoSite';
+import '@fontsource/inter/latin-400.css';
+import '@fontsource/inter/latin-500.css';
+import '@fontsource/inter/latin-600.css';
+import '@fontsource/inter/latin-700.css';
+import '@fontsource/inter/latin-800.css';
+import './styles.css';
+import './demo.css';
+captureDemoInvitation();
+ReactDOM.createRoot(document.getElementById('root')!).render(<DemoSite />);

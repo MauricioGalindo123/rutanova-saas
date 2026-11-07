@@ -104,3 +104,31 @@ export async function deleteLogo(env: LogoEnvironment, key: string): Promise<voi
   }
   await env.DB.prepare('DELETE FROM staging_logo_objects WHERE object_key=?').bind(key).run();
 }
+
+// Compare the previously authorized logo reference before publishing a replacement.
+// A concurrent winner owns its new object; a losing upload cleans up only its own object.
+export async function replaceLogo(
+  env: LogoEnvironment,
+  tenantId: string,
+  previousKey: string | null,
+  key: string,
+  bytes: Uint8Array,
+  mime: string,
+): Promise<boolean> {
+  await putLogo(env, key, bytes, mime);
+  let updated: { id: string } | null;
+  try {
+    updated = await env.DB.prepare(
+      'UPDATE tenants SET logo_key=? WHERE id=? AND logo_key IS ? RETURNING id',
+    ).bind(key, tenantId, previousKey).first<{ id: string }>();
+  } catch (error) {
+    await deleteLogo(env, key);
+    throw error;
+  }
+  if (!updated) {
+    await deleteLogo(env, key);
+    return false;
+  }
+  if (previousKey) await deleteLogo(env, previousKey);
+  return true;
+}

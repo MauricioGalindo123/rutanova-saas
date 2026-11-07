@@ -5,9 +5,9 @@ import terms from '../docs/legal/TERMS.md?raw';
 import dpa from '../docs/legal/DPA.md?raw';
 import { Logo, Notice, useLoad } from './components';
 import type { LegalConfig } from './PrivacyPage';
-export default function LegalPage() {
+export default function LegalPage({ publicMode = false }: { publicMode?: boolean } = {}) {
   const { document } = useParams();
-  const config = useLoad<LegalConfig>('/api/legal/config');
+  const config = useLoad<LegalConfig>(publicMode ? null : '/api/legal/config');
   const source =
     document === 'privacidad'
       ? privacy

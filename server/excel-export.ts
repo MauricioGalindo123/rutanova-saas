@@ -1,0 +1,123 @@
+import { zipSync, strToU8 } from 'fflate';
+const xml = (v: unknown) =>
+  String(v ?? '')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+const letter = (n: number) => {
+  let s = '';
+  for (n++; n; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+  return s;
+};
+const states: Record<string, string> = {
+  recibido: 'Recibido',
+  preparacion: 'En preparación',
+  empaquetado: 'Empaquetado',
+  despachado: 'Despachado',
+  cancelado: 'Cancelado',
+};
+export function shipmentWorkbook(rows: Record<string, unknown>[], timeZone = 'America/Lima') {
+  const columns = [
+    ['reference', 'Pedido', 24],
+    ['createdAt', 'Fecha de registro', 23],
+    ['recipientName', 'Destinatario', 30],
+    ['phone', 'Teléfono', 20],
+    ['department', 'Departamento', 20],
+    ['province', 'Provincia', 20],
+    ['district', 'Distrito', 22],
+    ['carrierName', 'Transportista / modalidad', 26],
+    ['agencyName', 'Agencia', 35],
+    ['scheduledDate', 'Fecha programada', 20],
+    ['deliveryAddress', 'Dirección de delivery', 40],
+    ['deliveryReference', 'Referencia de dirección', 35],
+    ['status', 'Estado', 22],
+    ['notes', 'Observaciones', 50],
+  ] as const;
+  const dateFormatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  });
+  const dateNumber = (value: unknown, scheduled = false) => {
+    const text = String(value || '');
+    if (!text) return null;
+    if (scheduled) {
+      const n = Date.parse(text + 'T00:00:00Z');
+      return Number.isFinite(n) ? n / 86400000 + 25569 : null;
+    }
+    const d = new Date(text);
+    if (!Number.isFinite(d.getTime())) return null;
+    const p = dateFormatter.formatToParts(d);
+    const get = (k: string) => Number(p.find((v) => v.type === k)?.value);
+    return (
+      Date.UTC(
+        get('year'),
+        get('month') - 1,
+        get('day'),
+        get('hour'),
+        get('minute'),
+        get('second'),
+      ) /
+        86400000 +
+      25569
+    );
+  };
+  const cell = (value: unknown, ref: string, style = 0) =>
+    `<c r="${ref}" t="inlineStr" s="${style}"><is><t xml:space="preserve">${xml(value)}</t></is></c>`;
+  const header =
+    '<row r="1" ht="30" customHeight="1">' +
+    columns.map(([, title], i) => cell(title, letter(i) + '1', 1)).join('') +
+    '</row>';
+  const data = rows
+    .map((row, index) => {
+      const r = index + 2;
+      return (
+        `<row r="${r}">` +
+        columns
+          .map(([key], i) => {
+            let value = row[key];
+            if (key === 'status') value = states[String(value)] || value;
+            if (key === 'agencyName' && row.deliveryMethod === 'delivery')
+              value = 'Delivery propio';
+            if (key === 'createdAt' || key === 'scheduledDate') {
+              const n = dateNumber(value, key === 'scheduledDate');
+              if (n !== null)
+                return `<c r="${letter(i)}${r}" s="${key === 'createdAt' ? 2 : 3}"><v>${n}</v></c>`;
+            }
+            return cell(value, letter(i) + r, 0);
+          })
+          .join('') +
+        '</row>'
+      );
+    })
+    .join('');
+  const entries: Record<string, string> = {
+    '[Content_Types].xml':
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+    '_rels/.rels':
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml':
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Envíos" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels':
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+    'xl/styles.xml':
+      '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy hh:mm"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF111827"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" quotePrefix="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFill="1" applyFont="1"><alignment vertical="center"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+    'xl/worksheets/sheet1.xml': `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:N${rows.length + 1}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${columns.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c[2]}" customWidth="1"/>`).join('')}</cols><sheetData>${header}${data}</sheetData><autoFilter ref="A1:N${rows.length + 1}"/></worksheet>`,
+  };
+  return zipSync(
+    Object.fromEntries(
+      Object.entries(entries).map(([name, value]) => [
+        name,
+        strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + value),
+      ]),
+    ),
+    { level: 1 },
+  );
+}

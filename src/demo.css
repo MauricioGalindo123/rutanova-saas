@@ -1,0 +1,9 @@
+.demo-session-banner {
+  padding: 12px 20px;
+  background: #fff3e9;
+  border-bottom: 1px solid #e5e7eb;
+  color: #111827;
+  font-size: 13px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}

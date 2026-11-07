@@ -22,3 +22,9 @@ dist-worker-staging/
 
 # Unlicensed source candidates remain local until written reuse permission.
 catalogs/review/
+
+# Isolated public/demo build artifacts
+dist-landing/
+dist-worker-landing/
+dist-demo/
+dist-worker-demo/

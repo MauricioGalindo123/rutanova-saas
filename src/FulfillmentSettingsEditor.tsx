@@ -22,7 +22,7 @@ export function ScheduleEditor({
     <fieldset className="v2-schedule-editor">
       <legend>{label}</legend>
       <p className="muted">
-        Reglas independientes del negocio. Todos los horarios se interpretan en America/Lima.
+        Reglas independientes del negocio. Zona horaria: {value.timeZone || 'America/Lima'}.
       </p>
       <div className="v2-weekdays">
         {['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'].map(
@@ -60,6 +60,39 @@ export function ScheduleEditor({
             value={value.cutoffTime}
             onChange={(event) => patch({ cutoffTime: event.target.value })}
           />
+        </Field>
+        <Field
+          label="Hora de despacho / entrega"
+          hint="Si se deja vacía, los recordatorios usan la hora límite actual."
+        >
+          <input
+            type="time"
+            value={value.dispatchTime || ''}
+            onChange={(event) => patch({ dispatchTime: event.target.value || undefined })}
+          />
+        </Field>
+        <Field label="Zona horaria">
+          <select
+            value={value.timeZone || 'America/Lima'}
+            onChange={(event) => patch({ timeZone: event.target.value })}
+          >
+            {[
+              ...new Set(
+                [
+                  'America/Lima',
+                  'America/Bogota',
+                  'America/Santiago',
+                  'America/Mexico_City',
+                  'Europe/Madrid',
+                  value.timeZone,
+                ].filter(Boolean),
+              ),
+            ].map((zone) => (
+              <option key={zone} value={zone}>
+                {zone}
+              </option>
+            ))}
+          </select>
         </Field>
         <Field label="Anticipación mínima (días calendario)">
           <input

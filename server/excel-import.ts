@@ -1,4 +1,5 @@
-import { unzipSync, strFromU8 } from 'fflate';
+import { strFromU8 } from 'fflate';
+import { readBoundedZip } from './bounded-zip.ts';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 
 type Node = Record<string, any>;
@@ -16,25 +17,8 @@ export function readAgencyWorkbook(bytes: Uint8Array): string[][] {
   if (bytes.length === 0 || bytes.length > 2 * 1024 * 1024)
     throw new Error('El Excel debe pesar como máximo 2 MB.');
   let files: Record<string, Uint8Array>;
-  let total = 0;
-  let entries = 0;
   try {
-    files = unzipSync(bytes, {
-      filter(file) {
-        entries++;
-        total += file.originalSize;
-        if (entries > 120 || total > 8 * 1024 * 1024 || file.originalSize > 2 * 1024 * 1024)
-          throw new Error('Límite de descompresión excedido.');
-        if (
-          file.name.includes('..') ||
-          file.name.includes('\\') ||
-          file.name.startsWith('/') ||
-          /vbaProject|\.bin$/i.test(file.name)
-        )
-          throw new Error('Contenido Excel no permitido.');
-        return file.name.endsWith('.xml') || file.name.endsWith('.rels');
-      },
-    });
+    files = readBoundedZip(bytes);
   } catch {
     throw new Error(
       'Excel inválido o demasiado grande al descomprimir. Usa un .xlsx simple de hasta 500 agencias.',

@@ -1,0 +1,503 @@
+{
+  "date": "2026-11-07",
+  "timezone": "America/Lima",
+  "scope": "Local implementation and review; remote read-only inventory; GitHub develop publication authorized separately from Cloudflare exposure",
+  "tests": {
+    "tests": 240,
+    "passed": 240,
+    "failed": 0,
+    "skipped": 0,
+    "durationMs": 201498.0482
+  },
+  "previousTests": 183,
+  "newTests": 57,
+  "builds": {
+    "typecheck": "passed",
+    "applicationDryRun": "passed",
+    "stagingDryRun": "passed",
+    "publicLanding": "passed",
+    "syntheticDemo": "passed"
+  },
+  "browser": {
+    "publicLanding": {
+      "localOnly": true,
+      "realPublicWorkerAndAssets": true,
+      "remoteResourcesChanged": false,
+      "personalBrowserProfilesUsed": false,
+      "persistentProfilesUsed": false,
+      "normalBrowserManualPending": true,
+      "automatedContexts": "non-persistent incognito contexts; synthetic local storage only",
+      "realProviderRequests": 0,
+      "realMessagesSent": 0,
+      "cases": [
+        {
+          "name": "public-http-boundary",
+          "plansMatchApprovedBrand": true,
+          "headResponses": true,
+          "privateAndEncodedPaths404": 30,
+          "mutationMethodsDenied": true,
+          "noPrivateErrorDetails": true
+        },
+        {
+          "mode": "emulated-session",
+          "view": "desktop",
+          "anonymous200": true,
+          "noBasicAuthOrCookies": true,
+          "commercialCtasOnly": true,
+          "localFontsAndMap": true,
+          "legalDraftVisible": true,
+          "noOverflow": true
+        },
+        {
+          "mode": "emulated-session",
+          "view": "tablet",
+          "anonymous200": true,
+          "noBasicAuthOrCookies": true,
+          "commercialCtasOnly": true,
+          "localFontsAndMap": true,
+          "legalDraftVisible": true,
+          "noOverflow": true
+        },
+        {
+          "mode": "emulated-session",
+          "view": "mobile",
+          "anonymous200": true,
+          "noBasicAuthOrCookies": true,
+          "commercialCtasOnly": true,
+          "localFontsAndMap": true,
+          "legalDraftVisible": true,
+          "noOverflow": true
+        },
+        {
+          "mode": "incognito",
+          "view": "desktop",
+          "anonymous200": true,
+          "noBasicAuthOrCookies": true,
+          "commercialCtasOnly": true,
+          "localFontsAndMap": true,
+          "legalDraftVisible": true,
+          "noOverflow": true
+        },
+        {
+          "mode": "incognito",
+          "view": "tablet",
+          "anonymous200": true,
+          "noBasicAuthOrCookies": true,
+          "commercialCtasOnly": true,
+          "localFontsAndMap": true,
+          "legalDraftVisible": true,
+          "noOverflow": true
+        },
+        {
+          "mode": "incognito",
+          "view": "mobile",
+          "anonymous200": true,
+          "noBasicAuthOrCookies": true,
+          "commercialCtasOnly": true,
+          "localFontsAndMap": true,
+          "legalDraftVisible": true,
+          "noOverflow": true
+        }
+      ],
+      "passed": true,
+      "browserChannel": "chrome",
+      "assetsObserved": 9,
+      "mapUnchanged": true,
+      "browserErrors": [],
+      "cspErrors": [],
+      "blockedExternalRequests": [],
+      "assetErrors": []
+    },
+    "syntheticDemo": {
+      "localOnly": true,
+      "workerAndD1RealLocal": true,
+      "remoteResourcesCreated": false,
+      "realProviderRequests": 0,
+      "realMessagesSent": 0,
+      "realTurnstileVerified": false,
+      "turnstileMode": "explicit local development without credentials; production remains required",
+      "realMobileDevice": false,
+      "mobileEmulation": true,
+      "browserAutomation": true,
+      "normalProfile": "not used; non-persistent isolated contexts only",
+      "persistentProfilesUsed": false,
+      "normalBrowserManualPending": true,
+      "incognitoContexts": true,
+      "apiStatus": [
+        {
+          "phase": "anonymous-shell",
+          "operation": "demo-session",
+          "status": 401
+        },
+        {
+          "phase": "desktop-invitation-exchange",
+          "operation": "invitation-exchange",
+          "status": 200
+        },
+        {
+          "phase": "desktop-invitation-session",
+          "operation": "demo-session",
+          "status": 200
+        },
+        {
+          "phase": "desktop-invitation-configuration",
+          "operation": "form-configuration",
+          "status": 200
+        },
+        {
+          "phase": "desktop-public-assets",
+          "operation": "private-route",
+          "status": 404
+        },
+        {
+          "phase": "desktop-registration-submit",
+          "operation": "synthetic-submission",
+          "status": 201
+        },
+        {
+          "phase": "desktop-registration-confirmation",
+          "operation": "demo-session",
+          "status": 200
+        },
+        {
+          "phase": "revocation",
+          "operation": "demo-session",
+          "status": 401
+        },
+        {
+          "phase": "mobile-invitation-exchange",
+          "operation": "invitation-exchange",
+          "status": 200
+        },
+        {
+          "phase": "mobile-invitation-session",
+          "operation": "demo-session",
+          "status": 200
+        },
+        {
+          "phase": "mobile-invitation-configuration",
+          "operation": "form-configuration",
+          "status": 200
+        },
+        {
+          "phase": "mobile-invitation-render",
+          "operation": "private-route",
+          "status": 404
+        },
+        {
+          "phase": "mobile-registration-submit",
+          "operation": "synthetic-submission",
+          "status": 201
+        },
+        {
+          "phase": "mobile-registration-confirmation",
+          "operation": "demo-session",
+          "status": 200
+        },
+        {
+          "phase": "expiration",
+          "operation": "demo-session",
+          "status": 401
+        }
+      ],
+      "cases": [
+        {
+          "name": "anonymous-shell",
+          "basicAuthAbsent": true,
+          "businessConfigurationDenied": true,
+          "formFieldsAbsent": true
+        },
+        {
+          "name": "normal-desktop",
+          "invitationFragmentRetired": true,
+          "isolatedNonPersistentContext": true,
+          "httpOnlyCookie": true,
+          "sameSiteStrictCookie": true,
+          "localDevelopmentCookieWithoutSecure": true,
+          "productionCookieVerifiedSeparatelyByUnitTests": true,
+          "assetsLoaded": true,
+          "calendarPreserved": true,
+          "noPublicDeliveryPrice": true,
+          "readonlySyntheticFields": true,
+          "syntheticRegistration": true,
+          "remaining": 4,
+          "idempotency": true,
+          "realDataRejected": true
+        },
+        {
+          "name": "private-routes",
+          "administrativeRoutes404": true,
+          "sessionNotAnAdminCredential": true,
+          "consumedInviteCannotStartNewSession": true,
+          "incognitoUnauthenticated": true
+        },
+        {
+          "name": "revocation",
+          "refreshDenied": true,
+          "oldRetryDenied": true,
+          "noAdditionalQuotaConsumption": true
+        },
+        {
+          "name": "incognito-mobile",
+          "independentInvitation": true,
+          "mobileFormAndCalendar": true,
+          "noPageOverflow": true,
+          "syntheticRegistration": true,
+          "otherInviteRevocationDoesNotAffectSession": true
+        },
+        {
+          "name": "expiration",
+          "existingCookieDenied": true,
+          "formUnavailableAfterExpiry": true
+        }
+      ],
+      "passed": true,
+      "browserChannel": "chrome"
+    },
+    "applicationSuites": {
+      "scope": "full",
+      "localOnly": true,
+      "remoteServicesCreated": false,
+      "realEmailsSent": 0,
+      "checks": {
+        "browser-check.mjs": "passed",
+        "browser-logistics-check.mjs": "passed",
+        "browser-turnstile-check.mjs": "passed",
+        "browser-delivery-cost-check.mjs": "passed",
+        "browser-csv-catalog-check.mjs": "passed",
+        "browser-direct-logistics-check.mjs": "passed",
+        "browser-operations-check.mjs": "passed"
+      },
+      "passed": true
+    },
+    "physicalMobileVerified": false,
+    "manualNormalBrowserVerified": false,
+    "realPositiveTurnstileVerified": false,
+    "realResendRegressionThisStage": false,
+    "priorOwnerResendActivationAndResetVerified": true
+  },
+  "migrations": {
+    "remoteApplied": [],
+    "pendingStaging": [
+      "0009_csv_catalog.sql",
+      "0010_tracking_direct.sql",
+      "0011_operations.sql"
+    ],
+    "demoOnly": "migrations-demo/0001_demo.sql",
+    "upgradeFrom0008Rehearsal": "passed",
+    "replayRollback": "passed",
+    "historicalRowsAndNullZeroPreserved": true,
+    "foreignKeyViolationsObservedRemotely": 0,
+    "requiresFreshSchemaAndLedgerCheck": true,
+    "requiresPrivateBackupBeforeRemoteUpdate": true
+  },
+  "security": {
+    "auditType": "internal static review and local synthetic regression; no external certification or load testing",
+    "confirmedCritical": 0,
+    "confirmedHigh": 0,
+    "corrected": [
+      "direct registration/login account enumeration responses",
+      "cross-IP recipient and global authentication mail budgets",
+      "forced other-session revocation on password change",
+      "bounded actual XLSX decompression and CRC/container validation",
+      "atomic logo reference publication with losing-upload cleanup",
+      "private staging security headers"
+    ],
+    "dependencyAudit": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    },
+    "workingAndBuildSecretScan": {
+      "filesScanned": 303,
+      "stagedFiles": 0,
+      "privateValuesChecked": 9,
+      "privateFiles": [
+        {
+          "file": ".dev.vars",
+          "ignored": true,
+          "tracked": false
+        },
+        {
+          "file": ".dev.vars.staging",
+          "ignored": true,
+          "tracked": false
+        }
+      ],
+      "findings": [],
+      "safe": true,
+      "valuesPrinted": false
+    },
+    "historyScan": {
+      "safe": true,
+      "commits": 23,
+      "uniqueBlobs": 305
+    },
+    "indexScan": {
+      "filesScanned": 304,
+      "stagedFiles": 117,
+      "privateValuesChecked": 9,
+      "privateFiles": [
+        {
+          "file": ".dev.vars",
+          "ignored": true,
+          "tracked": false
+        },
+        {
+          "file": ".dev.vars.staging",
+          "ignored": true,
+          "tracked": false
+        }
+      ],
+      "findings": [],
+      "safe": true,
+      "valuesPrinted": false
+    },
+    "remaining": [
+      "authorized collaborator indirect email inference through own member-list changes",
+      "global Free quota exhaustion/availability risk",
+      "legal operator draft incomplete",
+      "positive real Turnstile and physical-device/manual-browser checks pending",
+      "image dimension cap not introduced; byte/MIME restrictions remain",
+      "fflate public API does not expose trailing DEFLATE consumed bits"
+    ],
+    "testLoggingIncident": {
+      "temporaryPersistentEdgeContextRevealedUnrelatedCookies": true,
+      "rawReportRedacted": true,
+      "onlyOwnedTemporaryProfilesDeleted": true,
+      "rawValuesExcludedFromGit": true,
+      "prevention": "non-persistent contexts, origin-scoped cookie checks, safe error codes",
+      "toolOutputCannotBeRetracted": true
+    }
+  },
+  "cloudflare": {
+    "readOnlyInventory": {
+      "readOnly": true,
+      "remoteMutations": false,
+      "authenticated": true,
+      "expectedAccountPresent": true,
+      "d1Inventory": [
+        {
+          "name": "rutanova-staging-db",
+          "uuid": "6d0ef446-60bf-4528-b14e-8b6d16dbcfd1"
+        }
+      ],
+      "versions": [
+        {
+          "id": "a36b2546-ccf2-4401-8d2c-ab5c12f95ac4",
+          "createdOn": "2026-11-05T22:38:34.95475Z"
+        },
+        {
+          "id": "0b838b59-af03-4ca1-b999-44444c5d0236",
+          "createdOn": "2026-11-06T18:25:58.948879Z"
+        }
+      ],
+      "deployments": [
+        {
+          "id": "25bd221d-0dec-4f59-9f5d-292d0ca519fc",
+          "createdOn": "2026-11-05T22:38:34.95475Z",
+          "versions": [
+            {
+              "versionId": "a36b2546-ccf2-4401-8d2c-ab5c12f95ac4",
+              "percentage": 100
+            }
+          ]
+        }
+      ]
+    },
+    "plan": {
+      "readOnly": true,
+      "queriedAt": "2026-11-07T08:02:18.787Z",
+      "workersFreeVerified": false,
+      "billingAccess": "denied",
+      "httpStatus": 403
+    },
+    "remoteResourcesCreated": [],
+    "remoteSecretChanges": [],
+    "activeTrafficChanged": false,
+    "stagingProtected": true,
+    "cronEnabled": false,
+    "reminderJobEnabled": false,
+    "retentionMode": "dry-run",
+    "publicWorker": "rutanova-public",
+    "publicCandidateOrigin": "https://rutanova-public.tiendamm.workers.dev",
+    "publicUrlLive": false,
+    "publicCandidateAccountSharedQuota": true,
+    "demoDestinationAssigned": false,
+    "exclusiveAccountRecommended": true,
+    "r2Enabled": false,
+    "paidServicesActivated": false,
+    "readiness": "awaiting owner destination/Free confirmation and explicit resource/traffic authorization"
+  },
+  "logistics": {
+    "realTrackingRequestsThisStage": 0,
+    "realCatalogCopiedToD1": false,
+    "syncEnabled": false,
+    "persistentCacheEnabled": false,
+    "realDirectModeEnabled": false,
+    "trialBudgetMax": 50,
+    "rateMaxPerMinute": 20,
+    "providerPermissionsStillPending": true,
+    "unknownShalomPickupSelectable": false,
+    "trackingSecretOnlyInPriorUndeployedVersion": true
+  },
+  "preservation": {
+    "src/styles.css": {
+      "sha256": "42c330906e38818c65f6fdcb70bef0dfa2deada52cc6e8e738ab0c7719fbf3c7",
+      "baselinePresent": true,
+      "unchangedFromTaskStart": true
+    },
+    "public/rutanova-mapa-integrado.webp": {
+      "sha256": "4369c90428ca3f3d6f1ce4ad1cb1addfd9a78d1c691d39597d09c045e86308da",
+      "baselinePresent": true,
+      "unchangedFromTaskStart": true
+    },
+    "wrangler.staging.json": {
+      "sha256": "429b4023637e755835890c9bf18c64e5eb03fa0cf30128ae08454dd96f033531",
+      "baselinePresent": true,
+      "unchangedFromTaskStart": true
+    },
+    "migrations/0009_csv_catalog.sql": {
+      "sha256": "568b24eecf606b1d2ca70266b0f4b77cf3c4759dd9239e918870401b282a7858",
+      "baselinePresent": true,
+      "unchangedFromTaskStart": true
+    },
+    "migrations/0010_tracking_direct.sql": {
+      "sha256": "df6ed59cdad03e7008af33776a9a2c1d3007e3adc5a0e904535788d1c8262349",
+      "baselinePresent": true,
+      "unchangedFromTaskStart": true
+    },
+    "migrations/0011_operations.sql": {
+      "sha256": "2dcb531581e9e2d053f6538d61fe1f079af9d446b66c67df237f71e6783b164a",
+      "baselinePresent": true,
+      "unchangedFromTaskStart": true
+    }
+  },
+  "git": {
+    "branch": "develop",
+    "baseCommit": "b06f235",
+    "remote": "MauricioGalindo123/rutanova-saas",
+    "ciAutoDeploys": false,
+    "forcePush": false,
+    "publishResult": "reported with final commit URL after safe index scan and push",
+    "reviewedFiles": 117
+  },
+  "deploymentApprovalNeededFor": [
+    "new public Worker and its exact account/origin",
+    "separate demo account/D1/Turnstile/secrets and external forms",
+    "each staging migration on exclusive verified UUID",
+    "private staging Worker traffic update",
+    "any future cron activation"
+  ],
+  "costs": {
+    "servicesContracted": 0,
+    "r2Required": false,
+    "domainRequiredForLanding": false,
+    "sharedAccountFreeQuotaRisk": true,
+    "planAutomaticVerification": "billing permission403; manual confirmation required",
+    "freeLimitsAreNotUnlimited": true
+  }
+}

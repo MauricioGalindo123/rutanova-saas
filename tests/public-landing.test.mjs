@@ -1,0 +1,249 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import {
+  handlePublicLanding,
+  PUBLIC_LANDING_ORIGIN,
+  PUBLIC_PLANS,
+  PUBLIC_LEGAL_PATHS,
+} from '../server/public-landing.ts';
+import { inspectLandingConfig } from '../scripts/landing-check.mjs';
+
+function fixture(overrides = {}) {
+  const calls = [];
+  return {
+    calls,
+    ENVIRONMENT: 'production',
+    PUBLIC_ORIGIN: PUBLIC_LANDING_ORIGIN,
+    ASSETS: {
+      async fetch(request) {
+        calls.push(request);
+        const path = new URL(request.url).pathname;
+        const mime =
+          path === '/index.html'
+            ? 'text/html'
+            : path.endsWith('.js')
+              ? 'text/javascript'
+              : path.endsWith('.css')
+                ? 'text/css'
+                : path.endsWith('.webp')
+                  ? 'image/webp'
+                  : path.endsWith('.svg')
+                    ? 'image/svg+xml'
+                    : 'font/woff2';
+        return new Response(path === '/index.html' ? '<html>PUBLIC_ONLY</html>' : 'PUBLIC_ASSET', {
+          headers: {
+            'Content-Type': mime,
+            'Set-Cookie': 'synthetic=never-forward',
+            'WWW-Authenticate': 'Basic realm="never-forward"',
+            'Access-Control-Allow-Origin': '*',
+          },
+        });
+      },
+    },
+    ...overrides,
+  };
+}
+function request(path, options) {
+  return new Request(PUBLIC_LANDING_ORIGIN + path, options);
+}
+function protectedHeaders(response) {
+  assert.equal(response.headers.get('www-authenticate'), null);
+  assert.equal(response.headers.get('set-cookie'), null);
+  assert.equal(response.headers.get('access-control-allow-origin'), null);
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(response.headers.get('x-frame-options'), 'DENY');
+  assert.match(response.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.match(response.headers.get('content-security-policy'), /form-action 'none'/);
+  assert.match(response.headers.get('strict-transport-security'), /max-age=31536000/);
+}
+
+test('landing y documentos legales son públicos sin autenticación ni cookies', async () => {
+  const env = fixture();
+  for (const path of ['/', ...PUBLIC_LEGAL_PATHS]) {
+    const response = await handlePublicLanding(
+      request(path, {
+        headers: { Authorization: 'Basic synthetic-only', Cookie: 'synthetic-cookie=private' },
+      }),
+      env,
+    );
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /PUBLIC_ONLY/);
+    protectedHeaders(response);
+  }
+  assert.equal(env.calls.length, 4);
+  for (const called of env.calls) {
+    assert.equal(new URL(called.url).pathname, '/index.html');
+    assert.equal(called.headers.get('authorization'), null);
+    assert.equal(called.headers.get('cookie'), null);
+  }
+});
+
+test('catálogo comercial estático conserva planes aprobados y HEAD no entrega cuerpo', async () => {
+  const env = fixture();
+  const response = await handlePublicLanding(request('/api/plans?utm_source=synthetic'), env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { plans: PUBLIC_PLANS });
+  protectedHeaders(response);
+  assert.deepEqual(
+    PUBLIC_PLANS.map((plan) => [plan.id, plan.price, plan.monthlyLimit]),
+    [
+      ['gratis', 0, 30],
+      ['pro', 39, 500],
+      ['empresa', 79, 3000],
+    ],
+  );
+  for (const path of ['/', '/legal/terminos', '/api/plans', '/favicon.svg']) {
+    const head = await handlePublicLanding(request(path, { method: 'HEAD' }), env);
+    assert.equal(head.status, 200);
+    assert.equal(await head.text(), '');
+    protectedHeaders(head);
+  }
+});
+
+test('rutas privadas y alias nunca reciben index.html ni Basic Auth', async () => {
+  const env = fixture();
+  const paths = [
+    '/app',
+    '/app/envios',
+    '/login',
+    '/registro',
+    '/form/demo',
+    '/demo',
+    '/api/me',
+    '/api/auth/sign-in/email',
+    '/api/auth/verify-email?token=synthetic',
+    '/api/shipments',
+    '/api/admin/overview',
+    '/api/legal/config',
+    '/api/logos/demo',
+    '/index.html',
+    '/src/main.tsx',
+    '/src/public-main.tsx',
+    '/.dev.vars',
+    '/wrangler.landing.json',
+    '/legal/desconocido',
+    '/legal/terminos/',
+    '//app',
+    '/api%2Fme',
+    '/assets/%2e%2e/api/me',
+    '/assets/private.js.map',
+  ];
+  for (const path of paths)
+    for (const method of ['GET', 'HEAD', 'POST', 'OPTIONS']) {
+      const response = await handlePublicLanding(request(path, { method }), env);
+      assert.equal(response.status, 404, method + ' ' + path);
+      protectedHeaders(response);
+      assert.doesNotMatch(await response.text(), /PUBLIC_ONLY|synthetic-cookie/);
+    }
+  assert.equal(env.calls.length, 0);
+});
+
+test('solo lectura y origen canónico; configuración incorrecta falla cerrada', async () => {
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
+    const response = await handlePublicLanding(request('/', { method }), fixture());
+    assert.equal(response.status, 405);
+    assert.equal(response.headers.get('allow'), 'GET, HEAD');
+    protectedHeaders(response);
+  }
+  const redirected = await handlePublicLanding(
+    new Request(PUBLIC_LANDING_ORIGIN.replace('https:', 'http:') + '/legal/privacidad'),
+    fixture(),
+  );
+  assert.equal(redirected.status, 308);
+  assert.equal(redirected.headers.get('location'), PUBLIC_LANDING_ORIGIN + '/legal/privacidad');
+  assert.equal(
+    (await handlePublicLanding(new Request('https://other.example/'), fixture())).status,
+    404,
+  );
+  for (const options of [
+    { ENVIRONMENT: undefined },
+    { PUBLIC_ORIGIN: undefined },
+    { PUBLIC_ORIGIN: 'https://rutanova-staging.tiendamm.workers.dev' },
+    { PUBLIC_ORIGIN: PUBLIC_LANDING_ORIGIN + '/private' },
+    { PUBLIC_ORIGIN: 'https://user:password@rutanova-public.tiendamm.workers.dev' },
+  ])
+    assert.equal((await handlePublicLanding(request('/'), fixture(options))).status, 503);
+  const local = fixture({ ENVIRONMENT: 'development', PUBLIC_ORIGIN: 'http://127.0.0.1:8794' });
+  assert.equal(
+    (await handlePublicLanding(new Request('http://127.0.0.1:8794/'), local)).status,
+    200,
+  );
+  assert.equal(
+    (await handlePublicLanding(new Request('https://external.example/'), local)).status,
+    404,
+  );
+});
+
+test('assets limitados y MIME validado; errores no filtran datos ni redirects externos', async () => {
+  const env = fixture();
+  for (const path of [
+    '/assets/public-ABC123.js',
+    '/assets/index-ABC123.css',
+    '/assets/inter-latin-400-a1.woff2',
+    '/rutanova-mapa-integrado.webp',
+    '/favicon.svg',
+  ]) {
+    const response = await handlePublicLanding(request(path), env);
+    assert.equal(response.status, 200);
+    protectedHeaders(response);
+  }
+  const wrongMime = fixture({
+    ASSETS: {
+      fetch: async () =>
+        new Response('PRIVATE_DEBUG', { headers: { 'Content-Type': 'text/html' } }),
+    },
+  });
+  const mismatch = await handlePublicLanding(request('/assets/public-ABC123.js'), wrongMime);
+  assert.equal(mismatch.status, 502);
+  assert.doesNotMatch(await mismatch.text(), /PRIVATE_DEBUG/);
+  const failure = await handlePublicLanding(
+    request('/'),
+    fixture({
+      ASSETS: {
+        fetch: async () => {
+          throw Error('PRIVATE_DEBUG');
+        },
+      },
+    }),
+  );
+  assert.equal(failure.status, 503);
+  assert.doesNotMatch(await failure.text(), /PRIVATE_DEBUG/);
+  const redirect = await handlePublicLanding(
+    request('/'),
+    fixture({ ASSETS: { fetch: async () => Response.redirect('https://other.example') } }),
+  );
+  assert.equal(redirect.status, 404);
+  assert.equal(redirect.headers.get('location'), null);
+});
+
+test('configuración propuesta no contiene SaaS bindings, secretos ni fallback SPA', async () => {
+  const config = JSON.parse(
+    await readFile(new URL('../wrangler.landing.json', import.meta.url), 'utf8'),
+  );
+  assert.deepEqual(inspectLandingConfig(config), { safe: true, unsafe: [] });
+  assert.equal(config.main, 'server/public-entry.ts');
+  assert.equal(inspectLandingConfig({ ...config, main: 'server/public-landing.ts' }).safe, false);
+  for (const key of [
+    'd1_databases',
+    'r2_buckets',
+    'services',
+    'triggers',
+    'kv_namespaces',
+    'durable_objects',
+    'queues',
+  ])
+    assert.equal(inspectLandingConfig({ ...config, [key]: [] }).safe, false);
+  assert.equal(
+    inspectLandingConfig({
+      ...config,
+      vars: { ...config.vars, TRACKING_PERU_API_KEY: 'synthetic-only' },
+    }).safe,
+    false,
+  );
+  assert.equal(
+    inspectLandingConfig({ ...config, assets: { ...config.assets, run_worker_first: false } }).safe,
+    false,
+  );
+  assert.equal(inspectLandingConfig({ ...config, account_id: 'wrong' }).safe, false);
+});

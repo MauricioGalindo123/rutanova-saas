@@ -1,3 +1,5 @@
+import ShipmentBoard from './ShipmentBoard';
+import './operations.css';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -59,12 +61,19 @@ function ShipmentDetail({
   const canWrite = session!.membership.permissions.includes('shipments:write');
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const fields = Object.fromEntries(new FormData(e.currentTarget));
+    if (
+      fields.status !== data?.shipment.status &&
+      ['despachado', 'cancelado'].includes(String(fields.status)) &&
+      !window.confirm('¿Cambiar este pedido a ' + statusLabels[fields.status as Status] + '?')
+    )
+      return;
     setBusy(true);
     setErr('');
     try {
       await api('/api/shipments/' + initial.id, {
         method: 'PATCH',
-        body: json(Object.fromEntries(new FormData(e.currentTarget))),
+        body: json(fields),
       });
       onSaved();
       onClose();
@@ -271,10 +280,14 @@ function ShipmentDetail({
   );
 }
 export default function ShipmentsPage() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const { session } = useAuth();
   const [q, setQ] = useState(params.get('buscar') || '');
   const search = useDebouncedValue(q);
+  const [agency, setAgency] = useState('');
+  const [destination, setDestination] = useState('');
+  const [view, setView] = useState<'table' | 'board'>('table');
+  const [version, setVersion] = useState(0);
   const [status, setStatus] = useState('');
   const [carrier, setCarrier] = useState('');
   const [deliveryMethod, setDeliveryMethod] = useState('');
@@ -288,6 +301,8 @@ export default function ShipmentsPage() {
   const [busy, setBusy] = useState(false);
   const query = new URLSearchParams({
     q: search,
+    agency,
+    destination,
     status,
     carrierId: carrier,
     deliveryMethod,
@@ -302,6 +317,81 @@ export default function ShipmentsPage() {
   const loading = list.loading || q !== search;
   const catalog = useLoad<{ carriers: Carrier[] }>('/api/catalog/carriers');
   const canWrite = session!.membership.permissions.includes('shipments:write');
+  const canExport =
+    session!.membership.permissions.includes('exports:read') &&
+    session!.subscription.active &&
+    session!.subscription.features.includes('exports');
+  const canSelect = canWrite || canExport;
+  const linkedId = params.get('pedido');
+  const linked = useLoad<{ shipment: Shipment }>(
+    linkedId ? '/api/shipments/' + encodeURIComponent(linkedId) : null,
+  );
+  function refresh() {
+    reload();
+    setVersion((v) => v + 1);
+  }
+  function closeDetail() {
+    setDetail(null);
+    if (linkedId) {
+      const next = new URLSearchParams(params);
+      next.delete('pedido');
+      setParams(next, { replace: true });
+    }
+  }
+  function select(id: string, checked: boolean) {
+    if (checked && selected.length >= 100) {
+      setActionError('Selecciona como máximo 100 pedidos.');
+      return;
+    }
+    setSelected(checked ? [...new Set([...selected, id])] : selected.filter((v) => v !== id));
+  }
+  async function move(s: Shipment, status: Status) {
+    if (
+      (status === 'despachado' || status === 'cancelado') &&
+      !window.confirm('¿Cambiar ' + s.reference + ' a ' + statusLabels[status] + '?')
+    )
+      return;
+    setBusy(true);
+    setActionError('');
+    try {
+      await api('/api/shipments/' + s.id, { method: 'PATCH', body: json({ status }) });
+      refresh();
+    } catch (e) {
+      setActionError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function exportRows(selectedOnly: boolean) {
+    setBusy(true);
+    setActionError('');
+    try {
+      const response = await fetch(
+        '/api/exports/shipments.xlsx' + (selectedOnly ? '' : '?' + query),
+        {
+          method: selectedOnly ? 'POST' : 'GET',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: selectedOnly ? json({ ids: selected }) : undefined,
+        },
+      );
+      if (!response.ok) throw new Error((await response.json()).error || 'No se pudo exportar.');
+      const url = URL.createObjectURL(await response.blob());
+      const a = document.createElement('a');
+      a.href = url;
+      a.download =
+        'rutanova-envios-' +
+        session!.tenant.slug +
+        (selectedOnly ? '-seleccion' : '-filtrados') +
+        '.xlsx';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      setActionError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   function changeFilter(setter: (value: string) => void, value: string) {
     setter(value);
     setPage(1);
@@ -309,6 +399,8 @@ export default function ShipmentsPage() {
   }
   async function bulk() {
     if (!selected.length) return;
+    if (!window.confirm(`¿Cambiar ${selected.length} pedidos a ${statusLabels[bulkStatus]}?`))
+      return;
     setBusy(true);
     setActionError('');
     try {
@@ -317,7 +409,7 @@ export default function ShipmentsPage() {
         body: json({ ids: selected, status: bulkStatus }),
       });
       setSelected([]);
-      reload();
+      refresh();
     } catch (e) {
       setActionError((e as Error).message);
     } finally {
@@ -344,10 +436,10 @@ export default function ShipmentsPage() {
               aria-label="Buscar envíos"
               value={q}
               onChange={(e) => changeFilter(setQ, e.target.value)}
-              placeholder="Buscar por nombre, teléfono o referencia…"
+              placeholder="Buscar por nombre, teléfono, referencia o ID…"
             />
           </div>
-          <button className="icon-button" onClick={reload} aria-label="Actualizar envíos">
+          <button className="icon-button" onClick={refresh} aria-label="Actualizar envíos">
             <RefreshCw size={18} />
           </button>
         </div>
@@ -390,6 +482,18 @@ export default function ShipmentsPage() {
             <option value="delivery">Delivery propio</option>
           </select>
           <input
+            aria-label="Filtrar por agencia"
+            placeholder="Agencia"
+            value={agency}
+            onChange={(e) => changeFilter(setAgency, e.target.value)}
+          />
+          <input
+            aria-label="Filtrar por destino"
+            placeholder="Destino"
+            value={destination}
+            onChange={(e) => changeFilter(setDestination, e.target.value)}
+          />
+          <input
             aria-label="Fecha de referencia"
             aria-describedby={scheduledNear ? 'shipment-date-help' : undefined}
             title="Ordenar por cercanía a la fecha programada"
@@ -429,30 +533,82 @@ export default function ShipmentsPage() {
             </small>
           )}
         </div>
+        <div className="rn-view-switch" role="group" aria-label="Vista de envíos">
+          <button
+            className="button secondary small"
+            aria-pressed={view === 'table'}
+            onClick={() => setView('table')}
+          >
+            Tabla
+          </button>
+          <button
+            className="button secondary small"
+            aria-pressed={view === 'board'}
+            onClick={() => setView('board')}
+          >
+            Tablero
+          </button>
+          {canExport && (
+            <button
+              className="button secondary small"
+              onClick={() => exportRows(false)}
+              disabled={busy}
+            >
+              Exportar Excel con filtros
+            </button>
+          )}
+        </div>
+        {linked.error && <Notice kind="error">{linked.error}</Notice>}
         {actionError && <Notice kind="error">{actionError}</Notice>}
-        {selected.length > 0 && canWrite && (
+        {selected.length > 0 && canSelect && (
           <div className="bulk-bar">
             <strong>{selected.length} seleccionados</strong>
-            <select
-              aria-label="Estado para selección"
-              value={bulkStatus}
-              onChange={(e) => setBulkStatus(e.target.value as Status)}
-            >
-              {Object.entries(statusLabels).map(([v, label]) => (
-                <option key={v} value={v}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            <button className="button small" onClick={bulk} disabled={busy}>
-              Aplicar estado
-            </button>
+            {canWrite && (
+              <>
+                <select
+                  aria-label="Estado para selección"
+                  value={bulkStatus}
+                  onChange={(e) => setBulkStatus(e.target.value as Status)}
+                >
+                  {Object.entries(statusLabels).map(([v, label]) => (
+                    <option key={v} value={v}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <button className="button small" onClick={bulk} disabled={busy}>
+                  Aplicar estado
+                </button>
+              </>
+            )}
+            {canExport && (
+              <button
+                className="button secondary small"
+                disabled={busy}
+                onClick={() => exportRows(true)}
+              >
+                Exportar selección a Excel
+              </button>
+            )}
             <button className="text-link" onClick={() => setSelected([])}>
               Limpiar selección
             </button>
           </div>
         )}
-        {loading ? (
+        {view === 'board' ? (
+          <ShipmentBoard
+            key={query + version}
+            query={query}
+            version={version}
+            selected={selected}
+            canSelect={canSelect}
+            canWrite={canWrite}
+            busy={busy}
+            onSelect={select}
+            onOpen={setDetail}
+            onStatus={move}
+          />
+        ) : loading ? (
           <Spinner />
         ) : error ? (
           <Notice kind="error">{error}</Notice>
@@ -462,14 +618,20 @@ export default function ShipmentsPage() {
               <table className="shipments-table">
                 <thead>
                   <tr>
-                    {canWrite && (
+                    {canSelect && (
                       <th>
                         <input
                           type="checkbox"
                           aria-label="Seleccionar página"
-                          checked={selected.length === data.shipments.length && selected.length > 0}
+                          checked={data.shipments.every((s) => selected.includes(s.id))}
                           onChange={(e) =>
-                            setSelected(e.target.checked ? data.shipments.map((s) => s.id) : [])
+                            setSelected(
+                              e.target.checked
+                                ? [
+                                    ...new Set([...selected, ...data.shipments.map((s) => s.id)]),
+                                  ].slice(0, 100)
+                                : selected.filter((id) => !data.shipments.some((s) => s.id === id)),
+                            )
                           }
                         />
                       </th>
@@ -487,19 +649,13 @@ export default function ShipmentsPage() {
                 <tbody>
                   {data.shipments.map((s) => (
                     <tr key={s.id}>
-                      {canWrite && (
+                      {canSelect && (
                         <td>
                           <input
                             type="checkbox"
                             aria-label={'Seleccionar ' + s.reference}
                             checked={selected.includes(s.id)}
-                            onChange={(e) =>
-                              setSelected(
-                                e.target.checked
-                                  ? [...selected, s.id]
-                                  : selected.filter((v) => v !== s.id),
-                              )
-                            }
+                            onChange={(e) => select(s.id, e.target.checked)}
                           />
                         </td>
                       )}
@@ -595,8 +751,13 @@ export default function ShipmentsPage() {
         Los estados son internos de tu negocio. No representan el seguimiento oficial de las
         transportistas.
       </p>
-      {detail && (
-        <ShipmentDetail initial={detail} onClose={() => setDetail(null)} onSaved={reload} />
+      {(detail || linked.data?.shipment) && (
+        <ShipmentDetail
+          key={(detail || linked.data!.shipment).id}
+          initial={detail || linked.data!.shipment}
+          onClose={closeDetail}
+          onSaved={refresh}
+        />
       )}
     </>
   );

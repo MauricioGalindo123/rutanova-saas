@@ -41,18 +41,21 @@ export default function UsersPage() {
     setErr('');
     try {
       const fields = Object.fromEntries(new FormData(e.currentTarget));
-      const result = await api<{ requiresVerification?: boolean; emailDelivered?: boolean }>(
-        edit === 'new' ? '/api/users' : '/api/users/' + (edit as TeamUser).id,
-        {
-          method: edit === 'new' ? 'POST' : 'PATCH',
-          body: json(edit === 'new' ? { ...fields, permissions } : { permissions }),
-        },
-      );
+      const result = await api<{
+        requiresVerification?: boolean;
+        emailDelivered?: boolean;
+        requestAccepted?: boolean;
+      }>(edit === 'new' ? '/api/users' : '/api/users/' + (edit as TeamUser).id, {
+        method: edit === 'new' ? 'POST' : 'PATCH',
+        body: json(edit === 'new' ? { ...fields, permissions } : { permissions }),
+      });
       setMessage(
         edit === 'new'
-          ? result.emailDelivered === false
-            ? 'La cuenta del colaborador fue creada, pero no se pudo enviar el enlace de activación. Puede solicitar otro desde la opción de verificación al iniciar sesión.'
-            : 'Colaborador creado. Debe abrir el enlace de activación de su correo antes de iniciar sesión.'
+          ? result.requestAccepted
+            ? 'Solicitud procesada. Si corresponde, el colaborador recibirá instrucciones para verificar su correo. Revisa la lista y no compartas contraseñas.'
+            : result.emailDelivered === false
+              ? 'La cuenta del colaborador fue creada, pero no se pudo enviar el enlace de activación. Puede solicitar otro desde la opción de verificación al iniciar sesión.'
+              : 'Colaborador creado. Debe abrir el enlace de activación de su correo antes de iniciar sesión.'
           : 'Permisos del colaborador actualizados.',
       );
       reload();

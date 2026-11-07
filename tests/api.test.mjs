@@ -120,7 +120,7 @@ async function register(email, businessName) {
   );
   assert.equal(result.body.requiresVerification, true);
   assert.equal(result.cookie, '', 'El alta no crea una sesión antes de verificar el correo.');
-  good(await api('/api/auth/sign-in/email', { method: 'POST', data: { email, password } }), 403);
+  good(await api('/api/auth/sign-in/email', { method: 'POST', data: { email, password } }), 401);
   await verifyEmail(email);
   const login = good(
     await api('/api/auth/sign-in/email', { method: 'POST', data: { email, password } }),
@@ -2100,7 +2100,7 @@ test('correo exige activación válida, rechaza token vencido/manipulado y limit
       data: { email, password },
       headers: { 'CF-Connecting-IP': '198.19.20.1' },
     }),
-    403,
+    401,
   );
   for (let index = 0; index < 3; index++)
     good(
@@ -2183,6 +2183,36 @@ test('integración preparada protege sincronización y permite agencias sin dist
     assert.equal(saved.district, '');
     assert.equal(saved.agencyId, agencyId);
     invalid(await submit(a, { ...data, district: 'DISTRITO INVENTADO' }));
+    // Provider pickup must be explicit, even if someone sets active=1 directly.
+    for (const services of [{}, { pickup: false }]) {
+      sqlFile(
+        "UPDATE agencies SET external_provider='tracking-peru',services=" +
+          quoteSql(JSON.stringify(services)) +
+          " WHERE id='synthetic-no-district'",
+      );
+      const pending = good(
+        await api(
+          '/api/public/' +
+            a.tenant.slug +
+            '/agencies?carrierId=shalom&browse=1&q=Ciudad%20sint%C3%A9tica',
+        ),
+      ).body;
+      assert.equal(pending.total, 0);
+      invalid(await submit(a, data));
+      good(await api('/api/shipments/' + saved.id, { cookie: a.cookie }));
+    }
+    sqlFile(
+      "UPDATE agencies SET services='{' || char(34) || 'pickup' || char(34) || ':true}' WHERE id='synthetic-no-district'",
+    );
+    const confirmed = good(
+      await api(
+        '/api/public/' +
+          a.tenant.slug +
+          '/agencies?carrierId=shalom&browse=1&q=Ciudad%20sint%C3%A9tica',
+      ),
+    ).body;
+    assert.equal(confirmed.total, 1);
+    invalid(await submit(a, { ...data, carrierId: 'marvisur' }));
   } finally {
     sqlFile(
       (saved ? 'DELETE FROM shipments WHERE id=' + quoteSql(saved.id) + ';' : '') +
@@ -2194,6 +2224,210 @@ test('integración preparada protege sincronización y permite agencias sin dist
         " AND month=strftime('%Y-%m','now','-5 hours');",
     );
   }
+});
+
+test('listado conserva total y paginación con filtros de destino, agencia e identificador', async () => {
+  const all = good(await api('/api/shipments?pageSize=1000', { cookie: a.cookie })).body.shipments;
+  assert.ok(all.length > 0);
+  const destination = all.find((s) => s.district)?.district;
+  assert.ok(destination);
+  const match = (s) =>
+    [s.department, s.province, s.district, s.deliveryAddress ?? s.agencyAddress ?? ''].some((v) =>
+      String(v || '')
+        .toLowerCase()
+        .includes(destination.toLowerCase()),
+    );
+  const filtered = good(
+    await api('/api/shipments?pageSize=1&destination=' + encodeURIComponent(destination), {
+      cookie: a.cookie,
+    }),
+  ).body;
+  assert.equal(filtered.total, all.filter(match).length);
+  assert.equal(filtered.shipments.length, 1);
+  assert.ok(match(filtered.shipments[0]));
+  const agency = all.find((s) => s.agencyName)?.agencyName;
+  if (agency) {
+    const byAgency = good(
+      await api('/api/shipments?pageSize=1&agency=' + encodeURIComponent(agency), {
+        cookie: a.cookie,
+      }),
+    ).body;
+    assert.equal(
+      byAgency.total,
+      all.filter((s) =>
+        String(s.agencyName || '')
+          .toLowerCase()
+          .includes(agency.toLowerCase()),
+      ).length,
+    );
+  }
+  const byId = good(
+    await api('/api/shipments?q=' + encodeURIComponent(all[0].id), { cookie: a.cookie }),
+  ).body;
+  assert.equal(byId.total, 1);
+  assert.equal(byId.shipments[0].id, all[0].id);
+});
+
+test('personalización pública es explícita y aislada; no divulga correo de acceso ni dirección privada', async () => {
+  const before = good(await api('/api/tenant', { cookie: a.cookie })).body.tenant;
+  const bBefore = good(await api('/api/public/' + b.tenant.slug)).body.tenant;
+  good(
+    await api('/api/tenant', {
+      method: 'PATCH',
+      cookie: a.cookie,
+      data: {
+        publicEmail: 'contacto-sintetico@example.test',
+        showPublicAddress: false,
+        senderAddress: 'Dirección sintética reservada 123',
+        reminders: { enabled: false, hoursBefore: [24, 12], cutoffMinutes: 60, pendingHours: 2 },
+      },
+    }),
+  );
+  let pub = good(await api('/api/public/' + a.tenant.slug)).body.tenant;
+  assert.equal(pub.publicContact.email, 'contacto-sintetico@example.test');
+  assert.equal(pub.publicContact.address, null);
+  assert.equal(JSON.stringify(pub).includes('Dirección sintética reservada'), false);
+  assert.equal(JSON.stringify(pub).includes(a.user.email), false);
+  good(
+    await api('/api/tenant', {
+      method: 'PATCH',
+      cookie: a.cookie,
+      data: { showPublicAddress: true },
+    }),
+  );
+  pub = good(await api('/api/public/' + a.tenant.slug)).body.tenant;
+  assert.equal(pub.publicContact.address, 'Dirección sintética reservada 123');
+  assert.deepEqual(good(await api('/api/public/' + b.tenant.slug)).body.tenant, bBefore);
+  invalid(
+    await api('/api/tenant', {
+      method: 'PATCH',
+      cookie: a.cookie,
+      data: { publicEmail: 'correo-invalido' },
+    }),
+  );
+  good(
+    await api('/api/tenant', {
+      method: 'PATCH',
+      cookie: a.cookie,
+      data: {
+        publicEmail: before.publicEmail,
+        showPublicAddress: before.showPublicAddress,
+        senderAddress: before.senderAddress,
+        reminders: before.reminders,
+      },
+    }),
+  );
+});
+
+test('auditoría: registro duplicado y login fallido no revelan existencia ni crean sesiones', async () => {
+  const email = 'audit-enumeration@example.test',
+    headers = { 'CF-Connecting-IP': '198.18.249.1' };
+  const data = {
+    name: 'Operador sintético',
+    businessName: 'Empresa sintética auditoría',
+    email,
+    password,
+    phone: '000000000',
+    termsAccepted: true,
+  };
+  const first = good(await api('/api/register', { method: 'POST', data, headers }), 201);
+  const duplicate = good(
+    await api('/api/register', {
+      method: 'POST',
+      data: { ...data, businessName: 'No debe crearse otra empresa' },
+      headers,
+    }),
+    201,
+  );
+  assert.deepEqual(duplicate.body, first.body);
+  assert.equal(duplicate.cookie, '');
+  assert.equal(first.body.emailDelivered, undefined);
+  const pending = good(
+    await api('/api/auth/sign-in/email', { method: 'POST', data: { email, password }, headers }),
+    401,
+  );
+  const unknown = good(
+    await api('/api/auth/sign-in/email', {
+      method: 'POST',
+      data: { email: 'audit-unknown@example.test', password },
+      headers,
+    }),
+    401,
+  );
+  const invalid = good(
+    await api('/api/auth/sign-in/email', {
+      method: 'POST',
+      data: { email: a.user.email, password: 'Contraseña_incorrecta123' },
+      headers,
+    }),
+    401,
+  );
+  assert.deepEqual(pending.body, unknown.body);
+  assert.deepEqual(pending.body, invalid.body);
+  assert.equal(pending.cookie, '');
+  for (let i = 0; i < 3; i++)
+    good(
+      await api('/api/auth/send-verification-email', {
+        method: 'POST',
+        data: { email },
+        headers: { 'CF-Connecting-IP': '198.18.249.' + (10 + i) },
+      }),
+    );
+  good(
+    await api('/api/auth/send-verification-email', {
+      method: 'POST',
+      data: { email },
+      headers: { 'CF-Connecting-IP': '198.18.249.99' },
+    }),
+    429,
+  );
+});
+test('auditoría: cambiar contraseña revoca otra sesión aunque el cliente lo desactive', async () => {
+  const email = 'audit-session@example.test',
+    headers = { 'CF-Connecting-IP': '198.18.248.1' };
+  good(
+    await api('/api/register', {
+      method: 'POST',
+      headers,
+      data: {
+        name: 'Operador sintético',
+        businessName: 'Empresa sintética sesión',
+        email,
+        password,
+        phone: '000000000',
+        termsAccepted: true,
+      },
+    }),
+    201,
+  );
+  await verifyEmail(email);
+  const one = good(
+    await api('/api/auth/sign-in/email', { method: 'POST', headers, data: { email, password } }),
+  ).cookie;
+  const two = good(
+    await api('/api/auth/sign-in/email', { method: 'POST', headers, data: { email, password } }),
+  ).cookie;
+  const next = 'Nueva_Clave_Sintetica_2026!';
+  good(
+    await api('/api/auth/change-password', {
+      method: 'POST',
+      cookie: one,
+      headers,
+      data: { currentPassword: password, newPassword: next, revokeOtherSessions: false },
+    }),
+  );
+  good(await api('/api/me', { cookie: two }), 401);
+  good(
+    await api('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers,
+      data: { email, password: next },
+    }),
+  );
+  good(
+    await api('/api/auth/sign-in/email', { method: 'POST', headers, data: { email, password } }),
+    401,
+  );
 });
 
 test('restablecimiento de contraseña usa token de un solo uso y revoca sesiones', async () => {

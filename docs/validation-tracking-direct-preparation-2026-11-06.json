@@ -1,0 +1,59 @@
+{
+  "date": "2026-11-06",
+  "phase": "direct-agency-assessment-and-secret-preparation",
+  "tests": {
+    "baseline": 122,
+    "new": 4,
+    "passed": 126,
+    "failed": 0,
+    "skipped": 0,
+    "durationMs": 161227.7278
+  },
+  "browser": {
+    "script": "browser-logistics-check.mjs",
+    "passed": true,
+    "carriers": ["shalom", "marvisur"],
+    "viewports": ["desktop", "mobile"],
+    "data": "explicit-synthetic-fixtures",
+    "realBackendProviderIntegration": false
+  },
+  "builds": {
+    "normalDryRun": true,
+    "stagingDryRun": true,
+    "typecheck": true
+  },
+  "resolvedPreparationFailures": [
+    {
+      "case": "pickup visibility fixture",
+      "cause": "Included unrelated pre-existing DEMO row",
+      "resolution": "Scope fixture by synthetic name"
+    },
+    {
+      "case": "Marvisur district browser assertion",
+      "cause": "Read before async selection render completed",
+      "resolution": "Wait for the expected district value"
+    }
+  ],
+  "trackingApiRequestsThisPhase": 0,
+  "cloudflareWritesThisPhase": 0,
+  "persistentSyncEnabled": false,
+  "trackingWorkerSecretUploaded": false,
+  "userAuthorizationForSecretPending": true,
+  "plannedSecretOperation": {
+    "worker": "rutanova-staging",
+    "command": "wrangler versions secret put TRACKING_PERU_API_KEY",
+    "createsUndeployedVersion": true,
+    "deploys": false
+  },
+  "directProxyImplemented": false,
+  "selectedAgencyRetentionPermissionPending": true,
+  "shalomPickupUnknownNotSelectable": true,
+  "changesLocalOnly": true,
+  "frontendSourceChanged": false,
+  "secretScan": {
+    "privateValues": 8,
+    "findings": 0
+  },
+  "mmResourcesTouched": false,
+  "paidServicesActivated": false
+}

@@ -1,4 +1,16 @@
-import { putLogo, getLogo, deleteLogo } from './logo-storage';
+import { hashPassword } from 'better-auth/crypto';
+import {
+  reserveAuthMail,
+  limitSignInAccount,
+  registrationReply,
+  normalizeSignInFailure,
+  passwordChangeBody,
+} from './auth-guards';
+import { runReminders } from './reminders';
+import { registerOperations } from './operations.ts';
+import { reminderSettingsSchema } from '../shared/operations.ts';
+import { DirectLogisticsError } from './direct-logistics.ts';
+import { replaceLogo, getLogo } from './logo-storage';
 import { stagingGate, privateStagingResponse } from './staging-gate';
 import { registerLogistics } from './logistics-routes';
 import { agencyPage, getCarriers } from './catalog';
@@ -105,6 +117,32 @@ app.use('/api/public/:slug', stagingPublicAccess);
 app.use('/api/public/:slug/*', stagingPublicAccess);
 app.onError((error, c) => {
   if (error instanceof HTTPException) return error.getResponse();
+  if (error instanceof DirectLogisticsError) {
+    if (error.retryAfterSeconds) c.header('Retry-After', String(error.retryAfterSeconds));
+    const messages: Record<string, string> = {
+      DIRECT_RETENTION_PERMISSION_REQUIRED:
+        'El registro por agencia directa requiere autorización de conservación. Tus datos permanecen en el formulario.',
+      DIRECT_SELECTION_INVALID: 'Selecciona nuevamente una agencia disponible.',
+      DIRECT_SELECTION_CHANGED:
+        'La agencia cambió o no tiene recojo confirmado. Selecciona nuevamente.',
+      DIRECT_BUDGET_EXHAUSTED: 'Se agotó el presupuesto de consultas de esta prueba.',
+      DIRECT_RATE_LIMITED: 'Espera un momento antes de consultar otra página.',
+      DIRECT_PROVIDER_RATE_LIMITED:
+        'El proveedor limitó temporalmente las consultas. Intenta más tarde.',
+      DIRECT_BUDGET_UNCONFIRMED: 'Falta confirmar el saldo disponible para estas pruebas.',
+      DIRECT_BUDGET_REVIEW_REQUIRED: 'El presupuesto requiere revisión del operador.',
+      DIRECT_PERMISSION_REQUIRED: 'La consulta directa todavía no tiene autorización configurada.',
+    };
+    return c.json(
+      {
+        error:
+          messages[error.code] ||
+          'Las agencias no están disponibles temporalmente. Conserva tus datos e intenta más tarde.',
+        code: error.code,
+      },
+      error.status,
+    );
+  }
   // Never emit raw SQL errors, credentials, documents, phones, or request bodies.
   const message = String(error.message);
   if (message.includes('MONTHLY_LIMIT_REACHED'))
@@ -234,14 +272,21 @@ app.post('/api/register', async (c) => {
       'Configura el envío de correo antes de activar nuevas cuentas.',
       'EMAIL_NOT_CONFIGURED',
     );
-  if (await c.env.DB.prepare('SELECT id FROM user WHERE email=?').bind(data.email).first())
-    fail(409, 'No se puede crear la cuenta con esos datos. Inicia sesión o recupera tu acceso.');
+  await reserveAuthMail(c, 'register', data.email);
+  if (await c.env.DB.prepare('SELECT id FROM user WHERE email=?').bind(data.email).first()) {
+    await hashPassword(data.password);
+    return c.json(registrationReply(data.email), 201);
+  }
   const auth = createAuth(c.env);
   const result = await auth.api.signUpEmail({
     body: { name: data.name, email: data.email, password: data.password },
     headers: c.req.raw.headers,
     returnHeaders: true,
   });
+  const persisted = await c.env.DB.prepare('SELECT id FROM user WHERE email=?')
+    .bind(data.email)
+    .first<{ id: string }>();
+  if (persisted?.id !== result.response.user.id) return c.json(registrationReply(data.email), 201);
   const tenantId = id();
   const slug = `${
     data.businessName
@@ -283,7 +328,6 @@ app.post('/api/register', async (c) => {
     await c.env.DB.prepare('DELETE FROM user WHERE id=?').bind(result.response.user.id).run();
     throw error;
   }
-  let emailDelivered = true;
   try {
     await auth.api.sendVerificationEmail({
       body: {
@@ -293,14 +337,13 @@ app.post('/api/register', async (c) => {
       headers: new Headers({ Origin: new URL(c.env.APP_ORIGIN || c.req.url).origin }),
     });
   } catch {
-    emailDelivered = false;
     await c.env.DB.prepare(
       "INSERT INTO audit_events(id,tenant_id,actor_id,action) VALUES (?,?,?,'auth.verification_delivery_failed')",
     )
       .bind(id(), tenantId, result.response.user.id)
       .run();
   }
-  return c.json({ requiresVerification: true, email: data.email, emailDelivered }, 201);
+  return c.json(registrationReply(data.email), 201);
 });
 
 // Keep the auth surface small. All account creation goes through tenant provisioning above.
@@ -359,18 +402,30 @@ app.on(['GET', 'POST'], '/api/auth/*', async (c) => {
     path === '/sign-in/email' ? 20 : path === '/get-session' ? 180 : 12,
     60,
   );
-  if (path === '/send-verification-email') {
-    const requestBody = (await c.req.raw
+  if (
+    ['/sign-in/email', '/send-verification-email', '/request-password-reset'].includes(path) &&
+    c.req.method === 'POST'
+  ) {
+    const input = await c.req.raw
       .clone()
       .json()
-      .catch(() => ({}))) as { email?: unknown };
-    if (typeof requestBody.email === 'string')
-      await rateLimit(
-        c,
-        'verify-email:' + (await hash(requestBody.email.trim().toLowerCase())),
-        3,
-        3600,
-      );
+      .catch(() => null);
+    const email =
+      input && typeof input === 'object' && !Array.isArray(input)
+        ? (input as Record<string, unknown>).email
+        : undefined;
+    if (typeof email === 'string' && z.email().safeParse(email.trim()).success) {
+      if (path === '/sign-in/email') await limitSignInAccount(c, email);
+      else
+        await reserveAuthMail(
+          c,
+          path === '/request-password-reset' ? 'reset' : 'verification',
+          email,
+        );
+    }
+  }
+  if (path === '/send-verification-email') {
+    // Recipient limits are independent of IP and reserved with the global mail budget above.
     if (!mailAvailable(c.env))
       fail(503, 'La activación requiere configurar el envío de correo.', 'EMAIL_NOT_CONFIGURED');
   }
@@ -384,7 +439,16 @@ app.on(['GET', 'POST'], '/api/auth/*', async (c) => {
       'La recuperación de contraseña requiere configurar el envío de correo.',
       'EMAIL_NOT_CONFIGURED',
     );
-  return createAuth(c.env).handler(c.req.raw);
+  let request = c.req.raw;
+  if (path === '/change-password' && c.req.method === 'POST') {
+    try {
+      request = await passwordChangeBody(request);
+    } catch {
+      fail(400, 'JSON inválido.');
+    }
+  }
+  const response = await createAuth(c.env).handler(request);
+  return path === '/sign-in/email' ? normalizeSignInFailure(response) : response;
 });
 app.get('/api/dev/mail', async (c) => {
   if (c.env.ENVIRONMENT !== 'development' || !isLoopback(new URL(c.req.url).hostname))
@@ -420,6 +484,9 @@ const tenantPatch = z
     retentionDays: z.number().int().min(30).max(1825).optional(),
     enabledCarriers: z.array(z.string().max(80)).max(30).optional(),
     fulfillment: fulfillmentSchema.optional(),
+    publicEmail: z.union([z.literal(''), z.email().max(254)]).optional(),
+    showPublicAddress: z.boolean().optional(),
+    reminders: reminderSettingsSchema.optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, 'No hay cambios para guardar.');
@@ -454,12 +521,17 @@ app.patch('/api/tenant', async (c) => {
     retentionDays: 'retention_days',
     enabledCarriers: 'enabled_carriers',
     fulfillment: 'fulfillment_settings',
+    publicEmail: 'public_email',
+    showPublicAddress: 'public_address_enabled',
+    reminders: 'reminder_settings',
   };
   const entries = Object.entries(data);
   const values = entries.map(([key, value]) =>
-    ['enabledCarriers', 'fulfillment'].includes(key)
+    ['enabledCarriers', 'fulfillment', 'reminders'].includes(key)
       ? JSON.stringify(value)
-      : (value as string | number),
+      : typeof value === 'boolean'
+        ? Number(value)
+        : (value as string | number),
   );
   await c.env.DB.prepare(
     `UPDATE tenants SET ${entries.map(([key]) => `${mapping[key]}=?`).join(',')}${data.retentionDays !== undefined && data.retentionDays !== current.tenant.retention_days ? ',retention_enabled=0,retention_approved_at=NULL' : ''} WHERE id=?`,
@@ -494,16 +566,8 @@ app.post('/api/tenant/logo', async (c) => {
           : null;
   if (!mime || file.type !== mime) fail(422, 'Formato de imagen no permitido.');
   const key = `logos/${current.tenant.id}/${id()}`;
-  await putLogo(c.env, key, bytes, mime);
-  try {
-    await c.env.DB.prepare('UPDATE tenants SET logo_key=? WHERE id=?')
-      .bind(key, current.tenant.id)
-      .run();
-  } catch (error) {
-    await deleteLogo(c.env, key);
-    throw error;
-  }
-  if (current.tenant.logo_key) await deleteLogo(c.env, current.tenant.logo_key);
+  if (!(await replaceLogo(c.env, current.tenant.id, current.tenant.logo_key, key, bytes, mime)))
+    fail(409, 'El logo cambió durante la carga. Vuelve a intentarlo.');
   await audit(c, 'tenant.logo_update', current.tenant.id);
   return c.json({
     logoUrl: `/api/logos/${current.tenant.id}`,
@@ -532,6 +596,7 @@ app.get('/api/catalog', async (c) => {
   return c.json({ carriers: await getCarriers(c.env), ...(await agencyPage(c)) });
 });
 registerFulfillment(app);
+registerOperations(app);
 registerPrivacy(app);
 
 app.get('/api/shipments', async (c) => {
@@ -545,7 +610,7 @@ app.get('/api/shipments', async (c) => {
     .bind(...filters.values, ...filters.orderValues, pageSize, (page - 1) * pageSize)
     .all();
   const total = await c.env.DB.prepare(
-    `SELECT COUNT(*) AS total FROM shipments s WHERE ${filters.where}`,
+    `SELECT COUNT(*) AS total FROM shipments s LEFT JOIN agencies a ON a.id=s.agency_id WHERE ${filters.where}`,
   )
     .bind(...filters.values)
     .first<{ total: number }>();
@@ -852,10 +917,11 @@ export default {
         : await app.fetch(request, env, context);
     return privateStagingResponse(response, env);
   },
-  scheduled: (_event: ScheduledEvent, env: Env, context: ExecutionContext) =>
-    context.waitUntil(maintenance(env)),
+  scheduled: (event: ScheduledEvent, env: Env, context: ExecutionContext) =>
+    context.waitUntil(maintenance(env, event.scheduledTime)),
 };
 
-async function maintenance(env: Env) {
+async function maintenance(env: Env, now = Date.now()) {
   await runMaintenance(env);
+  await runReminders(env, now);
 }

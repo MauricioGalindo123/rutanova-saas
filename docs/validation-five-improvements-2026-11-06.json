@@ -1,0 +1,356 @@
+{
+  "checkedAt": "2026-11-06T22:09:01.843Z",
+  "scope": "Local implementation of the five improvements; no remote deployment or migrations",
+  "branch": "develop",
+  "automatedTests": {
+    "tests": 183,
+    "passed": 183,
+    "failed": 0
+  },
+  "focusedPostPresentationTests": {
+    "tests": 18,
+    "passed": 18,
+    "failed": 0
+  },
+  "browser": {
+    "scope": "full",
+    "localOnly": true,
+    "remoteServicesCreated": false,
+    "realEmailsSent": 0,
+    "checks": {
+      "browser-check.mjs": "passed",
+      "browser-logistics-check.mjs": "passed",
+      "browser-turnstile-check.mjs": "passed",
+      "browser-delivery-cost-check.mjs": "passed",
+      "browser-csv-catalog-check.mjs": "passed",
+      "browser-direct-logistics-check.mjs": "passed",
+      "browser-operations-check.mjs": "passed"
+    },
+    "passed": true,
+    "operationsCases": [
+      {
+        "name": "branding",
+        "twoTenantLogos": true,
+        "publicContactOptIn": true,
+        "loginEmailPrivate": true,
+        "desktopMobile": true,
+        "deliveryNoPublicPrice": true
+      },
+      {
+        "name": "board",
+        "filters": true,
+        "desktopDrag": true,
+        "individualState": true,
+        "cancellationRespected": true,
+        "confirmedBulk": true,
+        "tabletNoOverflow": true,
+        "desktopMobileNoOverflow": true
+      },
+      {
+        "name": "xlsx",
+        "actualFiles": true,
+        "selectedRows": 2,
+        "statusFilteredRows": 2,
+        "otherTenantAbsent": true
+      },
+      {
+        "name": "labels",
+        "realPdf": true,
+        "thermalPages": 5,
+        "a4Pages": 2,
+        "tenantLogoPixelVerified": true,
+        "qrExactExpectedMatrix": true,
+        "independentQrDecoding": false,
+        "desktopMobileNoOverflow": true
+      },
+      {
+        "name": "notification-bell",
+        "syntheticEvents": 2,
+        "individualRead": true,
+        "readAll": true,
+        "reloadPersistence": true,
+        "correctOrderLinks": true,
+        "otherTenantUnreadPreserved": true,
+        "otherTenantReadDenied": true,
+        "companyTimeZoneVerified": true,
+        "desktopMobileNoOverflow": true
+      },
+      {
+        "name": "qr-auth",
+        "unauthenticatedDenied": true,
+        "loginReturnsToOrder": true,
+        "correctOrderOpened": true,
+        "otherTenantDenied": true
+      }
+    ],
+    "postTimeZoneOperationsRerun": {
+      "scope": "operations",
+      "localOnly": true,
+      "remoteServicesCreated": false,
+      "realEmailsSent": 0,
+      "checks": {
+        "browser-operations-check.mjs": "passed"
+      },
+      "passed": true
+    },
+    "realProviderRequests": 0
+  },
+  "build": {
+    "typecheck": true,
+    "defaultDryRun": true,
+    "stagingDryRun": true,
+    "remoteDeployment": false
+  },
+  "secretScan": {
+    "filesScanned": 239,
+    "privateValuesChecked": 9,
+    "privateFiles": [
+      {
+        "file": ".dev.vars",
+        "ignored": true,
+        "tracked": false
+      },
+      {
+        "file": ".dev.vars.staging",
+        "ignored": true,
+        "tracked": false
+      }
+    ],
+    "findings": [],
+    "safe": true,
+    "valuesPrinted": false
+  },
+  "xlsxIndependentReader": {
+    "reader": "openpyxl",
+    "passed": true,
+    "workbooks": [
+      {
+        "file": "operations-selected.xlsx",
+        "rows": 2,
+        "columns": 14,
+        "dateCellsRecognized": true,
+        "phonesRemainText": true,
+        "formulas": 0,
+        "filterAndFrozenHeader": true
+      },
+      {
+        "file": "operations-filtered.xlsx",
+        "rows": 2,
+        "columns": 14,
+        "dateCellsRecognized": true,
+        "phonesRemainText": true,
+        "formulas": 0,
+        "filterAndFrozenHeader": true
+      }
+    ]
+  },
+  "historyScan": {
+    "safe": true,
+    "commits": 23,
+    "uniqueBlobs": 305
+  },
+  "protectedFiles": [
+    {
+      "path": "src/styles.css",
+      "sha256": "42c330906e38818c65f6fdcb70bef0dfa2deada52cc6e8e738ab0c7719fbf3c7",
+      "unchanged": true
+    },
+    {
+      "path": "migrations/0009_csv_catalog.sql",
+      "sha256": "568b24eecf606b1d2ca70266b0f4b77cf3c4759dd9239e918870401b282a7858",
+      "unchanged": true
+    },
+    {
+      "path": "migrations/0010_tracking_direct.sql",
+      "sha256": "df6ed59cdad03e7008af33776a9a2c1d3007e3adc5a0e904535788d1c8262349",
+      "unchanged": true
+    }
+  ],
+  "migrations": {
+    "new": "0011_operations.sql",
+    "pendingRemoteAssumingLastVerifiedEight": [
+      "0009_csv_catalog.sql",
+      "0010_tracking_direct.sql",
+      "0011_operations.sql"
+    ],
+    "remoteApplied": false
+  },
+  "reminders": {
+    "remoteCronEnabled": false,
+    "jobEnabledByDefault": false,
+    "refreshLimit": 5,
+    "dueLimit": 20,
+    "cleanupLimits": {
+      "schedules": 20,
+      "notifications": 20
+    },
+    "cloudflareCpuMeasured": false
+  },
+  "pdfReview": {
+    "renderer": "Poppler pdftoppm / pdfinfo",
+    "thermal": {
+      "pages": 5,
+      "widthMm": 100,
+      "heightMm": 150
+    },
+    "a4": {
+      "pages": 2,
+      "widthMm": 210,
+      "heightMm": 297,
+      "labelsPerFullPage": 4
+    },
+    "visuallyInspected": true,
+    "qrMatrixCompared": true,
+    "physicalPhoneScanPerformed": false
+  },
+  "externalOperations": {
+    "trackingPeruRealRequests": 0,
+    "realEmailsSent": 0,
+    "remoteServicesCreated": false,
+    "paidServicesActivated": false,
+    "r2Activated": false,
+    "mAndMChanged": false
+  },
+  "newFiles": [
+    "docs/FIVE_IMPROVEMENTS_AUDIT_2026-11-06.md",
+    "docs/FIVE_IMPROVEMENTS_IMPLEMENTATION_2026-11-06.md",
+    "docs/validation-five-improvements-2026-11-06.json",
+    "migrations/0011_operations.sql",
+    "scripts/browser-operations-check.mjs",
+    "server/excel-export.ts",
+    "server/operations.ts",
+    "server/reminders.ts",
+    "shared/operations.ts",
+    "src/LabelOutput.tsx",
+    "src/NotificationBell.tsx",
+    "src/ReminderSettingsEditor.tsx",
+    "src/ShipmentBoard.tsx",
+    "src/labels.css",
+    "src/lib/label-pdf.ts",
+    "src/lib/qrcode.d.ts",
+    "src/operations.css",
+    "tests/excel-export.test.mjs",
+    "tests/labels-pdf.test.mjs",
+    "tests/operations-api.test.mjs",
+    "tests/reminders.test.mjs"
+  ],
+  "modifiedFiles": [
+    ".dev.vars.example",
+    "package-lock.json",
+    "package.json",
+    "scripts/browser-check.mjs",
+    "scripts/browser-full-check.mjs",
+    "scripts/direct-migration-plan.mjs",
+    "server/db/schema.ts",
+    "server/fulfillment.ts",
+    "server/index.ts",
+    "server/lib.ts",
+    "server/types.ts",
+    "shared/fulfillment.ts",
+    "src/AuthPages.tsx",
+    "src/DashboardLayout.tsx",
+    "src/FulfillmentCalendar.tsx",
+    "src/FulfillmentSettingsEditor.tsx",
+    "src/OperationsPages.tsx",
+    "src/PublicForm.tsx",
+    "src/SettingsPage.tsx",
+    "src/ShipmentsPage.tsx",
+    "src/lib/api.ts",
+    "tests/api.test.mjs",
+    "tests/operations.test.mjs",
+    "tsconfig.app.json"
+  ],
+  "localEvidence": [
+    {
+      "path": "test-results/operations-board-desktop.png",
+      "bytes": 175373,
+      "sha256": "cd2625c899267a18283302765dc4a6789d9c8cf16fee6bf02003ee8a28571981"
+    },
+    {
+      "path": "test-results/operations-board-tablet.png",
+      "bytes": 143593,
+      "sha256": "0d6c1bf20cfc226e8146328fc5b59b99d19a6b5fd45f417e838922ab4c513eb3"
+    },
+    {
+      "path": "test-results/operations-board-mobile.png",
+      "bytes": 87518,
+      "sha256": "1a50f639eea2386c52dafe1d00bf5edbb230eadb3c113e9ff4b8914bbd4d03bb"
+    },
+    {
+      "path": "test-results/operations-form-a-mobile.png",
+      "bytes": 187505,
+      "sha256": "866b78b0150c37c515d3876840ffc1e603799b20169901e9012a98023de3bc99"
+    },
+    {
+      "path": "test-results/operations-form-b-mobile.png",
+      "bytes": 187257,
+      "sha256": "c8f46e37904e40f5b8516010718dbfb91ab2bc13e2cd5ce2cb4eaf3ac34226a2"
+    },
+    {
+      "path": "test-results/operations-notifications-desktop.png",
+      "bytes": 319296,
+      "sha256": "ab78397a1937095ed65eddc7e6095f0805398b8c694268571e1ab99c09a67866"
+    },
+    {
+      "path": "test-results/operations-notifications-mobile.png",
+      "bytes": 193768,
+      "sha256": "1925602a98836e8d6fed818f5e539e8d23c17ef6c2782d7d4c3c5af2608659c3"
+    },
+    {
+      "path": "test-results/operations-notifications-tenant-b.png",
+      "bytes": 227315,
+      "sha256": "43edf43bc7fdfa4845cc1f7d2aaf6884a8410a95c34815a752e6572eef7e1fc7"
+    },
+    {
+      "path": "test-results/operations-labels-thermal.pdf",
+      "bytes": 533917,
+      "sha256": "4952bdc7d4367285232d6bd590315565e926e0ad7086f3fe45e309e1a4233e5e"
+    },
+    {
+      "path": "test-results/operations-labels-a4.pdf",
+      "bytes": 533505,
+      "sha256": "2cf7de434ab1fbb3444086515e8ec5d8dcd8f27f76b71677d2a1c5adb27ef64a"
+    },
+    {
+      "path": "test-results/operations-pdf-thermal-first.png",
+      "bytes": 134197,
+      "sha256": "9f7bf88a25eb5ee26536ce0a12f2291296a9b53fb8e269542b0e83df1df6d533"
+    },
+    {
+      "path": "test-results/operations-pdf-thermal-last.png",
+      "bytes": 150007,
+      "sha256": "fc1818be73e2e4362804847e113860a61ef1e79a802301c91575a1eee88be8cb"
+    },
+    {
+      "path": "test-results/operations-pdf-a4-1.png",
+      "bytes": 282088,
+      "sha256": "fa7061c432171809f98398c2974b8f33068b6ff14a0593749f85b2113f15e941"
+    },
+    {
+      "path": "test-results/operations-pdf-a4-2.png",
+      "bytes": 101829,
+      "sha256": "50943e6da2fd26a089521539de724372ce6bb5b94a72aa104837ec008e88e110"
+    },
+    {
+      "path": "test-results/operations-selected.xlsx",
+      "bytes": 3004,
+      "sha256": "fb09bdca8ca9f78b431276166226d9036b70e7599e4d8c26a9f68f7a6cb78d12"
+    },
+    {
+      "path": "test-results/operations-filtered.xlsx",
+      "bytes": 3004,
+      "sha256": "d6512b91a4b5f265a086bb94d6f89f47d49e041b0488b5c069636304bc17354f"
+    },
+    {
+      "path": "test-results/operations-tenant-guard.png",
+      "bytes": 90698,
+      "sha256": "712e96a95afce1b7ccd2f23b0b20be28e98254e553d6dac3c669cc5d3c5d2474"
+    }
+  ],
+  "pending": [
+    "Fresh authorization and inventory/backup before staging migration/deployment",
+    "Review authorized cron exception in staging validator and measure CPU/quota before scheduling",
+    "Tracking Peru commercial/display/retention permission and verified pickup capability for Shalom",
+    "Physical mobile/QR optical check; browser device emulation was used"
+  ]
+}
