@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "rutanova-public",
-  "account_id": "55dfd9d16af8272ce9a973331b648c83",
+  "account_id": "43eac60afc061c365125e19982232791",
   "main": "server/public-entry.ts",
   "compatibility_date": "2026-10-28",
   "workers_dev": true,
@@ -15,7 +15,9 @@
   },
   "vars": {
     "ENVIRONMENT": "production",
-    "PUBLIC_ORIGIN": "https://rutanova-public.tiendamm.workers.dev"
+    "PUBLIC_ORIGIN": "https://rutanova-public.rutanova-saas.workers.dev"
   },
-  "observability": { "enabled": false }
+  "observability": {
+    "enabled": false
+  }
 }

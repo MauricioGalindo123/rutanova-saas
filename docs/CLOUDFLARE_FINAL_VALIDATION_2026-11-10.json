@@ -1,0 +1,139 @@
+{
+  "checkedAt": "2026-11-10T20:04:26.556Z",
+  "baselineCommit": "f57e6c8bcdbc4d2099ab111b0807610bee1b42b7",
+  "landing": {
+    "configuredAccount": "43eac60afc061c365125e19982232791",
+    "configuredOrigin": "https://rutanova-public.rutanova-saas.workers.dev",
+    "configurationAndBuildPassed": true,
+    "remoteAccountVerified": false,
+    "remoteReadStatus": 403,
+    "subscriptionVerified": false,
+    "readyToDeploy": false
+  },
+  "protectedFilesUnchanged": true,
+  "catalog": {
+    "records": 760,
+    "byCarrier": [
+      {
+        "carrier": "marvisur",
+        "n": 195,
+        "active": 0,
+        "licensed": 0,
+        "pending": 195
+      },
+      {
+        "carrier": "shalom",
+        "n": 565,
+        "active": 0,
+        "licensed": 0,
+        "pending": 565
+      }
+    ],
+    "structuralCandidates": 676,
+    "quickCheck": [
+      {
+        "quick_check": "ok"
+      }
+    ],
+    "foreignKeyViolations": 0
+  },
+  "catalogDatabaseUnchanged": true,
+  "legacyStaging": {
+    "account": "55dfd9d16af8272ce9a973331b648c83",
+    "worker": "rutanova-staging",
+    "databaseId": "6d0ef446-60bf-4528-b14e-8b6d16dbcfd1",
+    "migrations": [
+      "0001_schema.sql",
+      "0002_demo.sql",
+      "0003_invariants.sql",
+      "0004_fulfillment.sql",
+      "0005_hardening.sql",
+      "0006_operations.sql",
+      "0007_logistics_catalog.sql",
+      "0008_staging_logo_storage.sql"
+    ],
+    "quickCheck": [
+      {
+        "quick_check": "ok"
+      }
+    ],
+    "foreignKeyViolations": 0,
+    "catalogCounts": [
+      {
+        "agencies": 3,
+        "realAgencies": 0
+      }
+    ],
+    "r2Bindings": 0,
+    "scheduledCrons": 0,
+    "anonymousHttpsBlocked": true,
+    "activeDeployment": {
+      "id": "25bd221d-0dec-4f59-9f5d-292d0ca519fc",
+      "versions": [
+        {
+          "id": "a36b2546-ccf2-4401-8d2c-ab5c12f95ac4",
+          "percentage": 100
+        }
+      ]
+    }
+  },
+  "backup": {
+    "checkedAt": "2026-11-10T18:20:34.667Z",
+    "bytes": 30347,
+    "sha256": "959ceb7347f2379ba9654bb8073353e340e1c2b7f3a28ea8302f77773346e386",
+    "restoreAndUpgradeLocalOnly": true,
+    "existingValuesPreserved": true,
+    "foreignKeyViolations": 0
+  },
+  "tests": {
+    "node": 266,
+    "passed": 266,
+    "failed": 0,
+    "browserSuites": {
+      "browser-check.mjs": "passed",
+      "browser-logistics-check.mjs": "passed",
+      "browser-turnstile-check.mjs": "passed",
+      "browser-delivery-cost-check.mjs": "passed",
+      "browser-csv-catalog-check.mjs": "passed",
+      "browser-direct-logistics-check.mjs": "passed",
+      "browser-public-form-check.mjs": "passed",
+      "browser-operations-check.mjs": "passed",
+      "browser-workbook-check.mjs": "passed"
+    },
+    "isolatedLanding": true,
+    "isolatedDemo": true,
+    "initialBrowserAttempt": {
+      "passed": false,
+      "failedAt": "browser-operations-check.mjs",
+      "assertion": "Expected 2 cards, got 0 during navigation; 5s timeout",
+      "subsequentSequentialFullRunPassed": true,
+      "kanbanCodeAndAssertionsUnchanged": true,
+      "causeConfirmed": false
+    }
+  },
+  "builds": {
+    "applicationDryRun": true,
+    "stagingDryRun": true,
+    "landing": true,
+    "demo": true
+  },
+  "remoteDataWrites": 0,
+  "workersDeployed": 0,
+  "remoteMigrationsApplied": [],
+  "realCatalogImportedRemotely": false,
+  "realTrackingPeruRequests": 0,
+  "realEmailsSent": 0,
+  "paidServicesActivated": false,
+  "secretsPrinted": false,
+  "githubActions": {
+    "baselineCommit": "f57e6c8bcdbc4d2099ab111b0807610bee1b42b7",
+    "baselineConclusion": "success",
+    "baselineRun": "https://github.com/MauricioGalindo123/rutanova-saas/actions/runs/42871703058",
+    "newCommitResult": "To be queried after the safe push and reported in the completion message"
+  },
+  "dependencyAudit": {
+    "tlsVerificationDisabled": false,
+    "packagesInstalled": 0,
+    "vulnerabilities": 0
+  }
+}

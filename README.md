@@ -148,3 +148,11 @@ La integración con Tracking Perú está preparada, sin activar hasta obtener cl
 El formulario avisa la hora de corte de Lima y actualiza su calendario al cambiar el minuto; una fecha que deja de ser válida se limpia con un aviso y exige nueva confirmación. El pie comercial usa únicamente el WhatsApp central del operador y no envía datos del comprador ni reemplaza el número de cada empresa. El RUC de registro sigue siendo opcional.
 
 `npm run test:browser:logistics` valida estas interacciones con fixtures explícitos; no prueba un directorio real autorizado. `npm run build:staging` solo empaqueta con dry-run. `npm run staging:check` informa requisitos pendientes y no aprueba despliegues. La cuenta y los recursos exclusivos, correo, Turnstile, costos y pasos personales están en [STAGING_SETUP.md](docs/STAGING_SETUP.md). No se publican registros reales mientras falten controles ni se activan planes o facturación.
+
+## Preparación actual de Cloudflare — 10/11/2026
+
+La landing aislada se prepara únicamente para la cuenta `43eac60afc061c365125e19982232791`, Worker `rutanova-public`, origen previsto `https://rutanova-public.rutanova-saas.workers.dev`. La configuración falla ante otra cuenta/origen; el build rechaza referencias al destino anterior. Es una URL prevista, no una publicación autorizada. La autorización actual de Wrangler aún no verifica esta cuenta.
+
+El staging administrativo antiguo conserva su cuenta, origen y D1. La landing no tiene D1, R2, autenticación, formularios ni cron. La demo permanece deshabilitada y sin destino asignado. No ejecutar los comandos de bootstrap de staging para actualizar una base existente.
+
+El formulario simplificado ya está en `develop`; las 760 agencias locales siguen en cuarentena y las 676 candidatas estructurales no equivalen a agencias autorizadas/verificadas. El plan de migraciones, activación selectiva del catálogo, pruebas y autorizaciones pendientes está en el [reporte final](docs/CLOUDFLARE_FINAL_PREPARATION_2026-11-10.md).

@@ -161,7 +161,7 @@ test('solo lectura y origen canónico; configuración incorrecta falla cerrada',
     { PUBLIC_ORIGIN: undefined },
     { PUBLIC_ORIGIN: 'https://rutanova-staging.tiendamm.workers.dev' },
     { PUBLIC_ORIGIN: PUBLIC_LANDING_ORIGIN + '/private' },
-    { PUBLIC_ORIGIN: 'https://user:password@rutanova-public.tiendamm.workers.dev' },
+    { PUBLIC_ORIGIN: 'https://user:password@rutanova-public.rutanova-saas.workers.dev' },
   ])
     assert.equal((await handlePublicLanding(request('/'), fixture(options))).status, 503);
   const local = fixture({ ENVIRONMENT: 'development', PUBLIC_ORIGIN: 'http://127.0.0.1:8794' });
@@ -246,4 +246,40 @@ test('configuración propuesta no contiene SaaS bindings, secretos ni fallback S
     false,
   );
   assert.equal(inspectLandingConfig({ ...config, account_id: 'wrong' }).safe, false);
+});
+
+test('landing fijada a la cuenta exclusiva y al origen público de RutaNova', async () => {
+  const config = JSON.parse(
+    await readFile(new URL('../wrangler.landing.json', import.meta.url), 'utf8'),
+  );
+  assert.equal(config.account_id, '43eac60afc061c365125e19982232791');
+  assert.equal(PUBLIC_LANDING_ORIGIN, 'https://rutanova-public.rutanova-saas.workers.dev');
+  assert.equal(
+    inspectLandingConfig(config, { CLOUDFLARE_ACCOUNT_ID: config.account_id }).safe,
+    true,
+  );
+  for (const account of ['55dfd9d16af8272ce9a973331b648c83', 'unexpected-account']) {
+    assert.equal(inspectLandingConfig({ ...config, account_id: account }).safe, false);
+    assert.equal(inspectLandingConfig(config, { CLOUDFLARE_ACCOUNT_ID: account }).safe, false);
+  }
+});
+
+test('landing rechaza el origen anterior tanto en configuración como en solicitudes', async () => {
+  const oldOrigin = 'https://rutanova-public.tiendamm.workers.dev';
+  const config = JSON.parse(
+    await readFile(new URL('../wrangler.landing.json', import.meta.url), 'utf8'),
+  );
+  assert.equal(
+    inspectLandingConfig({ ...config, vars: { ...config.vars, PUBLIC_ORIGIN: oldOrigin } }).safe,
+    false,
+  );
+  assert.equal(
+    (await handlePublicLanding(request('/'), fixture({ PUBLIC_ORIGIN: oldOrigin }))).status,
+    503,
+  );
+  const env = fixture();
+  const response = await handlePublicLanding(new Request(oldOrigin + '/'), env);
+  assert.equal(response.status, 404);
+  assert.equal(env.calls.length, 0);
+  protectedHeaders(response);
 });

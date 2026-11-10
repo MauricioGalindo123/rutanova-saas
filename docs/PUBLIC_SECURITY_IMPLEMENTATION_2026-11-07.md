@@ -1,5 +1,8 @@
 # RutaNova — landing pública, demo aislada y revisión de seguridad
 
+> Actualización del 10/11/2026: el destino de landing propuesto en este informe histórico fue sustituido por la cuenta exclusiva `43eac60afc061c365125e19982232791` y `https://rutanova-public.rutanova-saas.workers.dev`. No se modificó el staging antiguo. Este documento conserva la evidencia del 07/11; para las instrucciones vigentes, consultar [preparación final de Cloudflare](CLOUDFLARE_FINAL_PREPARATION_2026-11-10.md).
+
+
 Fecha: 07/11/2026 (Lima). Rama: `develop`. Estado: implementación local preparada; ninguna publicación, migración remota ni apertura de acceso externo realizada en esta etapa.
 
 ## Resultado y arquitectura

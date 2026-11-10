@@ -1,5 +1,6 @@
 /** Public marketing Worker. This module has no SaaS/database/authentication dependency. */
-export const PUBLIC_LANDING_ORIGIN = 'https://rutanova-public.tiendamm.workers.dev';
+export const PUBLIC_LANDING_ACCOUNT_ID = '43eac60afc061c365125e19982232791';
+export const PUBLIC_LANDING_ORIGIN = 'https://rutanova-public.rutanova-saas.workers.dev';
 export const PUBLIC_LEGAL_PATHS = [
   '/legal/privacidad',
   '/legal/terminos',

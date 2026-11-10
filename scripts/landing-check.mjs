@@ -2,12 +2,12 @@ import { readFile, readdir } from 'node:fs/promises';
 import { resolve, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
-import { PUBLIC_LANDING_ORIGIN } from '../server/public-landing.ts';
+import { PUBLIC_LANDING_ACCOUNT_ID, PUBLIC_LANDING_ORIGIN } from '../server/public-landing.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const accountId = '55dfd9d16af8272ce9a973331b648c83';
+const accountId = PUBLIC_LANDING_ACCOUNT_ID;
 
-export function inspectLandingConfig(config) {
+export function inspectLandingConfig(config, environment = {}) {
   const unsafe = [];
   const allowed = new Set([
     '$schema',
@@ -27,6 +27,7 @@ export function inspectLandingConfig(config) {
   if (
     config.name !== 'rutanova-public' ||
     config.account_id !== accountId ||
+    (environment.CLOUDFLARE_ACCOUNT_ID && environment.CLOUDFLARE_ACCOUNT_ID !== accountId) ||
     config.main !== 'server/public-entry.ts'
   )
     unsafe.push('Destino público no coincide con el propuesto.');
@@ -112,6 +113,15 @@ export async function inspectLandingBuild(folder = join(root, 'dist-landing')) {
       )
     )
       unsafe.push('Asset no permitido: ' + name);
+    if (/\.(?:html|js|css|svg)$/.test(name)) {
+      const publicSource = await readFile(file, 'utf8');
+      if (
+        ['tiendamm.workers.dev', '55dfd9d16af8272ce9a973331b648c83'].some((marker) =>
+          publicSource.includes(marker),
+        )
+      )
+        unsafe.push('El build público referencia una cuenta u origen anterior: ' + name);
+    }
     if (name.endsWith('.js')) {
       scripts++;
       const source = await readFile(file, 'utf8');
@@ -150,13 +160,16 @@ export async function landingPreparationReport() {
     worker: config.name,
     account: config.account_id,
     origin: PUBLIC_LANDING_ORIGIN,
-    configuration: inspectLandingConfig(config),
+    configuration: inspectLandingConfig(config, process.env),
     build: await inspectLandingBuild(),
     remoteResourcesChanged: false,
     readyToDeploy: false,
+    configuredAccountIsolatedFromLegacyProject: true,
+    remoteAccountVerified: false,
     accountQuotaShared: true,
+    accountQuotaScope: 'Resources within the exclusive RutaNova account only',
     pending: [
-      'Verificar nuevamente plan gratuito, saldo/cuotas compartidas y ausencia del Worker homónimo antes de crear recursos.',
+      'Autorizar Wrangler en la cuenta exclusiva; verificar subdominio, plan gratuito, cuotas e inventario antes de crear recursos.',
       'Obtener autorización del propietario para crear y desplegar este Worker público independiente.',
       'Mantener el staging administrativo privado; este build no publica registro, login ni formularios.',
       'Completar/revisar la información legal del operador antes del uso comercial.',
