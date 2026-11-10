@@ -1,3 +1,10 @@
+import {
+  chooseDeliveryMethod,
+  chooseAgency,
+  agencySearch,
+  agencyOption,
+  openAgencyFilters,
+} from './lib/public-form-browser.mjs';
 import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -116,10 +123,10 @@ try {
       });
       await page.goto(base + '/form/direct-browser');
       await page.locator('[name=recipientName]').waitFor();
-      await page.locator('[name=deliveryMethod]').selectOption(carrier);
-      await expect(
-        page.getByText('Los filtros se aplican a esta página de agencias.', { exact: false }),
-      ).toBeVisible();
+      await chooseDeliveryMethod(page, carrier);
+      await expect(agencySearch(page)).toBeVisible();
+      await expect(page.getByText('Busca en esta página.', { exact: false })).toBeVisible();
+      await agencySearch(page).click();
       if (scenario === 'quota-error') {
         await expect(
           page.getByText('Presupuesto de consultas agotado.', { exact: false }),
@@ -129,16 +136,16 @@ try {
         report.cases.push({ view, scenario, quotaErrorVisible: true, noAutomaticRetry: true });
         continue;
       }
-      await expect(page.locator('[name=agencyId]')).toBeEnabled();
+      await expect(agencySearch(page)).toBeEnabled();
       assert.equal(calls.length, 1);
       for (const u of calls) {
         assert.equal(u.searchParams.get('pageSize'), '20');
         for (const name of ['q', 'department', 'province', 'district'])
           assert.equal(u.searchParams.has(name), false);
       }
-      const search = page.getByRole('textbox', { name: 'Buscar agencia de destino' });
+      const search = agencySearch(page);
       if (unknown) {
-        await expect(page.locator('[name=agencyId] option')).toHaveCount(1);
+        await expect(page.locator('.rn-agency-option[role=option]')).toHaveCount(0);
         await search.fill('pendiente');
         await page.clock.runFor(350);
         await search.fill('');
@@ -154,33 +161,32 @@ try {
         });
         continue;
       }
-      await page.getByRole('button', { name: 'Más agencias', exact: true }).click();
+      await page.getByRole('button', { name: 'Ver más agencias', exact: true }).click();
       const agency = agencyFor(2);
-      await expect(page.locator('[name=agencyId] option[value="' + agency.id + '"]')).toHaveCount(
-        1,
-      );
+      await expect(agencyOption(page, agency.id)).toBeVisible();
       assert.equal(calls.length, 2);
       await search.fill('sin coincidencia');
       await page.clock.runFor(350);
-      await expect(page.locator('[name=agencyId] option')).toHaveCount(1);
+      await expect(page.locator('.rn-agency-option[role=option]')).toHaveCount(0);
       await search.fill('DEMO');
       await page.clock.runFor(350);
-      await expect(page.locator('[name=agencyId] option[value="' + agency.id + '"]')).toHaveCount(
-        1,
-      );
-      await page.locator('[name=department]').selectOption('LIMA');
-      await page.locator('[name=province]').selectOption('LIMA');
-      if (carrier === 'marvisur') await page.locator('[name=district]').selectOption('MIRAFLORES');
+      await expect(agencyOption(page, agency.id)).toBeVisible();
+      await openAgencyFilters(page);
+      await page.getByLabel('Departamento', { exact: true }).selectOption('LIMA');
+      await page.getByLabel('Provincia', { exact: true }).selectOption('LIMA');
+      if (carrier === 'marvisur')
+        await page.getByLabel('Distrito o localidad', { exact: true }).selectOption('MIRAFLORES');
       assert.equal(
         calls.length,
         2,
         'Escribir y filtrar desde página2 no debe volver a página1 ni consultar proveedor.',
       );
       await expect(
-        page.locator('.agency-page-controls').getByText('Página 2', { exact: false }),
+        page.locator('.rn-agency-pages').getByText('Página 2', { exact: false }),
       ).toBeVisible();
-      await page.locator('[name=agencyId]').selectOption(agency.id);
-      await expect(page.locator('[name=district]')).toHaveValue(agency.district);
+      await chooseAgency(page, agency.id);
+      if (agency.district)
+        await expect(page.locator('.rn-agency-selected')).toContainText(agency.district);
       await page.locator('[name=recipientName]').fill('Comprador sintético');
       await page.locator('[name=phone]').fill('999222333');
       await page.locator('[name=privacyAccepted]').check();
@@ -192,7 +198,7 @@ try {
         path: 'test-results/direct-logistics-' + carrier + '-' + view + '.png',
         fullPage: true,
       });
-      await page.getByRole('button', { name: 'Registrar envío', exact: true }).click();
+      await page.getByRole('button', { name: 'Agendar y ver resumen', exact: true }).click();
       await page.getByText('RN-DIRECT-' + scenario + '-' + view, { exact: true }).waitFor();
       assert.equal(submitted.agencySelectionToken, agency.selectionToken);
       assert.equal(submitted.agencyId, agency.id);

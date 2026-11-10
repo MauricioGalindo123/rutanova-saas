@@ -1,3 +1,10 @@
+import {
+  chooseDeliveryMethod,
+  chooseAgency,
+  agencySearch,
+  agencyOption,
+  openAgencyFilters,
+} from './lib/public-form-browser.mjs';
 import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -113,7 +120,7 @@ try {
       await page.goto(base + '/form/' + me.tenant.slug);
       await page.locator('[name=recipientName]').fill('Destinatario sintético ' + index);
       await page.locator('[name=phone]').fill('999222333');
-      await page.locator('[name=deliveryMethod]').selectOption('delivery');
+      await chooseDeliveryMethod(page, 'delivery');
       await expect(page.getByText(notice, { exact: true })).toBeVisible();
       await withoutPrices(page);
       await page.locator('[name=department]').selectOption(zone.department);
@@ -140,7 +147,7 @@ try {
       const responsePromise = page.waitForResponse(
         (r) => new URL(r.url()).pathname === path && r.request().method() === 'POST',
       );
-      await page.getByRole('button', { name: 'Registrar envío', exact: true }).click();
+      await page.getByRole('button', { name: 'Agendar y ver resumen', exact: true }).click();
       const response = await responsePromise;
       const result = await check(response, 201);
       const submitted = response.request().postDataJSON();
@@ -179,7 +186,7 @@ try {
       await page.reload();
       await expect(page.getByText(pending, { exact: true })).toBeVisible();
       await withoutPrices(page);
-      await page.getByRole('button', { name: 'Registrar otro destinatario' }).click();
+      await page.getByRole('button', { name: 'Registrar otro envío' }).click();
       assert.equal(await page.getByText(pending, { exact: true }).count(), 0);
       report.cases.push({
         view,

@@ -9,6 +9,10 @@ const allowedSourceModules = new Set([
   'src/demo-main.tsx',
   'src/DemoSite.tsx',
   'src/PublicForm.tsx',
+  'src/PublicAgencyPicker.tsx',
+  'src/public-agency-picker.css',
+  'src/public-form.css',
+  'shared/public-form.ts',
   'src/FulfillmentCalendar.tsx',
   'src/TurnstileChallenge.tsx',
   'src/RutaNovaPromotion.tsx',
@@ -45,7 +49,12 @@ export default defineConfig({
         },
       },
       buildStart() {
-        this.emitFile({type:'asset',fileName:'demo-logo.svg',source:'<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="160" height="100" rx="12" fill="#111827"/><text x="80" y="62" text-anchor="middle" fill="#f97316" font-family="Arial,sans-serif" font-size="32" font-weight="bold">DEMO</text></svg>'});
+        this.emitFile({
+          type: 'asset',
+          fileName: 'demo-logo.svg',
+          source:
+            '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="160" height="100" rx="12" fill="#111827"/><text x="80" y="62" text-anchor="middle" fill="#f97316" font-family="Arial,sans-serif" font-size="32" font-weight="bold">DEMO</text></svg>',
+        });
         for (const name of ['favicon.svg', 'rutanova-mapa-integrado.webp'])
           this.emitFile({
             type: 'asset',

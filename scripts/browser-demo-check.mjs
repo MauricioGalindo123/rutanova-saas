@@ -1,3 +1,10 @@
+import {
+  chooseDeliveryMethod,
+  chooseAgency,
+  agencySearch,
+  agencyOption,
+  openAgencyFilters,
+} from './lib/public-form-browser.mjs';
 import assert from 'node:assert/strict';
 import { chromium, expect } from '@playwright/test';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -230,7 +237,8 @@ async function openInvitation(page, invitation, label) {
   await check(await configuration);
   phase = label + '-render';
   await page
-    .getByRole('heading', { name: 'Negocio DEMO — datos ficticios', exact: true })
+    .locator('.pf-business-name')
+    .filter({ hasText: 'Negocio DEMO — datos ficticios' })
     .waitFor();
   await expect.poll(() => new URL(page.url()).hash).toBe('');
   assert.equal(new URL(page.url()).search, '');
@@ -272,7 +280,7 @@ async function registerSynthetic(page, profile, label) {
   assert.equal(await page.locator('[name=notes]').evaluate((element) => element.readOnly), true);
   await expect(page.locator('[name=notes]')).toHaveValue('');
   phase = label + '-location';
-  await page.getByLabel('Método de entrega', { exact: true }).selectOption('delivery');
+  await chooseDeliveryMethod(page, 'delivery');
   await page.getByLabel('Departamento', { exact: true }).selectOption('LIMA');
   await page.getByLabel('Provincia', { exact: true }).selectOption('LIMA');
   await page.getByLabel('Distrito', { exact: true }).selectOption('MIRAFLORES');
@@ -296,7 +304,7 @@ async function registerSynthetic(page, profile, label) {
       new URL(response.url()).pathname === '/api/public/' + DEMO_SLUG + '/shipments' &&
       response.request().method() === 'POST',
   );
-  await page.getByRole('button', { name: 'Registrar envío', exact: true }).click();
+  await page.getByRole('button', { name: 'Agendar y ver resumen', exact: true }).click();
   const response = await pending;
   const saved = await check(response, 201);
   assert.equal(saved.whatsapp.enabled, false);

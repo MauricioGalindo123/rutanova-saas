@@ -1,3 +1,10 @@
+import {
+  chooseDeliveryMethod,
+  chooseAgency,
+  agencySearch,
+  agencyOption,
+  openAgencyFilters,
+} from './lib/public-form-browser.mjs';
 import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
@@ -124,7 +131,11 @@ try {
     data: { email, password },
     headers: { Origin: base },
   });
-  assert.equal(beforeVerification.status(), 401, 'El correo pendiente no puede iniciar sesión ni distinguirse de credenciales inválidas.');
+  assert.equal(
+    beforeVerification.status(),
+    401,
+    'El correo pendiente no puede iniciar sesión ni distinguirse de credenciales inválidas.',
+  );
   const mailbox = await (await context.request.get(base + '/api/dev/mail')).json();
   const activation = mailbox.messages.find(
     (message) =>
@@ -178,7 +189,7 @@ try {
   assert.deepEqual(configured.tenant.fulfillment.dispatchSchedule.blockedDates, [limaDate()]);
   assert.deepEqual(configured.tenant.enabledCarriers, ['shalom']);
   const customer = await context.newPage();
-  // Simulate popup blocking; the visible fallback must remain usable after saving.
+  // A saved order must never open WhatsApp automatically; sharing remains an explicit action.
   await customer.addInitScript(() => {
     window.__rutanovaOpenCalls = [];
     window.open = (url) => {
@@ -190,21 +201,24 @@ try {
   await customer.goto(base + '/form/' + me.tenant.slug);
   // Required fields expose an adjacent message and focus without losing valid input.
   await customer.locator('[name=phone]').fill('999222333');
-  await customer.getByRole('button', { name: 'Registrar envío', exact: true }).click();
+  await customer.getByRole('button', { name: 'Agendar y ver resumen', exact: true }).click();
   await expect(customer.locator('[name=recipientName]')).toBeFocused();
   await expect(customer.locator('[name=recipientName]')).toHaveAttribute('aria-invalid', 'true');
   assert.equal(await customer.locator('[name=phone]').inputValue(), '999222333');
   await customer.locator('[name=recipientName]').fill('Destinatario Navegador');
   await customer.locator('[name=phone]').fill('999222333');
-  await customer.getByLabel('Método de entrega', { exact: true }).selectOption('shalom');
-  assert.equal(
-    await customer.getByLabel('Método de entrega', { exact: true }).locator('option').count(),
-    3,
+  await chooseDeliveryMethod(customer, 'shalom');
+  assert.deepEqual(
+    await customer
+      .locator('input[name=deliveryMethod]')
+      .evaluateAll((nodes) => nodes.map((node) => node.value)),
+    ['shalom', 'delivery'],
   );
+  await openAgencyFilters(customer);
   await customer.getByLabel('Departamento', { exact: true }).selectOption({ index: 1 });
   await customer.getByLabel('Provincia', { exact: true }).selectOption({ index: 1 });
-  await customer.getByLabel('Distrito', { exact: true }).selectOption({ index: 1 });
-  await customer.getByLabel('Agencia de destino', { exact: true }).selectOption('demo-shalom');
+  await customer.getByLabel('Distrito o localidad', { exact: true }).selectOption({ index: 1 });
+  await chooseAgency(customer, 'demo-shalom');
   const blockedDay = await calendarDay(customer, limaDate());
   assert.equal(
     await blockedDay.isDisabled(),
@@ -233,7 +247,7 @@ try {
   assert.notEqual(nextDate, limaDate(), 'La próxima fecha respeta el bloqueo.');
   await nextDay.click();
   assert.equal(await customer.locator('[name=scheduledDate]').inputValue(), nextDate);
-  await customer.getByLabel('Método de entrega', { exact: true }).selectOption('delivery');
+  await chooseDeliveryMethod(customer, 'delivery');
   assert.equal(await customer.getByLabel('Agencia de destino', { exact: true }).count(), 0);
   assert.equal(
     await customer.locator('[name=scheduledDate]').inputValue(),
@@ -245,14 +259,15 @@ try {
     '',
     'Cambiar modalidad limpia la ubicación.',
   );
-  await customer.getByLabel('Método de entrega', { exact: true }).selectOption('shalom');
+  await chooseDeliveryMethod(customer, 'shalom');
+  await openAgencyFilters(customer);
   await customer.getByLabel('Departamento', { exact: true }).selectOption({ index: 1 });
   await customer.getByLabel('Provincia', { exact: true }).selectOption({ index: 1 });
-  await customer.getByLabel('Distrito', { exact: true }).selectOption({ index: 1 });
-  await customer.getByLabel('Agencia de destino', { exact: true }).selectOption('demo-shalom');
+  await customer.getByLabel('Distrito o localidad', { exact: true }).selectOption({ index: 1 });
+  await chooseAgency(customer, 'demo-shalom');
   await selectDate(customer, limaDate(2));
   await customer.locator('[name=privacyAccepted]').check();
-  await customer.getByRole('button', { name: 'Registrar envío' }).click();
+  await customer.getByRole('button', { name: 'Agendar y ver resumen' }).click();
   await customer.getByRole('heading', { name: '¡Envío registrado!' }).waitFor();
   await capture(customer, {
     animations: 'disabled',
@@ -262,9 +277,11 @@ try {
   });
   const reference = await customer.locator('.reference-box strong').innerText();
   const calls = await customer.evaluate(() => window.__rutanovaOpenCalls);
-  assert.equal(calls.length, 1);
-  assert.ok(new URL(calls[0]).searchParams.get('text').includes(reference));
+  assert.equal(calls.length, 0, 'Guardar no debe abrir WhatsApp automáticamente.');
   const fallback = customer.getByRole('link', { name: 'Enviar resumen por WhatsApp', exact: true });
+  assert.ok(
+    new URL(await fallback.getAttribute('href')).searchParams.get('text').includes(reference),
+  );
   const popupPromise = context.waitForEvent('page');
   await fallback.click();
   const popup = await popupPromise;
@@ -274,10 +291,10 @@ try {
   await customer.reload();
   await customer.getByText(reference, { exact: true }).waitFor();
   assert.equal((await (await context.request.get(base + '/api/shipments')).json()).total, 1);
-  await customer.getByRole('button', { name: 'Registrar otro destinatario' }).click();
+  await customer.getByRole('button', { name: 'Registrar otro envío' }).click();
   await customer.locator('[name=recipientName]').fill('Destinatario Delivery Navegador');
   await customer.locator('[name=phone]').fill('999555666');
-  await customer.getByLabel('Método de entrega', { exact: true }).selectOption('delivery');
+  await chooseDeliveryMethod(customer, 'delivery');
   assert.equal(await customer.getByLabel('Agencia de destino', { exact: true }).count(), 0);
   assert.equal(await customer.getByLabel('Departamento', { exact: true }).inputValue(), '');
   await customer.getByLabel('Departamento', { exact: true }).selectOption('Lima');
@@ -307,7 +324,7 @@ try {
     fullPage: true,
   });
   await customer.locator('[name=privacyAccepted]').check();
-  await customer.getByRole('button', { name: 'Registrar envío', exact: true }).click();
+  await customer.getByRole('button', { name: 'Agendar y ver resumen', exact: true }).click();
   await customer.getByRole('heading', { name: '¡Envío registrado!' }).waitFor();
   const deliveries = await (
     await context.request.get(base + '/api/shipments?deliveryMethod=delivery')
@@ -678,7 +695,7 @@ try {
   });
   assert.deepEqual(errors, [], 'El navegador no debe emitir errores de JavaScript.');
   console.log(
-    'OK: landing y formularios escritorio/móvil, registro con verificación y sin sesión anticipada, sesión, configuración por empresa, agencia y delivery con calendarios diferentes, D1 antes de wa.me, popup bloqueado y botón manual, cierre sin envío, recarga sin duplicados, cobertura y tarifa opcional, estados, fecha única por proximidad y limpieza en escritorio/móvil, filtros combinados, mensajes de campo, próxima fecha explícita, foco/inert/Escape en diálogo y menú, historial de etiquetas con fixture UI de 126 filas y navegación. Sin errores JavaScript ni desbordamientos.',
+    'OK: landing y formularios escritorio/móvil, registro con verificación y sin sesión anticipada, sesión, configuración por empresa, agencia y delivery con calendarios diferentes, D1 antes de wa.me, sin popup automático y botón manual, cierre sin envío, recarga sin duplicados, cobertura y tarifa opcional, estados, fecha única por proximidad y limpieza en escritorio/móvil, filtros combinados, mensajes de campo, próxima fecha explícita, foco/inert/Escape en diálogo y menú, historial de etiquetas con fixture UI de 126 filas y navegación. Sin errores JavaScript ni desbordamientos.',
   );
 } catch (e) {
   await capture(page, {

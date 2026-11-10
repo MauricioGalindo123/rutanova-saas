@@ -1,3 +1,10 @@
+import {
+  chooseDeliveryMethod,
+  chooseAgency,
+  agencySearch,
+  agencyOption,
+  openAgencyFilters,
+} from './lib/public-form-browser.mjs';
 import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -280,27 +287,30 @@ try {
     await page.goto(base + '/form/synthetic-workbook');
     await page.locator('[name=recipientName]').fill('Destinatario DEMO de interfaz');
     await page.locator('[name=phone]').fill('000000000');
-    await page.locator('[name=deliveryMethod]').selectOption('shalom');
-    await expect(page.getByLabel('Agencia de destino', { exact: true })).toBeEnabled();
+    await chooseDeliveryMethod(page, 'shalom');
+    await expect(agencySearch(page)).toBeEnabled();
+    await openAgencyFilters(page);
     assert.equal(nearbyCalls.length, 0, 'NO_AUTOMATIC_GEOLOCATION');
     await page.getByLabel('Departamento', { exact: true }).selectOption('LIMA');
     await expect(page.getByLabel('Provincia', { exact: true })).toBeEnabled();
     await page.getByLabel('Provincia', { exact: true }).selectOption('LIMA');
-    await expect(page.getByLabel('Distrito', { exact: true })).toBeEnabled();
-    await page.getByLabel('Distrito', { exact: true }).selectOption('MIRAFLORES');
-    await page.getByRole('button', { name: 'Usar mi ubicación', exact: true }).click();
-    await expect(page.getByText(/Se incluyen distritos vecinos/)).toBeVisible();
+    await expect(page.getByLabel('Distrito o localidad', { exact: true })).toBeEnabled();
+    await page.getByLabel('Distrito o localidad', { exact: true }).selectOption('MIRAFLORES');
+    await page.getByRole('button', { name: 'Buscar cerca de mí', exact: true }).click();
+    await expect(page.getByText(/Incluimos distritos vecinos/)).toBeVisible();
     await expect(page.getByLabel('Departamento', { exact: true })).toBeDisabled();
-    await expect(page.getByLabel('Agencia de destino', { exact: true })).toContainText(
-      'DEMO agencia vecina — Dirección sintética vecina 123',
+    await agencySearch(page).click();
+    await expect(agencyOption(page, 'synthetic-neighbor')).toContainText('DEMO agencia vecina');
+    await expect(agencyOption(page, 'synthetic-neighbor')).toContainText(
+      'Dirección sintética vecina 123',
     );
-    await expect(page.getByLabel('Agencia de destino', { exact: true })).toContainText(
+    await expect(agencyOption(page, 'synthetic-neighbor')).toContainText(
       'km aprox. en línea recta',
     );
-    await page.getByLabel('Buscar agencia de destino', { exact: true }).fill('vecina');
+    await agencySearch(page).fill('vecina');
     await expect.poll(() => nearbyCalls.at(-1)?.q).toBe('vecina');
-    await page.getByLabel('Agencia de destino', { exact: true }).selectOption('synthetic-neighbor');
-    await expect(page.getByLabel('Distrito', { exact: true })).toHaveValue('SURQUILLO');
+    await chooseAgency(page, 'synthetic-neighbor');
+    await expect(page.locator('.rn-agency-selected')).toContainText('SURQUILLO');
     assert.equal(
       await page.evaluate(() =>
         JSON.stringify({ ...localStorage, ...sessionStorage }).includes('-12.10123'),
@@ -325,7 +335,7 @@ try {
       .click();
     await page.locator('[data-date]:not([disabled])').first().click();
     await page.locator('[name=privacyAccepted]').check();
-    await page.getByRole('button', { name: 'Registrar envío', exact: true }).click();
+    await page.getByRole('button', { name: 'Agendar y ver resumen', exact: true }).click();
     await page.getByRole('heading', { name: '¡Envío registrado!', exact: true }).waitFor();
     assert.equal(submitted.length, 1);
     report.cases.push({
@@ -339,15 +349,16 @@ try {
       noOverflow: true,
     });
     phase = view + '-denied-and-stale-location';
-    await page.getByRole('button', { name: 'Registrar otro destinatario', exact: true }).click();
-    await page.locator('[name=deliveryMethod]').selectOption('shalom');
+    await page.getByRole('button', { name: 'Registrar otro envío', exact: true }).click();
+    await chooseDeliveryMethod(page, 'shalom');
+    await openAgencyFilters(page);
     await page.evaluate(() => {
       window.__originalLocate = navigator.geolocation.getCurrentPosition.bind(
         navigator.geolocation,
       );
       navigator.geolocation.getCurrentPosition = (_success, failure) => failure({ code: 1 });
     });
-    await page.getByRole('button', { name: 'Usar mi ubicación', exact: true }).click();
+    await page.getByRole('button', { name: 'Buscar cerca de mí', exact: true }).click();
     await expect(
       page.getByText('No autorizaste la ubicación. La búsqueda manual sigue disponible.', {
         exact: true,
@@ -360,7 +371,7 @@ try {
       };
     });
     const before = nearbyCalls.length;
-    await page.getByRole('button', { name: 'Usar mi ubicación', exact: true }).click();
+    await page.getByRole('button', { name: 'Buscar cerca de mí', exact: true }).click();
     await page.getByRole('button', { name: 'Volver a búsqueda manual', exact: true }).click();
     await page.evaluate(() =>
       window.__delayedLocate({ coords: { latitude: -12.10123, longitude: -77.02345 } }),
@@ -381,13 +392,11 @@ try {
     await page
       .getByRole('heading', { name: 'Catálogo de agencias por CSV', exact: true })
       .waitFor();
-    await page
-      .getByLabel('Archivo de catálogo CSV (UTF-8)', { exact: true })
-      .setInputFiles({
-        name: 'synthetic-ui.xlsx',
-        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        buffer: Buffer.from('SYNTHETIC_UI_ONLY_NOT_A_REAL_WORKBOOK'),
-      });
+    await page.getByLabel('Archivo de catálogo CSV (UTF-8)', { exact: true }).setInputFiles({
+      name: 'synthetic-ui.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: Buffer.from('SYNTHETIC_UI_ONLY_NOT_A_REAL_WORKBOOK'),
+    });
     await expect(
       page.getByLabel('Datos sintéticos DEMO (fuente example.test o example.invalid)', {
         exact: true,

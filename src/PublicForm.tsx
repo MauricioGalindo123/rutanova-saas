@@ -1,17 +1,26 @@
+import PublicAgencyPicker from './PublicAgencyPicker';
+import './public-form.css';
+import {
+  nationalWhatsAppInput,
+  displayPublicWhatsApp,
+  publicShipmentReceipt,
+  type PublicShipmentReceipt,
+} from '../shared/public-form';
 import { DEMO_PROFILES } from '../shared/demo';
 import './operations.css';
 import RutaNovaPromotion from './RutaNovaPromotion';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, useId, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowRight,
   ArrowUpRight,
   CircleCheck,
   ShieldCheck,
-  PackageCheck,
-  MapPin,
   MessageCircle,
   Copy,
+  Truck,
+  Bike,
+  Clock3,
 } from 'lucide-react';
 import { Field, Logo, Notice, Spinner, useLoad, useDebouncedValue } from './components';
 import { api, json, ApiError, type Agency, type Carrier, type WhatsAppSummary } from './lib/api';
@@ -22,6 +31,7 @@ import {
   DELIVERY_COST_NOTICE,
   DELIVERY_COST_PENDING,
   type PublicFulfillmentSettings,
+  formatScheduledDate,
 } from '../shared/fulfillment';
 import FulfillmentCalendar from './FulfillmentCalendar';
 import { TurnstileChallenge } from './TurnstileChallenge';
@@ -121,6 +131,7 @@ function useNearbyAgencyDirectory(path: string | null, position: NearbyPosition 
     reload: () => setAttempt((value) => value + 1),
   };
 }
+const emptyAgencyFilters = { department: '', province: '', district: '' };
 const emptyLocation = { department: '', province: '', district: '', carrierId: '', agencyId: '' };
 function storedReference(key: string): string {
   try {
@@ -150,6 +161,12 @@ export default function PublicForm({
   demoMode = false,
   onDemoRegistered,
 }: { demoMode?: boolean; onDemoRegistered?: () => void } = {}) {
+  const formId = useId();
+  const invalidFocusScheduled = useRef(false);
+  const [phone, setPhone] = useState('');
+  const [documentsOpen, setDocumentsOpen] = useState(false);
+  const [receipt, setReceipt] = useState<PublicShipmentReceipt | null>(null);
+  const [agencyFilters, setAgencyFilters] = useState({ ...emptyAgencyFilters });
   const [profileId, setProfileId] = useState<string>(DEMO_PROFILES[0].id);
   const demoProfile = DEMO_PROFILES.find((p) => p.id === profileId) || DEMO_PROFILES[0];
   const { slug } = useParams();
@@ -199,6 +216,18 @@ export default function PublicForm({
     setConfirmation(storedReference(storageKey));
     setConfirmationDelivery(storedDelivery(storageKey));
     setSummary(null);
+    setReceipt(null);
+    setPhone('');
+    setDocumentsOpen(false);
+    setDocumentType('');
+    setAgencyFilters({ ...emptyAgencyFilters });
+    setTurnstileToken('');
+    setSelectedAgency(null);
+    setAgencySearch('');
+    setAgencyPage(1);
+    setDateNotice('');
+    setFieldErrors({});
+    setSubmitError('');
     geolocationAttempt.current++;
     setNearbyPosition(null);
     setGeolocationPending(false);
@@ -257,9 +286,9 @@ export default function PublicForm({
     carrierId: method,
     ...(!isDirectMode
       ? {
-          department: location.department,
-          province: location.province,
-          district: location.district,
+          department: agencyFilters.department,
+          province: agencyFilters.province,
+          district: agencyFilters.district,
           q: debouncedAgencySearch,
         }
       : {}),
@@ -291,6 +320,7 @@ export default function PublicForm({
   const directoryLoading =
     directory.loading || (!isDirectMode && agencySearch !== debouncedAgencySearch);
   function clearNearby() {
+    setAgencyFilters({ ...emptyAgencyFilters });
     geolocationAttempt.current++;
     setNearbyPosition(null);
     setGeolocationPending(false);
@@ -361,6 +391,7 @@ export default function PublicForm({
   function rejectSubmission(message: string, errors: Record<string, string> = {}) {
     setSubmitError(message);
     setFieldErrors(errors);
+    if (errors.documentNumber || errors.documentType) setDocumentsOpen(true);
     requestAnimationFrame(() => {
       const name = Object.keys(errors)[0];
       const target = name
@@ -482,7 +513,7 @@ export default function PublicForm({
         /* Keep the retry key in memory. */
       }
       const ticket = await submissionProtection();
-      const result = await api<{ shipment: { reference: string }; whatsapp: WhatsAppSummary }>(
+      const result = await api<{ shipment: PublicShipmentReceipt; whatsapp?: WhatsAppSummary }>(
         '/api/public/' + encodeURIComponent(slug || '') + '/shipments',
         {
           method: 'POST',
@@ -494,10 +525,27 @@ export default function PublicForm({
           }),
         },
       );
+      const savedReceipt = publicShipmentReceipt(
+        demoMode
+          ? {
+              ...result.shipment,
+              recipientName: demoProfile.recipientName,
+              phone: demoProfile.phone,
+              deliveryMethod: 'delivery',
+              scheduledDate: result.shipment.scheduledDate || scheduledDate,
+              department: location.department,
+              province: location.province,
+              district: location.district,
+              deliveryAddress: demoProfile.deliveryAddress,
+              deliveryReference: demoProfile.deliveryReference,
+            }
+          : result.shipment,
+      );
       protection.current = null;
-      setConfirmation(result.shipment.reference);
+      setReceipt(savedReceipt);
+      setConfirmation(savedReceipt.reference);
       setConfirmationDelivery(body.deliveryMethod === 'delivery');
-      setSummary(result.whatsapp);
+      setSummary(result.whatsapp || null);
       if (demoMode) onDemoRegistered?.();
       try {
         sessionStorage.setItem(storageKey + ':reference', result.shipment.reference);
@@ -505,8 +553,6 @@ export default function PublicForm({
       } catch {
         /* The saved record remains valid without browser storage. */
       }
-      if (result.whatsapp.enabled && result.whatsapp.url)
-        window.open(result.whatsapp.url, '_blank', 'noopener,noreferrer');
     } catch (error) {
       const errors: Record<string, string> = {};
       if (error instanceof ApiError) {
@@ -538,6 +584,50 @@ export default function PublicForm({
       setBusy(false);
     }
   }
+  function chooseMethod(next: string) {
+    clearNearby();
+    setAgencyPage(1);
+    setAgencySearch('');
+    setSelectedAgency(null);
+    setMethod(next);
+    setLocation({ ...emptyLocation, carrierId: next === 'delivery' ? '' : next });
+    setScheduledDate('');
+    setDateNotice('');
+    setFieldErrors((current) => {
+      const nextErrors = { ...current };
+      for (const field of [
+        'deliveryMethod',
+        'carrierId',
+        'agencyId',
+        'department',
+        'province',
+        'district',
+        'scheduledDate',
+        'deliveryAddress',
+        'deliveryReference',
+      ])
+        delete nextErrors[field];
+      return nextErrors;
+    });
+  }
+  function chooseAgency(agency: Agency) {
+    geolocationAttempt.current++;
+    setGeolocationPending(false);
+    setSelectedAgency(agency);
+    setLocation({
+      department: agency.department,
+      province: agency.province,
+      district: agency.district,
+      carrierId: agency.carrierId,
+      agencyId: agency.id,
+    });
+    setNeedsAgencyRefresh(false);
+    setFieldErrors((current) => {
+      const next = { ...current };
+      for (const field of ['agencyId', 'department', 'province', 'district']) delete next[field];
+      return next;
+    });
+  }
   function restart() {
     try {
       sessionStorage.removeItem(storageKey + ':reference');
@@ -553,7 +643,15 @@ export default function PublicForm({
     setNeedsAgencyRefresh(false);
     setConfirmationDelivery(false);
     setSummary(null);
+    setReceipt(null);
+    setPhone('');
+    setDocumentsOpen(false);
+    setAgencyFilters({ ...emptyAgencyFilters });
     setCopyStatus('');
+    setTurnstileToken('');
+    setChallengeAttempt((value) => value + 1);
+    setDateNotice('');
+    setAgencySearch('');
     clearNearby();
     setDocumentType('');
     setMethod('');
@@ -584,39 +682,39 @@ export default function PublicForm({
     );
   const pageAgencies = (directory.data?.agencies || []).filter(
     (agency) =>
-      !isDirectMode ||
-      (agency.carrierId === method &&
-        agency.active &&
-        agency.services?.pickup === true &&
-        Boolean(agency.selectionToken)),
+      agency.carrierId === method &&
+      agency.active &&
+      (!isDirectMode || (agency.services?.pickup === true && Boolean(agency.selectionToken))),
   );
   const directValues = (field: 'department' | 'province' | 'district', candidates: Agency[]) =>
     [...new Set(candidates.map((agency) => agency[field]).filter(Boolean))].sort();
   const directProvinces = pageAgencies.filter(
-    (agency) => agency.department === location.department,
+    (agency) => agency.department === agencyFilters.department,
   );
-  const directDistricts = directProvinces.filter((agency) => agency.province === location.province);
+  const directDistricts = directProvinces.filter(
+    (agency) => agency.province === agencyFilters.province,
+  );
   const withSelectedLocation = (values: string[], current: string) =>
     nearbyActive && current && !values.includes(current) ? [current, ...values] : values;
   const directoryDepartments = withSelectedLocation(
     isDirectMode ? directValues('department', pageAgencies) : directory.data?.departments || [],
-    location.department,
+    agencyFilters.department,
   );
   const directoryProvinces = withSelectedLocation(
     isDirectMode ? directValues('province', directProvinces) : directory.data?.provinces || [],
-    location.province,
+    agencyFilters.province,
   );
   const directoryDistricts = withSelectedLocation(
     isDirectMode ? directValues('district', directDistricts) : directory.data?.districts || [],
-    location.district,
+    agencyFilters.district,
   );
   const search = agencySearch.trim().toLocaleLowerCase('es-PE');
   const agencies = isDirectMode
     ? pageAgencies.filter(
         (agency) =>
-          (!location.department || agency.department === location.department) &&
-          (!location.province || agency.province === location.province) &&
-          (!location.district || agency.district === location.district) &&
+          (!agencyFilters.department || agency.department === agencyFilters.department) &&
+          (!agencyFilters.province || agency.province === agencyFilters.province) &&
+          (!agencyFilters.district || agency.district === agencyFilters.district) &&
           (!search ||
             [
               agency.name,
@@ -637,51 +735,99 @@ export default function PublicForm({
     [...new Set(list.map((row) => row[field]))].sort();
   const provinces = rows.filter((row) => row.department === location.department);
   const districts = provinces.filter((row) => row.province === location.province);
-  const destinations =
-    selectedAgency &&
-    selectedAgency.id === location.agencyId &&
-    !agencies.some((agency) => agency.id === selectedAgency.id) &&
-    (!isDirectMode ||
-      (selectedAgency.services?.pickup === true && Boolean(selectedAgency.selectionToken)))
-      ? [selectedAgency, ...agencies]
-      : agencies;
   return (
-    <main className="public-page">
-      <div className="public-top">
-        <strong className="business-top-name">{data.tenant.name}</strong>
-        <span>
-          <ShieldCheck size={15} />
-          Formulario del negocio
-        </span>
-      </div>
+    <main className="public-page rn-public-form">
       <div className="public-card">
-        <div className="public-business">
+        <header className="pf-business">
           {data.tenant.logoUrl ? (
             <img src={data.tenant.logoUrl} alt={'Logo de ' + data.tenant.name} />
           ) : (
-            <div className="business-placeholder">{data.tenant.name.slice(0, 2).toUpperCase()}</div>
+            <div className="business-placeholder" aria-hidden="true">
+              {data.tenant.name.slice(0, 2).toUpperCase()}
+            </div>
           )}
           <div>
-            <span className="eyebrow">ENVÍA TUS DATOS A</span>
-            <h1>{data.tenant.name}</h1>
+            <strong className="pf-business-name">{data.tenant.name}</strong>
+            <span className="pf-business-caption">
+              <ShieldCheck size={13} aria-hidden="true" />
+              Formulario del negocio
+            </span>
           </div>
-        </div>
+        </header>
         {confirmation ? (
-          <div className="confirmation">
+          <section className="confirmation" aria-live="polite">
             <div className="success-icon">
-              <CircleCheck size={40} />
+              <CircleCheck size={36} aria-hidden="true" />
             </div>
-            <h2>¡Envío registrado!</h2>
-            <p>El negocio ya tiene la información de tu envío.</p>
-            {confirmationDelivery && <p>{DELIVERY_COST_PENDING}</p>}
+            <h1>¡Envío registrado!</h1>
+            <p>El negocio recibió los datos para preparar tu envío.</p>
             <div className="reference-box">
               <small>TU CÓDIGO DE REGISTRO</small>
               <strong>{confirmation}</strong>
             </div>
-            <p>
-              El registro está guardado aunque cierres WhatsApp sin enviar el mensaje. Esta
-              confirmación no genera una guía oficial.
-            </p>
+            {receipt?.recipientName && (
+              <dl className="pf-receipt" aria-label="Resumen del envío registrado">
+                <div>
+                  <dt>Destinatario</dt>
+                  <dd>{receipt.recipientName}</dd>
+                </div>
+                {receipt.phone && (
+                  <div>
+                    <dt>WhatsApp</dt>
+                    <dd>{displayPublicWhatsApp(receipt.phone)}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt>{confirmationDelivery ? 'Fecha de entrega' : 'Fecha de despacho'}</dt>
+                  <dd>{formatScheduledDate(receipt.scheduledDate)}</dd>
+                </div>
+                <div>
+                  <dt>Método de entrega</dt>
+                  <dd>
+                    {confirmationDelivery ? 'Delivery propio' : receipt.carrierName || 'Agencia'}
+                  </dd>
+                </div>
+                {!confirmationDelivery && receipt.agencyName && (
+                  <div>
+                    <dt>Agencia de destino</dt>
+                    <dd>
+                      {receipt.agencyName}
+                      {receipt.agencyAddress && (
+                        <>
+                          <br />
+                          {receipt.agencyAddress}
+                        </>
+                      )}
+                    </dd>
+                  </div>
+                )}
+                {confirmationDelivery && receipt.deliveryAddress && (
+                  <div>
+                    <dt>Dirección de entrega</dt>
+                    <dd>
+                      {receipt.deliveryAddress}
+                      {receipt.deliveryReference && (
+                        <>
+                          <br />
+                          Referencia: {receipt.deliveryReference}
+                        </>
+                      )}
+                    </dd>
+                  </div>
+                )}
+                {[receipt.department, receipt.province, receipt.district].some(Boolean) && (
+                  <div>
+                    <dt>Ubicación</dt>
+                    <dd>
+                      {[receipt.department, receipt.province, receipt.district]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            )}
+            {confirmationDelivery && <p>{DELIVERY_COST_PENDING}</p>}
             {summary?.enabled && summary.url && (
               <>
                 <a
@@ -690,19 +836,19 @@ export default function PublicForm({
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  <MessageCircle size={18} />
+                  <MessageCircle size={18} aria-hidden="true" />
                   Enviar resumen por WhatsApp
                 </a>
                 <p>
-                  Si WhatsApp no se abrió, usa este botón. Revisa el mensaje y presiona enviar en
-                  WhatsApp; RutaNova no puede confirmar su entrega.
+                  Abre WhatsApp, revisa el resumen y confirma el envío del mensaje. Tu registro ya
+                  está guardado.
                 </p>
               </>
             )}
             {summary?.message && (
               <>
                 <button type="button" className="button secondary" onClick={copySummary}>
-                  <Copy size={16} />
+                  <Copy size={16} aria-hidden="true" />
                   {copyStatus || 'Copiar resumen'}
                 </button>
                 <details className="v2-confirmation-summary">
@@ -713,639 +859,551 @@ export default function PublicForm({
             )}
             {!summary && (
               <Notice>
-                Tu código se recuperó en este navegador. Para proteger tus datos, el resumen
-                personal no se guarda en el navegador al recargar. El negocio puede consultarlo
-                desde su panel.
+                Tu envío sigue registrado. Conserva este código; el negocio tiene el detalle. El
+                resumen personal no se conserva al recargar esta página.
               </Notice>
             )}
+            <p className="public-disclaimer">
+              Esta solicitud no genera una guía oficial de transporte.
+            </p>
             <button type="button" className="button secondary" onClick={restart}>
-              Registrar otro destinatario
-              <ArrowRight size={16} />
+              Registrar otro envío
+              <ArrowRight size={16} aria-hidden="true" />
             </button>
-          </div>
+          </section>
         ) : (
           <>
-            <p className="public-description">
-              Completa tus datos para que el negocio pueda preparar tu despacho. No necesitas crear
-              una cuenta.
-            </p>
-            {agencies.some((agency) => agency.isDemo) && (
+            <div className="pf-intro">
+              <h1>Agenda tu envío</h1>
+              <p>Completa tus datos, elige cómo recibirlo y una fecha disponible.</p>
+            </div>
+            {((data.agencies || []).some((agency) => agency.isDemo) ||
+              agencies.some((agency) => agency.isDemo) ||
+              data.logisticsMode === 'direct-synthetic') && (
               <Notice>
-                Catálogo de demostración: las agencias identificadas como DEMO son ficticias. Este
-                formulario permite probar el registro de datos.
-              </Notice>
-            )}
-            {error && (
-              <Notice kind="error">
-                No se pudo actualizar la configuración: {error}. El servidor volverá a validar tu
-                registro.
+                Catálogo de demostración: las agencias DEMO son ficticias. No se realizan envíos
+                reales.
               </Notice>
             )}
             {submitError && (
-              <div className="form-error-summary" ref={errorSummary} tabIndex={-1}>
-                <Notice kind="error">
-                  {submitError}
-                  {isDirectMode && needsAgencyRefresh && (
-                    <button
-                      type="button"
-                      className="text-link"
-                      disabled={busy || directoryLoading}
-                      onClick={() => {
-                        setSelectedAgency(null);
-                        setLocation((current) => ({ ...current, agencyId: '' }));
-                        setNeedsAgencyRefresh(false);
-                        setSubmitError('');
-                        setFieldErrors((current) => {
-                          const { agencyId: _agency, ...remaining } = current;
-                          return remaining;
-                        });
-                        directory.reload();
-                      }}
-                    >
-                      Actualizar agencias
-                    </button>
-                  )}
-                </Notice>
+              <div className="form-error-summary" ref={errorSummary} tabIndex={-1} role="alert">
+                <strong>Revisa tu información</strong>
+                <p>{submitError}</p>
               </div>
             )}
-            {!data.carriers.length && !fulfillment.delivery.enabled && (
-              <Notice>
-                Este negocio no tiene métodos de entrega disponibles. Contacta al negocio.
-              </Notice>
+            {needsAgencyRefresh && (
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => {
+                  setSelectedAgency(null);
+                  setLocation({ ...location, agencyId: '' });
+                  directory.reload();
+                }}
+              >
+                Actualizar agencias
+              </button>
             )}
-            <form
-              ref={form}
-              onSubmit={submit}
-              className="form-stack"
-              onChangeCapture={(event) => {
-                const target = event.target;
-                if (
-                  (target instanceof HTMLInputElement ||
-                    target instanceof HTMLSelectElement ||
-                    target instanceof HTMLTextAreaElement) &&
-                  target.name
-                )
-                  setFieldErrors((current) => {
-                    const next = { ...current };
-                    delete next[target.name];
-                    return next;
-                  });
-              }}
-              onInvalidCapture={(event) => {
-                const target = event.target;
-                if (
-                  (target instanceof HTMLInputElement ||
-                    target instanceof HTMLSelectElement ||
-                    target instanceof HTMLTextAreaElement) &&
-                  target.name
-                )
+            {!data.carriers.length && !fulfillment.delivery.enabled ? (
+              <Notice>
+                Este negocio no tiene métodos de entrega disponibles. Contacta al negocio para
+                consultar.
+              </Notice>
+            ) : (
+              <form
+                key={storageKey}
+                ref={form}
+                onSubmit={submit}
+                className="form-stack pf-form"
+                onChangeCapture={(event) => {
+                  const target = event.target;
+                  if (
+                    (target instanceof HTMLInputElement ||
+                      target instanceof HTMLSelectElement ||
+                      target instanceof HTMLTextAreaElement) &&
+                    target.name
+                  )
+                    setFieldErrors((current) => {
+                      const next = { ...current };
+                      delete next[target.name];
+                      return next;
+                    });
+                }}
+                onInvalidCapture={(event) => {
+                  const target = event.target;
+                  if (
+                    !(
+                      target instanceof HTMLInputElement ||
+                      target instanceof HTMLSelectElement ||
+                      target instanceof HTMLTextAreaElement
+                    ) ||
+                    !target.name
+                  )
+                    return;
+                  event.preventDefault();
+                  if (target.name === 'documentType' || target.name === 'documentNumber')
+                    setDocumentsOpen(true);
+                  const messages: Record<string, string> = {
+                    recipientName: 'Escribe el nombre completo.',
+                    phone: 'Revisa tu número de WhatsApp.',
+                    documentNumber: 'Completa un documento válido para el tipo elegido.',
+                    privacyAccepted: 'Acepta la información de privacidad para continuar.',
+                    deliveryMethod: 'Elige cómo recibirás tu envío.',
+                  };
                   setFieldErrors((current) => ({
                     ...current,
-                    [target.name]: target.validationMessage,
+                    [target.name]: messages[target.name] || target.validationMessage,
                   }));
-              }}
-            >
-              <div className="form-section-title">
-                <span>01</span>
-                <div>
-                  <h2>¿Quién recibe el envío?</h2>
-                  <p>Datos del destinatario</p>
-                </div>
-              </div>
-              {demoMode && (
-                <>
-                  <Notice>
-                    Demostración con datos ficticios. Elige una ficha; no introduzcas datos
-                    personales reales. No se realizan envíos ni mensajes.
-                  </Notice>
-                  <Field label="Ficha sintética">
-                    <select value={profileId} onChange={(e) => setProfileId(e.target.value)}>
-                      {DEMO_PROFILES.map((profile) => (
-                        <option key={profile.id} value={profile.id}>
-                          {profile.recipientName}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                </>
-              )}
-              <Field label="Nombre completo del destinatario" error={fieldErrors.recipientName}>
-                <input
-                  key={demoMode ? demoProfile.id : undefined}
-                  defaultValue={demoMode ? demoProfile.recipientName : undefined}
-                  readOnly={demoMode}
-                  name="recipientName"
-                  autoComplete="name"
-                  required
-                  minLength={3}
-                  maxLength={140}
-                  placeholder="Nombres y apellidos"
-                />
-              </Field>
-              <Field label="Número de teléfono" error={fieldErrors.phone}>
-                <input
-                  key={demoMode ? demoProfile.id : undefined}
-                  defaultValue={demoMode ? demoProfile.phone : undefined}
-                  readOnly={demoMode}
-                  name="phone"
-                  type="tel"
-                  autoComplete="tel"
-                  required
-                  pattern="[+0-9 ()-]{7,20}"
-                  placeholder="999 123 456"
-                />
-              </Field>
-              <div className="form-grid">
-                <Field label="Tipo de documento (opcional)" error={fieldErrors.documentType}>
-                  <select
-                    disabled={demoMode}
-                    name="documentType"
-                    value={documentType}
-                    onChange={(event) => setDocumentType(event.target.value)}
-                  >
-                    <option value="">No requerido</option>
-                    <option>DNI</option>
-                    <option>CE</option>
-                    <option>PASAPORTE</option>
-                    <option>RUC</option>
-                  </select>
-                </Field>
-                <Field label="Número de documento" error={fieldErrors.documentNumber}>
-                  <input
-                    name="documentNumber"
-                    disabled={!documentType}
-                    required={!!documentType}
-                    pattern={
-                      documentType === 'DNI'
-                        ? '[0-9]{8}'
-                        : documentType === 'RUC'
-                          ? '[0-9]{11}'
-                          : '[A-Za-z0-9-]{1,20}'
-                    }
-                    maxLength={20}
-                  />
-                </Field>
-              </div>
-              <div className="form-section-title">
-                <span>02</span>
-                <div>
-                  <h2>¿Cómo recibirás tu pedido?</h2>
-                  <p>Métodos habilitados por este negocio</p>
-                </div>
-              </div>
-              <Field label="Método de entrega" error={fieldErrors.deliveryMethod}>
-                <select
-                  name="deliveryMethod"
-                  required
-                  value={method}
-                  onChange={(event) => {
-                    const next = event.target.value;
-                    clearNearby();
-                    setAgencyPage(1);
-                    setAgencySearch('');
-                    setSelectedAgency(null);
-                    setMethod(next);
-                    setLocation({ ...emptyLocation, carrierId: next === 'delivery' ? '' : next });
-                    setScheduledDate('');
-                  }}
-                >
-                  <option value="">Selecciona un método de entrega</option>
-                  {data.carriers.map((carrier) => (
-                    <option value={carrier.id} key={carrier.id}>
-                      {carrier.name}
-                    </option>
-                  ))}
-                  {fulfillment.delivery.enabled && (
-                    <option value="delivery">Delivery propio</option>
-                  )}
-                </select>
-              </Field>
-              {method && (
-                <>
-                  <div className="form-section-title">
-                    <span>03</span>
-                    <div>
-                      <h2>¿Cuál es el destino?</h2>
-                      <p>
-                        {isDelivery
-                          ? 'Zona y dirección de entrega'
-                          : 'Ubicación y agencia de recepción'}
-                      </p>
-                    </div>
-                  </div>
-                  {!isDelivery && (
-                    <p className="public-disclaimer">
-                      Los filtros de ubicación son opcionales. Si el proveedor no informa un
-                      distrito, selecciona la agencia por su nombre y dirección.
-                    </p>
-                  )}
-                  <Field label="Departamento" error={fieldErrors.department}>
-                    <select
-                      name="department"
-                      required={isDelivery}
-                      disabled={!isDelivery && (directoryLoading || nearbyActive)}
-                      value={location.department}
-                      onChange={(event) => {
-                        if (!isDirectMode) setAgencyPage(1);
-                        setSelectedAgency(null);
-                        setLocation({
-                          ...location,
-                          department: event.target.value,
-                          province: '',
-                          district: '',
-                          agencyId: '',
-                        });
-                        setScheduledDate('');
-                      }}
-                    >
-                      <option value="">Selecciona un departamento</option>
-                      {(isDelivery ? values('department', rows) : directoryDepartments).map(
-                        (value) => (
-                          <option key={value}>{value}</option>
-                        ),
-                      )}
-                    </select>
-                  </Field>
-                  <div className="form-grid">
-                    <Field label="Provincia" error={fieldErrors.province}>
-                      <select
-                        name="province"
-                        required={isDelivery}
-                        disabled={
-                          !location.department ||
-                          (!isDelivery && (directoryLoading || nearbyActive))
-                        }
-                        value={location.province}
-                        onChange={(event) => {
-                          if (!isDirectMode) setAgencyPage(1);
-                          setSelectedAgency(null);
-                          setLocation({
-                            ...location,
-                            province: event.target.value,
-                            district: '',
-                            agencyId: '',
-                          });
-                        }}
-                      >
-                        <option value="">Selecciona una provincia</option>
-                        {(isDelivery ? values('province', provinces) : directoryProvinces).map(
-                          (value) => (
-                            <option key={value}>{value}</option>
-                          ),
-                        )}
-                      </select>
-                    </Field>
-                    <Field label="Distrito" error={fieldErrors.district}>
-                      <select
-                        name="district"
-                        required={isDelivery}
-                        disabled={
-                          !location.province || (!isDelivery && (directoryLoading || nearbyActive))
-                        }
-                        value={location.district}
-                        onChange={(event) => {
-                          if (!isDirectMode) setAgencyPage(1);
-                          setSelectedAgency(null);
-                          setLocation({ ...location, district: event.target.value, agencyId: '' });
-                        }}
-                      >
-                        <option value="">Selecciona un distrito</option>
-                        {(isDelivery ? values('district', districts) : directoryDistricts).map(
-                          (value) => (
-                            <option key={value}>{value}</option>
-                          ),
-                        )}
-                      </select>
-                    </Field>
-                  </div>
-                  {isDelivery ? (
+                  if (!invalidFocusScheduled.current) {
+                    invalidFocusScheduled.current = true;
+                    requestAnimationFrame(() => {
+                      target.focus();
+                      invalidFocusScheduled.current = false;
+                    });
+                  }
+                }}
+              >
+                <fieldset className="pf-section">
+                  <legend>Tus datos</legend>
+                  {demoMode && (
                     <>
-                      <Field label="Dirección de entrega" error={fieldErrors.deliveryAddress}>
-                        <input
-                          key={demoMode ? demoProfile.id : undefined}
-                          defaultValue={demoMode ? demoProfile.deliveryAddress : undefined}
-                          readOnly={demoMode}
-                          name="deliveryAddress"
-                          required
-                          minLength={5}
-                          maxLength={300}
-                          autoComplete="street-address"
-                          placeholder="Calle, número, interior o departamento"
-                        />
-                      </Field>
-                      <Field
-                        label="Referencia del domicilio (opcional)"
-                        error={fieldErrors.deliveryReference}
-                      >
-                        <input
-                          key={demoMode ? demoProfile.id : undefined}
-                          defaultValue={demoMode ? demoProfile.deliveryReference : undefined}
-                          readOnly={demoMode}
-                          name="deliveryReference"
-                          maxLength={300}
-                          placeholder="Un punto de referencia para encontrar tu domicilio"
-                        />
-                      </Field>
-                      <Notice>{DELIVERY_COST_NOTICE}</Notice>
-                    </>
-                  ) : (
-                    <>
-                      {method && (
-                        <Field label="Buscar agencia de destino">
-                          <input
-                            value={agencySearch}
-                            onChange={(event) => {
-                              setAgencySearch(event.target.value);
-                              if (!isDirectMode) setAgencyPage(1);
-                            }}
-                            placeholder="Nombre, ciudad, provincia o dirección…"
-                          />
-                        </Field>
-                      )}
-                      {canUseNearby && (
-                        <div className="form-stack">
-                          <p className="public-disclaimer">
-                            Puedes compartir tu ubicación con RutaNova para ordenar las agencias
-                            cercanas. Es opcional y no se guarda con el pedido.
-                          </p>
-                          <div className="button-row">
-                            <button
-                              type="button"
-                              className="button secondary"
-                              style={{ minHeight: 44 }}
-                              disabled={geolocationPending || busy}
-                              onClick={locateNearby}
-                            >
-                              {geolocationPending ? 'Buscando ubicación…' : 'Usar mi ubicación'}
-                            </button>
-                            {(nearbyActive || geolocationPending) && (
-                              <button
-                                type="button"
-                                className="button secondary"
-                                style={{ minHeight: 44 }}
-                                onClick={clearNearby}
-                              >
-                                Volver a búsqueda manual
-                              </button>
-                            )}
-                          </div>
-                          {geolocationPending && (
-                            <p role="status">Esperando autorización o ubicación del navegador…</p>
-                          )}
-                          {geolocationError && <Notice>{geolocationError}</Notice>}
-                          {nearbyActive && (
-                            <Notice>
-                              Se incluyen distritos vecinos y se ordena todo el catálogo autorizado
-                              antes de paginar. La distancia aproximada es en línea recta; no
-                              representa el recorrido por carretera. Las agencias sin coordenadas
-                              aparecen al final.
-                            </Notice>
-                          )}
-                        </div>
-                      )}
-                      {isDirectMode && (
-                        <Notice>
-                          Los filtros se aplican a esta página de agencias. El total del proveedor
-                          puede incluir agencias no habilitadas para recojo.
-                        </Notice>
-                      )}
-                      {directory.error && (
-                        <Notice kind="error">
-                          No se pudo cargar el directorio: {directory.error}.{' '}
-                          <button type="button" className="text-link" onClick={directory.reload}>
-                            Reintentar
-                          </button>
-                        </Notice>
-                      )}
-                      <Field label="Agencia de destino" error={fieldErrors.agencyId}>
+                      <Notice>
+                        Elige una ficha ficticia. No introduzcas datos personales reales.
+                      </Notice>
+                      <Field label="Ficha sintética">
                         <select
-                          name="agencyId"
-                          required
-                          disabled={directoryLoading}
-                          value={location.agencyId}
-                          onChange={(event) => {
-                            setSelectedAgency(
-                              destinations.find((agency) => agency.id === event.target.value) ||
-                                null,
-                            );
-                            const agency = destinations.find(
-                              (item) => item.id === event.target.value,
-                            );
-                            setLocation(
-                              agency
-                                ? {
-                                    department: agency.department,
-                                    province: agency.province,
-                                    district: agency.district,
-                                    carrierId: agency.carrierId,
-                                    agencyId: agency.id,
-                                  }
-                                : { ...location, agencyId: '' },
-                            );
-                          }}
+                          value={profileId}
+                          onChange={(event) => setProfileId(event.target.value)}
                         >
-                          <option value="">Selecciona una agencia</option>
-                          {destinations.map((agency) => (
-                            <option key={agency.id} value={agency.id}>
-                              {agency.name}
-                              {agency.address ? ' — ' + agency.address : ''}
-                              {nearbyActive && typeof agency.distanceKm === 'number'
-                                ? ' · ' +
-                                  agency.distanceKm.toLocaleString('es-PE', {
-                                    maximumFractionDigits: 1,
-                                  }) +
-                                  ' km aprox. en línea recta'
-                                : nearbyActive
-                                  ? ' · Distancia no disponible'
-                                  : ''}
+                          {DEMO_PROFILES.map((profile) => (
+                            <option key={profile.id} value={profile.id}>
+                              {profile.recipientName}
                             </option>
                           ))}
                         </select>
                       </Field>
-                      {directory.data && directoryTotal > directoryPageSize && (
-                        <div className="agency-page-controls">
-                          <span>
-                            {directoryTotal} agencias
-                            {isDirectMode ? ' reportadas por el proveedor' : ''} · Página{' '}
-                            {agencyPage}
-                          </span>
-                          <button
-                            type="button"
-                            className="text-link"
-                            disabled={directoryLoading || agencyPage <= 1}
-                            onClick={() => setAgencyPage((page) => page - 1)}
-                          >
-                            Agencias anteriores
-                          </button>
-                          <button
-                            type="button"
-                            className="text-link"
-                            disabled={
-                              directoryLoading || agencyPage * directoryPageSize >= directoryTotal
-                            }
-                            onClick={() => setAgencyPage((page) => page + 1)}
-                          >
-                            Más agencias
-                          </button>
-                        </div>
-                      )}
-                      {selectedAgency && !selectedAgency.district && (
-                        <p className="public-disclaimer">
-                          El proveedor no informa un distrito fiable para esta agencia. Revisa su
-                          nombre y dirección antes de confirmar.
-                        </p>
-                      )}
-                      {location.agencyId && (
-                        <div className="agency-address">
-                          <MapPin size={17} />
-                          <span>
-                            <strong>
-                              Agencia:{' '}
-                              {selectedAgency?.name ||
-                                destinations.find((agency) => agency.id === location.agencyId)
-                                  ?.name}
-                            </strong>
-                            <br />
-                            {
-                              destinations.find((agency) => agency.id === location.agencyId)
-                                ?.address
-                            }
-                            {nearbyActive && typeof selectedAgency?.distanceKm === 'number' && (
-                              <small>
-                                {' '}
-                                ·{' '}
-                                {selectedAgency.distanceKm.toLocaleString('es-PE', {
-                                  maximumFractionDigits: 1,
-                                })}{' '}
-                                km aprox. en línea recta
-                              </small>
-                            )}
-                          </span>
-                        </div>
-                      )}
-                      {selectedAgency?.sourceUrl && (
-                        <p className="public-disclaimer">
-                          Fuente:{' '}
-                          <a
-                            href={selectedAgency.sourceUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            Directorio del transportista
-                          </a>
-                          {selectedAgency.consultedAt
-                            ? ' · Consultado: ' + selectedAgency.consultedAt
-                            : ''}
-                        </p>
-                      )}
-                      {directory.data?.catalog?.lastSyncedAt && (
-                        <p className="public-disclaimer">
-                          Catálogo actualizado:{' '}
-                          {new Date(directory.data.catalog.lastSyncedAt).toLocaleString('es-PE', {
-                            timeZone: 'America/Lima',
-                          })}
-                          , Lima. Confirma la atención con la agencia.
-                        </p>
-                      )}
-                      {!destinations.length && method && !directoryLoading && !directory.error && (
-                        <Notice>
-                          No hay agencias disponibles para estos filtros. Puedes buscar por nombre o
-                          localidad y ampliar la ubicación. Consulta con el negocio.
-                        </Notice>
-                      )}
                     </>
                   )}
-                  <div className="form-section-title">
-                    <span>04</span>
-                    <div>
-                      <h2>{isDelivery ? 'Programa tu entrega' : 'Programa tu despacho'}</h2>
-                      <p>Fechas disponibles según el negocio</p>
+                  <Field label="Nombre completo" error={fieldErrors.recipientName}>
+                    <input
+                      key={demoMode ? demoProfile.id : undefined}
+                      defaultValue={demoMode ? demoProfile.recipientName : undefined}
+                      readOnly={demoMode || busy}
+                      name="recipientName"
+                      autoComplete="name"
+                      required
+                      minLength={3}
+                      maxLength={140}
+                      placeholder="Nombres y apellidos"
+                    />
+                  </Field>
+                  <label className="field" htmlFor={formId + '-phone'}>
+                    <span>WhatsApp</span>
+                    <div className="pf-phone">
+                      <span aria-hidden="true">+51</span>
+                      <input
+                        id={formId + '-phone'}
+                        name="phone"
+                        type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel-national"
+                        required
+                        pattern="[0-9]{7,20}"
+                        maxLength={20}
+                        value={demoMode ? demoProfile.phone : phone}
+                        readOnly={demoMode || busy}
+                        onChange={(event) => setPhone(nationalWhatsAppInput(event.target.value))}
+                        placeholder="999 123 456"
+                        aria-describedby={[
+                          formId + '-phone-hint',
+                          fieldErrors.phone ? formId + '-phone-error' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
+                        aria-invalid={fieldErrors.phone ? true : undefined}
+                      />
                     </div>
-                  </div>
-                  <p className="public-disclaimer">
-                    Hora de corte: {schedule.cutoffTime}, {schedule.timeZone || 'America/Lima'}.{' '}
-                    {schedule.allowSameDay
-                      ? 'El mismo día está disponible solo antes del corte.'
-                      : 'Este negocio programa con anticipación; no admite el mismo día.'}
-                  </p>
-                  {dateNotice && <Notice>{dateNotice}</Notice>}
-                  <FulfillmentCalendar
-                    key={method}
-                    schedule={schedule}
-                    value={scheduledDate}
-                    onChange={(date) => {
-                      setScheduledDate(date);
-                      if (date) setDateNotice('');
-                    }}
-                    onUnavailable={(reason) =>
-                      setDateNotice(
-                        'La fecha seleccionada dejó de estar disponible: ' +
-                          reason +
-                          ' Elige y confirma una nueva fecha.',
-                      )
+                    <small id={formId + '-phone-hint'}>
+                      El prefijo de Perú +51 ya está incluido.
+                    </small>
+                    {fieldErrors.phone && (
+                      <small id={formId + '-phone-error'} className="v2-field-error">
+                        {fieldErrors.phone}
+                      </small>
+                    )}
+                  </label>
+                  <details
+                    className="pf-optional"
+                    open={documentsOpen}
+                    onToggle={(event) => setDocumentsOpen(event.currentTarget.open)}
+                  >
+                    <summary>Agregar documento (opcional)</summary>
+                    <div className="pf-optional-body">
+                      <Field label="Tipo de documento (opcional)" error={fieldErrors.documentType}>
+                        <select
+                          disabled={demoMode || busy}
+                          name="documentType"
+                          value={documentType}
+                          onChange={(event) => setDocumentType(event.target.value)}
+                        >
+                          <option value="">No requerido</option>
+                          <option>DNI</option>
+                          <option>CE</option>
+                          <option>PASAPORTE</option>
+                          <option>RUC</option>
+                        </select>
+                      </Field>
+                      <Field label="Número de documento" error={fieldErrors.documentNumber}>
+                        <input
+                          name="documentNumber"
+                          disabled={!documentType || demoMode || busy}
+                          required={!!documentType}
+                          inputMode={
+                            documentType === 'DNI' || documentType === 'RUC' ? 'numeric' : 'text'
+                          }
+                          pattern={
+                            documentType === 'DNI'
+                              ? '[0-9]{8}'
+                              : documentType === 'RUC'
+                                ? '[0-9]{11}'
+                                : '(?:[A-Za-z0-9]|-){1,20}'
+                          }
+                          maxLength={20}
+                          autoComplete="off"
+                        />
+                      </Field>
+                    </div>
+                  </details>
+                </fieldset>
+                <fieldset
+                  className="pf-section"
+                  data-field="deliveryMethod"
+                  tabIndex={-1}
+                  aria-describedby={
+                    fieldErrors.deliveryMethod ? formId + '-method-error' : undefined
+                  }
+                >
+                  <legend>¿Cómo recibirás tu pedido?</legend>
+                  <div
+                    className={
+                      'pf-method-grid' +
+                      (data.carriers.length + Number(fulfillment.delivery.enabled) > 3
+                        ? ' pf-many-methods'
+                        : '')
                     }
-                    now={now}
-                    delivery={isDelivery}
-                    error={fieldErrors.scheduledDate}
-                  />
-                </>
-              )}
-              <Field label="Observaciones (opcional)" error={fieldErrors.notes}>
-                <textarea
-                  defaultValue={demoMode ? '' : undefined}
-                  readOnly={demoMode}
-                  name="notes"
-                  maxLength={1000}
-                  rows={3}
-                  placeholder="Algún detalle que el negocio deba conocer"
-                />
-              </Field>
-              <div className="honeypot" aria-hidden="true">
-                <label>
-                  Sitio web
-                  <input name="website" autoComplete="off" tabIndex={-1} />
-                </label>
-              </div>
-              <label className="check-label">
-                <input name="privacyAccepted" type="checkbox" required />
-                <span>
-                  Autorizo a {data.tenant.name} a tratar estos datos para preparar y coordinar mi
-                  envío. He leído la{' '}
-                  <Link to="/legal/privacidad" target="_blank">
-                    información de privacidad
-                  </Link>{' '}
-                  (borrador).
-                </span>
-              </label>
-              {data.submissionProtection?.turnstileSiteKey && (
-                <div data-field="verification" tabIndex={-1}>
-                  <TurnstileChallenge
-                    key={challengeAttempt}
-                    siteKey={data.submissionProtection.turnstileSiteKey}
-                    onToken={setTurnstileToken}
-                  />
-                  {fieldErrors.verification && (
-                    <p className="v2-field-error">{fieldErrors.verification}</p>
+                  >
+                    {data.carriers.map((carrier) => (
+                      <label
+                        key={carrier.id}
+                        className={
+                          'pf-method' +
+                          (method === carrier.id ? ' is-selected' : '') +
+                          (busy ? ' is-disabled' : '')
+                        }
+                      >
+                        <input
+                          type="radio"
+                          name="deliveryMethod"
+                          value={carrier.id}
+                          checked={method === carrier.id}
+                          required
+                          disabled={busy}
+                          onChange={() => chooseMethod(carrier.id)}
+                        />
+                        <Truck size={23} aria-hidden="true" />
+                        <span>{carrier.id === 'marvisur' ? 'Expreso Marvisur' : carrier.name}</span>
+                      </label>
+                    ))}
+                    {fulfillment.delivery.enabled && (
+                      <label
+                        className={
+                          'pf-method' +
+                          (isDelivery ? ' is-selected' : '') +
+                          (busy ? ' is-disabled' : '')
+                        }
+                      >
+                        <input
+                          type="radio"
+                          name="deliveryMethod"
+                          value="delivery"
+                          checked={isDelivery}
+                          required
+                          disabled={busy}
+                          onChange={() => chooseMethod('delivery')}
+                        />
+                        <Bike size={23} aria-hidden="true" />
+                        <span>Delivery propio</span>
+                      </label>
+                    )}
+                  </div>
+                  {fieldErrors.deliveryMethod && (
+                    <p className="v2-field-error" id={formId + '-method-error'}>
+                      {fieldErrors.deliveryMethod}
+                    </p>
                   )}
+                </fieldset>
+                {method && (
+                  <>
+                    {isDelivery ? (
+                      <fieldset className="pf-section">
+                        <legend>¿Dónde lo recibirás?</legend>
+                        <Field label="Departamento" error={fieldErrors.department}>
+                          <select
+                            name="department"
+                            required
+                            disabled={busy}
+                            value={location.department}
+                            onChange={(event) => {
+                              setLocation({
+                                ...location,
+                                department: event.target.value,
+                                province: '',
+                                district: '',
+                                agencyId: '',
+                              });
+                              setScheduledDate('');
+                            }}
+                          >
+                            <option value="">Selecciona un departamento</option>
+                            {values('department', rows).map((value) => (
+                              <option key={value}>{value}</option>
+                            ))}
+                          </select>
+                        </Field>
+                        <Field label="Provincia" error={fieldErrors.province}>
+                          <select
+                            name="province"
+                            required
+                            disabled={busy || !location.department}
+                            value={location.province}
+                            onChange={(event) => {
+                              setLocation({
+                                ...location,
+                                province: event.target.value,
+                                district: '',
+                                agencyId: '',
+                              });
+                              setScheduledDate('');
+                            }}
+                          >
+                            <option value="">Selecciona una provincia</option>
+                            {values('province', provinces).map((value) => (
+                              <option key={value}>{value}</option>
+                            ))}
+                          </select>
+                        </Field>
+                        <Field label="Distrito" error={fieldErrors.district}>
+                          <select
+                            name="district"
+                            required
+                            disabled={busy || !location.province}
+                            value={location.district}
+                            onChange={(event) => {
+                              setLocation({
+                                ...location,
+                                district: event.target.value,
+                                agencyId: '',
+                              });
+                              setScheduledDate('');
+                            }}
+                          >
+                            <option value="">Selecciona un distrito</option>
+                            {values('district', districts).map((value) => (
+                              <option key={value}>{value}</option>
+                            ))}
+                          </select>
+                        </Field>
+                        <Field label="Dirección de entrega" error={fieldErrors.deliveryAddress}>
+                          <input
+                            key={demoMode ? demoProfile.id : undefined}
+                            defaultValue={demoMode ? demoProfile.deliveryAddress : undefined}
+                            readOnly={demoMode || busy}
+                            name="deliveryAddress"
+                            required
+                            minLength={5}
+                            maxLength={300}
+                            autoComplete="street-address"
+                            placeholder="Calle, número, interior o departamento"
+                          />
+                        </Field>
+                        <Field
+                          label="Referencia del domicilio (opcional)"
+                          error={fieldErrors.deliveryReference}
+                        >
+                          <input
+                            key={demoMode ? demoProfile.id : undefined}
+                            defaultValue={demoMode ? demoProfile.deliveryReference : undefined}
+                            readOnly={demoMode || busy}
+                            name="deliveryReference"
+                            maxLength={300}
+                            placeholder="Un punto de referencia"
+                          />
+                        </Field>
+                        <Notice>{DELIVERY_COST_NOTICE}</Notice>
+                        {!rows.length && (
+                          <Notice>
+                            Este negocio aún no tiene zonas de delivery disponibles. Consulta con el
+                            negocio.
+                          </Notice>
+                        )}
+                      </fieldset>
+                    ) : (
+                      <fieldset className="pf-section">
+                        <legend>Elige tu agencia</legend>
+                        <PublicAgencyPicker
+                          key={method}
+                          agencies={agencies}
+                          selectedAgency={selectedAgency}
+                          search={agencySearch}
+                          onSearchChange={(value) => {
+                            setAgencySearch(value);
+                            setSelectedAgency(null);
+                            setLocation({ ...emptyLocation, carrierId: method });
+                            if (!isDirectMode) setAgencyPage(1);
+                          }}
+                          onSelect={chooseAgency}
+                          onClear={() => {
+                            setSelectedAgency(null);
+                            setLocation({ ...emptyLocation, carrierId: method });
+                            setAgencyFilters({ ...emptyAgencyFilters });
+                            setAgencySearch('');
+                            if (!isDirectMode) setAgencyPage(1);
+                          }}
+                          loading={directoryLoading}
+                          error={directory.error}
+                          onRetry={directory.reload}
+                          fieldError={fieldErrors.agencyId}
+                          page={agencyPage}
+                          total={directoryTotal}
+                          pageSize={directoryPageSize}
+                          onPageChange={setAgencyPage}
+                          filterScope={isDirectMode ? 'page' : 'catalog'}
+                          filters={agencyFilters}
+                          departments={directoryDepartments}
+                          provinces={directoryProvinces}
+                          districts={directoryDistricts}
+                          onFilterChange={(field, value) => {
+                            setAgencyFilters((current) => ({
+                              ...current,
+                              [field]: value,
+                              ...(field === 'department'
+                                ? { province: '', district: '' }
+                                : field === 'province'
+                                  ? { district: '' }
+                                  : {}),
+                            }));
+                            setSelectedAgency(null);
+                            setLocation({ ...emptyLocation, carrierId: method });
+                            if (!isDirectMode) setAgencyPage(1);
+                          }}
+                          nearby={
+                            canUseNearby
+                              ? {
+                                  active: !!nearbyActive,
+                                  pending: geolocationPending,
+                                  error: geolocationError,
+                                  onLocate: locateNearby,
+                                  onClear: clearNearby,
+                                }
+                              : undefined
+                          }
+                          lastSyncedAt={directory.data?.catalog?.lastSyncedAt}
+                          disabled={busy}
+                        />
+                      </fieldset>
+                    )}
+                    <fieldset className="pf-section">
+                      <legend>{isDelivery ? 'Programa tu entrega' : 'Programa tu despacho'}</legend>
+                      <div className="pf-cutoff">
+                        <Clock3 size={17} aria-hidden="true" />
+                        <span>
+                          Hora de corte: <strong>{schedule.cutoffTime}</strong>
+                          {schedule.allowSameDay
+                            ? '. El mismo día, sólo antes de esta hora.'
+                            : '. Elige una fecha con anticipación.'}{' '}
+                          <small>{schedule.timeZone || 'America/Lima'}</small>
+                        </span>
+                      </div>
+                      {dateNotice && <Notice>{dateNotice}</Notice>}
+                      <FulfillmentCalendar
+                        key={method}
+                        schedule={schedule}
+                        value={scheduledDate}
+                        onChange={(date) => {
+                          setScheduledDate(date);
+                          if (date) setDateNotice('');
+                        }}
+                        onUnavailable={(reason) =>
+                          setDateNotice(
+                            'La fecha seleccionada dejó de estar disponible: ' +
+                              reason +
+                              ' Elige y confirma una nueva fecha.',
+                          )
+                        }
+                        now={now}
+                        delivery={isDelivery}
+                        error={fieldErrors.scheduledDate}
+                      />
+                    </fieldset>
+                  </>
+                )}
+                <details className="pf-optional">
+                  <summary>Agregar una nota (opcional)</summary>
+                  <div className="pf-optional-body">
+                    <Field label="Observaciones (opcional)" error={fieldErrors.notes}>
+                      <textarea
+                        defaultValue={demoMode ? '' : undefined}
+                        readOnly={demoMode || busy}
+                        name="notes"
+                        maxLength={1000}
+                        rows={2}
+                        placeholder="Algo más que el negocio deba saber"
+                      />
+                    </Field>
+                  </div>
+                </details>
+                <div className="honeypot" aria-hidden="true">
+                  <label>
+                    Sitio web
+                    <input name="website" autoComplete="off" tabIndex={-1} />
+                  </label>
                 </div>
-              )}
-              {fieldErrors.privacyAccepted && (
-                <p className="v2-field-error">{fieldErrors.privacyAccepted}</p>
-              )}
-              {submitError && (
-                <p className="v2-field-error">
-                  Revisa el campo señalado o el aviso del formulario: {submitError}
-                </p>
-              )}
-              <button className="button full" disabled={busy} type="submit">
-                {busy ? 'Registrando envío…' : 'Registrar envío'}
-                <ArrowRight size={18} />
-              </button>
-              <small className="public-disclaimer">
-                <PackageCheck size={16} />
-                Se registra una solicitud interna. No crea una guía oficial.
-              </small>
-            </form>
+                <label className="check-label">
+                  <input name="privacyAccepted" type="checkbox" required disabled={busy} />
+                  <span>
+                    Autorizo a {data.tenant.name} a tratar mis datos para coordinar este envío. He
+                    leído la{' '}
+                    <Link to="/legal/privacidad" target="_blank" rel="noopener noreferrer">
+                      información de privacidad
+                    </Link>{' '}
+                    (borrador).
+                  </span>
+                </label>
+                {fieldErrors.privacyAccepted && (
+                  <p className="v2-field-error">{fieldErrors.privacyAccepted}</p>
+                )}
+                {data.submissionProtection?.turnstileSiteKey && (
+                  <div data-field="verification" tabIndex={-1}>
+                    <TurnstileChallenge
+                      key={challengeAttempt}
+                      siteKey={data.submissionProtection.turnstileSiteKey}
+                      onToken={setTurnstileToken}
+                    />
+                    {fieldErrors.verification && (
+                      <p className="v2-field-error">{fieldErrors.verification}</p>
+                    )}
+                  </div>
+                )}
+                {submitError && <p className="v2-field-error">{submitError}</p>}
+                <button className="button full pf-submit" disabled={busy} type="submit">
+                  {busy ? 'Agendando…' : 'Agendar y ver resumen'}
+                  <ArrowRight size={18} aria-hidden="true" />
+                </button>
+                <small className="pf-submit-caption">
+                  Se registra una solicitud. No genera una guía oficial.
+                </small>
+              </form>
+            )}
           </>
         )}
         <RutaNovaPromotion />

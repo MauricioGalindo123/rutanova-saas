@@ -1,0 +1,395 @@
+/* Public registration only. Reuses the approved RutaNova colors and typography. */
+.rn-public-form.public-page {
+  min-height: 100vh;
+  padding: 28px 20px 22px;
+  background: var(--page, #f6f7fa);
+}
+.rn-public-form .public-card {
+  width: 100%;
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 30px;
+  border-radius: 18px;
+  box-shadow: 0 8px 28px rgb(17 24 39 / 4%);
+}
+.rn-public-form .pf-business {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 26px;
+  min-width: 0;
+}
+.rn-public-form .pf-business img,
+.rn-public-form .pf-business .business-placeholder {
+  flex: 0 0 52px;
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  border-radius: 12px;
+}
+.rn-public-form .pf-business-name {
+  display: block;
+  font-size: 18px;
+  line-height: 1.35;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.rn-public-form .pf-business-caption {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #64748b;
+}
+.rn-public-form .pf-intro {
+  margin-bottom: 25px;
+}
+.rn-public-form .pf-intro h1 {
+  font-size: clamp(26px, 5vw, 31px);
+  line-height: 1.15;
+  letter-spacing: -0.8px;
+  color: var(--ink);
+  margin: 0 0 10px;
+}
+.rn-public-form .pf-intro p {
+  font-size: 14px;
+  color: #526075;
+  line-height: 1.6;
+  margin: 0;
+  max-width: 44ch;
+}
+.rn-public-form .pf-form {
+  gap: 25px;
+}
+.rn-public-form .pf-section {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.rn-public-form .pf-section > legend {
+  padding: 0;
+  margin-bottom: 16px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.rn-public-form .field {
+  min-width: 0;
+}
+.rn-public-form .field > span {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.rn-public-form :is(.field input, .field select, .field textarea) {
+  min-height: 49px;
+  font-size: 16px;
+  border-radius: 10px;
+}
+.rn-public-form .field textarea {
+  min-height: 88px;
+}
+.rn-public-form .pf-phone {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: white;
+  overflow: hidden;
+}
+.rn-public-form .pf-phone:focus-within {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 3px rgb(249 115 22 / 13%);
+}
+.rn-public-form .pf-phone > span {
+  padding: 0 13px;
+  color: #526075;
+  font-size: 15px;
+  font-weight: 600;
+  border-right: 1px solid #e2e8f0;
+}
+.rn-public-form .pf-phone input {
+  border: 0;
+  min-width: 0;
+  padding-left: 12px;
+  box-shadow: none;
+}
+.rn-public-form .pf-phone input:focus {
+  box-shadow: none;
+  border: 0;
+}
+.rn-public-form .pf-optional {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0 13px;
+}
+.rn-public-form .pf-optional > summary {
+  min-height: 46px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+  color: #526075;
+  font-size: 13px;
+  font-weight: 600;
+  list-style-position: inside;
+}
+.rn-public-form .pf-optional > summary::before {
+  content: '+';
+  font-size: 18px;
+  line-height: 1;
+  color: var(--orange-ink, #a53d08);
+}
+.rn-public-form .pf-optional[open] > summary::before {
+  content: '−';
+}
+.rn-public-form .pf-optional[open] > .pf-optional-body {
+  padding-bottom: 15px;
+  display: grid;
+  gap: 14px;
+}
+.rn-public-form .pf-method-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  gap: 9px;
+}
+.rn-public-form .pf-method {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 87px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 13px 7px;
+  color: #435168;
+  background: #fff;
+  text-align: center;
+  cursor: pointer;
+}
+.rn-public-form .pf-method > input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  margin: 0;
+  min-height: 0;
+}
+.rn-public-form .pf-method > span {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.rn-public-form .pf-method.is-selected {
+  border-color: var(--orange);
+  box-shadow: inset 0 0 0 1px var(--orange);
+  background: #fff8f1;
+  color: var(--ink);
+}
+.rn-public-form .pf-method.is-selected svg {
+  color: var(--orange-ink, #a53d08);
+}
+.rn-public-form .pf-method:focus-within {
+  outline: 3px solid rgb(249 115 22 / 32%);
+  outline-offset: 2px;
+}
+.rn-public-form .pf-method.is-disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.rn-public-form .pf-cutoff {
+  color: #526075;
+  background: #fff8f1;
+  border: 1px solid #ffdfc3;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  line-height: 1.5;
+}
+.rn-public-form .pf-cutoff svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--orange-ink, #a53d08);
+}
+.rn-public-form .check-label {
+  font-size: 12px;
+  line-height: 1.65;
+  align-items: flex-start;
+  color: #435168;
+}
+.rn-public-form .check-label input {
+  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.rn-public-form .pf-submit {
+  min-height: 52px;
+  font-size: 15px;
+  border-radius: 11px;
+}
+.rn-public-form .pf-submit-caption {
+  text-align: center;
+  margin-top: -12px;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.rn-public-form .public-disclaimer {
+  font-size: 12px;
+  line-height: 1.6;
+}
+.rn-public-form .notice {
+  font-size: 13px;
+  line-height: 1.65;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.rn-public-form .pf-receipt {
+  margin: 20px 0;
+  border: 1px solid #e2e8f0;
+  background: #fbfcfe;
+  border-radius: 12px;
+  padding: 4px 16px;
+  text-align: left;
+}
+.rn-public-form .pf-receipt > div {
+  padding: 13px 0;
+  border-bottom: 1px solid #e2e8f0;
+}
+.rn-public-form .pf-receipt > div:last-child {
+  border-bottom: 0;
+}
+.rn-public-form .pf-receipt dt {
+  font-size: 12px;
+  color: #64748b;
+  margin-bottom: 4px;
+}
+.rn-public-form .pf-receipt dd {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.rn-public-form .confirmation {
+  padding: 4px 0 8px;
+}
+.rn-public-form .confirmation > p {
+  font-size: 14px;
+  line-height: 1.65;
+}
+.rn-public-form .confirmation h1 {
+  font-size: 26px;
+}
+.rn-public-form .confirmation .button {
+  min-height: 48px;
+}
+.rn-public-form .rutanova-promotion {
+  margin-top: 26px;
+  padding: 17px 0 0;
+  border: 0;
+  border-top: 1px solid #e2e8f0;
+  background: transparent;
+  border-radius: 0;
+}
+.rn-public-form .rutanova-promotion > strong {
+  font-size: 13px;
+}
+.rn-public-form .rutanova-promotion > p {
+  font-size: 12px;
+  line-height: 1.65;
+  margin: 5px 0 11px;
+}
+.rn-public-form .rutanova-promotion .button {
+  min-height: 44px;
+  font-size: 12px;
+}
+.rn-public-form .public-help {
+  font-size: 12px;
+  margin-top: 18px;
+  padding-top: 16px;
+  overflow-wrap: anywhere;
+}
+.rn-public-form .public-help a {
+  min-height: 32px;
+  align-items: center;
+}
+.rn-public-form .public-footer {
+  max-width: 620px;
+  margin: 18px auto 0;
+  padding: 0;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: #526075;
+  font-size: 12px;
+}
+.rn-public-form .public-footer > a {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+}
+.rn-public-form .public-footer .logo {
+  margin: 0;
+}
+@media (max-width: 600px) {
+  .rn-public-form.public-page {
+    padding: 16px 12px 18px;
+  }
+  .rn-public-form .public-card {
+    padding: 22px 18px;
+    border-radius: 15px;
+  }
+  .rn-public-form .pf-business {
+    margin-bottom: 23px;
+  }
+  .rn-public-form .pf-business-name {
+    font-size: 17px;
+  }
+  .rn-public-form .pf-form {
+    gap: 24px;
+  }
+  .rn-public-form .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .rn-public-form .pf-method-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .rn-public-form .pf-method-grid.pf-many-methods {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rn-public-form .pf-method {
+    min-height: 86px;
+    font-size: 12px;
+  }
+  .rn-public-form .pf-method > span {
+    font-size: 12px;
+  }
+  .rn-public-form .pf-business img,
+  .rn-public-form .pf-business .business-placeholder {
+    width: 46px;
+    height: 46px;
+    flex-basis: 46px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rn-public-form * {
+    scroll-behavior: auto;
+    transition: none;
+  }
+}

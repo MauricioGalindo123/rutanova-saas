@@ -1,0 +1,69 @@
+{
+  "checkedAt": "2026-11-10T17:57:59.055Z",
+  "baselineCommit": "bd5983d0859125ad3094c7dbe4f12b4bc9a4db87",
+  "scope": "public-shipment-form-only",
+  "node": {
+    "existing": 257,
+    "new": 6,
+    "total": 263,
+    "passed": 263,
+    "failures": 0,
+    "existingSuiteLog": ".local-backups/public-form-20261110/node-tests.txt",
+    "newTests": "tests/public-form.test.mjs"
+  },
+  "browser": {
+    "fullSuites": {
+      "browser-check.mjs": "passed",
+      "browser-logistics-check.mjs": "passed",
+      "browser-turnstile-check.mjs": "passed",
+      "browser-delivery-cost-check.mjs": "passed",
+      "browser-csv-catalog-check.mjs": "passed",
+      "browser-direct-logistics-check.mjs": "passed",
+      "browser-public-form-check.mjs": "passed",
+      "browser-operations-check.mjs": "passed",
+      "browser-workbook-check.mjs": "passed"
+    },
+    "isolatedLanding": true,
+    "isolatedDemo": true,
+    "newFormCases": 5,
+    "widths": [360, 390, 430, 1440],
+    "touchEmulated": true,
+    "physicalDevicesTested": false,
+    "realTurnstilePositiveTested": false
+  },
+  "builds": {
+    "application": "passed-local-dry-run",
+    "staging": "passed-local-dry-run",
+    "landing": "passed",
+    "demo": "passed"
+  },
+  "security": {
+    "secretsScanPassed": true,
+    "privateFilesIgnoredAndUntracked": true,
+    "privateValuesPrinted": false,
+    "realTrackingPeruRequests": 0,
+    "realMessagesSent": 0,
+    "realEmailsSent": 0,
+    "backendChanged": false,
+    "migrationsAdded": false,
+    "remoteMigrationsApplied": false,
+    "cloudflareDeployments": 0,
+    "otherProjectsChanged": false,
+    "paidServicesActivated": false,
+    "catalogPermissionsChanged": false
+  },
+  "screenshots": {
+    "beforeReusedActualBaseline": true,
+    "beforeManifest": ".local-backups/public-form-20261110/baseline-archive-screenshots.json",
+    "folder": "test-results",
+    "initialMobile": "public-form-after-390-initial.png",
+    "agencySearchMobile": "public-form-after-390-search.png",
+    "deliveryMobile": "public-form-after-360-delivery.png",
+    "confirmationDesktop": "public-form-success.png"
+  },
+  "limitations": [
+    "Direct provider search remains scoped to the loaded page; pagination is explicit.",
+    "No commercial data reuse or pickup permission is inferred.",
+    "Real positive Turnstile and physical mobile smoke tests require a separately authorized staging deployment."
+  ]
+}

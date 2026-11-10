@@ -45,7 +45,8 @@
     "test:browser:public": "node scripts/browser-public-check.mjs",
     "test:browser:demo": "node scripts/browser-demo-check.mjs",
     "catalog:workbook:check": "node scripts/catalog-workbook-check.mjs",
-    "test:browser:workbook": "node scripts/browser-workbook-check.mjs"
+    "test:browser:workbook": "node scripts/browser-workbook-check.mjs",
+    "test:browser:public-form": "node scripts/browser-public-form-check.mjs"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.14",

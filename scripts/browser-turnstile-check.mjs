@@ -1,3 +1,10 @@
+import {
+  chooseDeliveryMethod,
+  chooseAgency,
+  agencySearch,
+  agencyOption,
+  openAgencyFilters,
+} from './lib/public-form-browser.mjs';
 import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { defaultFulfillment } from '../shared/fulfillment.ts';
@@ -116,8 +123,8 @@ try {
     await page.goto(base + '/form/turnstile-test');
     await page.locator('[name=recipientName]').fill('Persona sintética');
     await page.locator('[name=phone]').fill('999222333');
-    await page.locator('[name=deliveryMethod]').selectOption('shalom');
-    await page.locator('[name=agencyId]').selectOption(agency.id);
+    await chooseDeliveryMethod(page, 'shalom');
+    await chooseAgency(page, agency.id);
     await page
       .getByRole('button', { name: 'Selecciona tu fecha de despacho', exact: true })
       .click();
@@ -133,7 +140,7 @@ try {
       { action: 'shipment', responseField: false, sitekey: 'synthetic-public-site-key' },
     );
     assert.equal(await page.locator('[name=cf-turnstile-response]').count(), 0);
-    const submit = page.getByRole('button', { name: 'Registrar envío', exact: true });
+    const submit = page.getByRole('button', { name: 'Agendar y ver resumen', exact: true });
     await submit.click();
     assert.equal(posts.length, 0, 'Sin token no debe enviarse el formulario.');
     await expect(

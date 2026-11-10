@@ -1,3 +1,10 @@
+import {
+  chooseDeliveryMethod,
+  chooseAgency,
+  agencySearch,
+  agencyOption,
+  openAgencyFilters,
+} from './lib/public-form-browser.mjs';
 import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
@@ -94,13 +101,14 @@ try {
       });
       await page.goto(base + '/form/browser-logistics');
       await page.locator('[name=recipientName]').waitFor();
-      await page.locator('[name=deliveryMethod]').selectOption(carrier);
+      await chooseDeliveryMethod(page, carrier);
       await expect(page.getByText('Hora de corte: 18:00', { exact: false })).toBeVisible();
-      await page.locator('[name=agencyId]').selectOption(agency.id);
-      await expect(page.locator('[name=district]')).toHaveValue(agency.district);
+      await chooseAgency(page, agency.id);
+      if (agency.district)
+        await expect(page.locator('.rn-agency-selected')).toContainText(agency.district);
       if (carrier === 'shalom')
         await expect(
-          page.getByText('El proveedor no informa un distrito fiable', { exact: false }),
+          page.getByText('Este punto no informa un distrito.', { exact: false }),
         ).toBeVisible();
       await page
         .getByRole('button', { name: 'Selecciona tu fecha de despacho', exact: true })
@@ -134,7 +142,7 @@ try {
       await page.locator('[name=recipientName]').fill('Cliente sintético UI');
       await page.locator('[name=phone]').fill('999222333');
       await page.locator('[name=privacyAccepted]').check();
-      await page.getByRole('button', { name: 'Registrar envío', exact: true }).click();
+      await page.getByRole('button', { name: 'Agendar y ver resumen', exact: true }).click();
       await page.getByText('RN-UI-SYNTHETIC', { exact: true }).waitFor();
       assert.equal(submitted.district, agency.district);
       assert.equal(submitted.carrierId, carrier);

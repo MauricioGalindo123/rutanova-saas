@@ -133,6 +133,7 @@ try {
         'browser-delivery-cost-check.mjs',
         'browser-csv-catalog-check.mjs',
         'browser-direct-logistics-check.mjs',
+        'browser-public-form-check.mjs',
         'browser-operations-check.mjs',
         'browser-workbook-check.mjs',
       ]) {

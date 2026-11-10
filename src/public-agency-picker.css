@@ -1,0 +1,282 @@
+.rn-agency-picker {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  outline: none;
+}
+.rn-agency-picker:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 4px;
+  border-radius: 10px;
+}
+.rn-agency-picker .rn-agency-search-field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.rn-agency-picker .rn-agency-search-field > label,
+.rn-agency-picker .rn-agency-filter > span {
+  font-weight: 650;
+  color: var(--ink);
+}
+.rn-agency-picker .rn-agency-search-control {
+  position: relative;
+  min-width: 0;
+}
+.rn-agency-picker .rn-agency-search-control > svg {
+  position: absolute;
+  top: 50%;
+  left: 13px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.rn-agency-picker .rn-agency-search-control > input {
+  min-height: 48px;
+  padding-left: 40px;
+  font-size: 16px;
+}
+.rn-agency-picker .rn-agency-hint,
+.rn-agency-picker .rn-agency-source {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rn-agency-picker .rn-agency-results {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--white);
+  min-width: 0;
+  overflow: hidden;
+}
+.rn-agency-picker .rn-agency-results-label {
+  color: var(--muted);
+  padding: 10px 13px;
+  font-size: 12px;
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+.rn-agency-picker .rn-agency-options {
+  max-height: 320px;
+  max-height: min(320px, 50dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-width: 0;
+  scrollbar-gutter: stable;
+}
+.rn-agency-picker .rn-agency-option {
+  display: flex;
+  gap: 10px;
+  padding: 13px;
+  min-height: 64px;
+  cursor: pointer;
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+  transition: background-color 120ms ease;
+}
+.rn-agency-picker .rn-agency-option:last-child {
+  border-bottom: 0;
+}
+.rn-agency-picker .rn-agency-option > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--orange-ink);
+}
+.rn-agency-picker .rn-agency-option > div,
+.rn-agency-picker .rn-agency-selected-info {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.rn-agency-picker .rn-agency-option strong,
+.rn-agency-picker .rn-agency-selected-info > strong {
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.rn-agency-picker .rn-agency-option span,
+.rn-agency-picker .rn-agency-option p,
+.rn-agency-picker .rn-agency-selected-info > span,
+.rn-agency-picker .rn-agency-selected-info > p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rn-agency-picker .rn-agency-option small,
+.rn-agency-picker .rn-agency-selected-info > small {
+  color: var(--orange-ink);
+  font-size: 12px;
+}
+.rn-agency-picker .rn-agency-option:hover,
+.rn-agency-picker .rn-agency-option[data-active='true'] {
+  background: var(--orange-soft);
+}
+.rn-agency-picker .rn-agency-selected {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  background: var(--white);
+}
+.rn-agency-picker .rn-agency-selected-mark {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  background: var(--orange-soft);
+  color: var(--orange-ink);
+  border-radius: 50%;
+}
+.rn-agency-picker .rn-agency-change {
+  grid-column: 2;
+  justify-self: start;
+}
+.rn-agency-picker button {
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--ink);
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.45;
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.rn-agency-picker button:hover:not(:disabled) {
+  border-color: var(--orange);
+  background: var(--orange-soft);
+}
+.rn-agency-picker button:focus-visible,
+.rn-agency-picker summary:focus-visible,
+.rn-agency-picker a:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 3px;
+}
+.rn-agency-picker button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.rn-agency-picker .rn-agency-status {
+  padding: 14px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.rn-agency-picker .rn-agency-load-error {
+  display: grid;
+  justify-items: start;
+}
+.rn-agency-picker .rn-agency-load-error p {
+  margin: 0;
+}
+.rn-agency-picker .rn-agency-pages {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 9px;
+  border-top: 1px solid var(--line);
+}
+.rn-agency-picker .rn-agency-pages > span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.rn-agency-picker .rn-agency-field-error {
+  margin: 0;
+  color: #b42318;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.rn-agency-picker .rn-agency-advanced {
+  border-top: 1px solid var(--line);
+  padding-top: 3px;
+  min-width: 0;
+}
+.rn-agency-picker .rn-agency-advanced > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  list-style: none;
+}
+.rn-agency-picker .rn-agency-advanced > summary::-webkit-details-marker {
+  display: none;
+}
+.rn-agency-picker .rn-agency-advanced[open] > summary {
+  color: var(--ink);
+}
+.rn-agency-picker .rn-agency-advanced-body {
+  display: grid;
+  gap: 12px;
+  padding: 5px 0 8px;
+}
+.rn-agency-picker .rn-agency-filter {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+}
+.rn-agency-picker .rn-agency-filter select {
+  min-height: 44px;
+  font-size: 14px;
+}
+.rn-agency-picker .rn-agency-nearby {
+  display: grid;
+  gap: 9px;
+  margin-top: 2px;
+}
+.rn-agency-picker .rn-agency-nearby-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rn-agency-picker .rn-agency-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.rn-agency-picker .rn-agency-source a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.rn-agency-picker .rn-agency-spin {
+  animation: rn-agency-rotate 900ms linear infinite;
+  flex: none;
+}
+@keyframes rn-agency-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rn-agency-picker .rn-agency-option {
+    transition: none;
+  }
+  .rn-agency-picker .rn-agency-spin {
+    animation: none;
+  }
+}

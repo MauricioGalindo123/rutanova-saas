@@ -1,3 +1,10 @@
+import {
+  chooseDeliveryMethod,
+  chooseAgency,
+  agencySearch,
+  agencyOption,
+  openAgencyFilters,
+} from './lib/public-form-browser.mjs';
 import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -329,7 +336,7 @@ async function publicBrand(owner, other, view, anonymous) {
     view === 'mobile' ? { width: 390, height: 844 } : { width: 1440, height: 1000 },
   );
   await page.goto(base + '/form/' + owner.tenant.slug);
-  await page.getByRole('heading', { name: owner.businessName, exact: true }).waitFor();
+  await page.locator('.pf-business-name').filter({ hasText: owner.businessName }).waitFor();
   const logo = page.getByRole('img', { name: 'Logo de ' + owner.businessName, exact: true });
   await expect(logo).toBeVisible();
   await expect(logo).toHaveAttribute('src', '/api/logos/' + owner.tenant.id);
@@ -345,7 +352,7 @@ async function publicBrand(owner, other, view, anonymous) {
       !text.includes(other.publicEmail) &&
       !text.includes(owner.email),
   );
-  await page.locator('[name=deliveryMethod]').selectOption('delivery');
+  await chooseDeliveryMethod(page, 'delivery');
   await expect(
     page.getByText(
       'Costo de delivery por confirmar. El negocio te informará el costo de entrega según tu dirección.',
