@@ -85,6 +85,7 @@ export interface Agency {
   locality?: string;
   latitude?: number | null;
   longitude?: number | null;
+  distanceKm?: number | null;
   services?: Record<string, boolean>;
   syncedAt?: string | null;
   upstreamSyncedAt?: string | null;

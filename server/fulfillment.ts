@@ -284,6 +284,29 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
       );
     return c.json(await agencyPage(c, JSON.parse(tenant.enabled_carriers), false, true));
   });
+  app.post('/api/public/:slug/agencies/nearby', async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    await rateLimit(c, 'public-catalog-nearby', 60, 60);
+    if (directMode(c.env))
+      fail(
+        422,
+        'La cercanía está disponible para el catálogo local autorizado.',
+        'DIRECT_GEO_DISABLED',
+      );
+    const origin = await body(
+      c,
+      z
+        .object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) })
+        .strict(),
+    );
+    const tenant = await c.env.DB.prepare(
+      'SELECT id,enabled_carriers FROM tenants WHERE slug=? AND active=1',
+    )
+      .bind(c.req.param('slug'))
+      .first<{ id: string; enabled_carriers: string }>();
+    if (!tenant) fail(404, 'El formulario no está disponible.');
+    return c.json(await agencyPage(c, JSON.parse(tenant.enabled_carriers), false, true, origin));
+  });
   app.post('/api/public/:slug/shipments', async (c) => {
     const tenant = await c.env.DB.prepare('SELECT * FROM tenants WHERE slug=? AND active=1')
       .bind(c.req.param('slug'))

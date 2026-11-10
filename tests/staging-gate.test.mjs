@@ -90,3 +90,33 @@ test('respuestas autorizadas conservan cookies y cuerpo, pero nunca caché públ
   assert.match(response.headers.get('cache-control'), /no-store/);
   assert.match(response.headers.get('vary'), /Authorization/);
 });
+
+test('geolocalización sólo se permite en documentos del formulario tras el gate; APIs/admin y errores siguen bloqueados', () => {
+  for (const path of [
+    '/',
+    '/login',
+    '/app',
+    '/api/public/synthetic/agencies',
+    '/form/encoded%2Fother',
+  ]) {
+    const response = privateStagingResponse(
+      new Response('private', { headers: { 'Content-Type': 'text/html' } }),
+      env,
+      new Request('https://rutanova-staging.tiendamm.workers.dev' + path),
+    );
+    assert.match(response.headers.get('Permissions-Policy'), /geolocation=\(\)/);
+  }
+  const form = privateStagingResponse(
+    new Response('<html></html>', { headers: { 'Content-Type': 'text/html;charset=utf-8' } }),
+    env,
+    new Request('https://rutanova-staging.tiendamm.workers.dev/form/synthetic'),
+  );
+  assert.match(form.headers.get('Permissions-Policy'), /geolocation=\(self\)/);
+  assert.match(form.headers.get('Cache-Control'), /no-store/);
+  const denied = privateStagingResponse(
+    new Response('denied', { status: 401, headers: { 'Content-Type': 'text/html' } }),
+    env,
+    new Request('https://rutanova-staging.tiendamm.workers.dev/form/synthetic'),
+  );
+  assert.match(denied.headers.get('Permissions-Policy'), /geolocation=\(\)/);
+});

@@ -1,0 +1,372 @@
+{
+  "date": "2026-11-10",
+  "timezone": "America/Lima",
+  "source": {
+    "filename": "RutaNova_Agencias_Shalom_Marvisur_2026-11-07(1).xlsx",
+    "cutDate": "2026-11-07",
+    "sha256": "d68dd7a2997b1fc9e1949cb534478e5e57744969b2840d55b444551533a2a887",
+    "originalUnchanged": true,
+    "sourceOnly": "user supplied workbook; no agency recollection or Tracking calls"
+  },
+  "actualWorkbook": {
+    "records": 760,
+    "uniqueIds": 760,
+    "duplicates": 0,
+    "published": 704,
+    "unpublished": 56,
+    "suggestedPickup": 680,
+    "candidatesWithoutSourceReview": 676,
+    "allInactive": 760,
+    "publiclyEnabled": 0,
+    "requiresReviewIncludingUnpublished": 66,
+    "requiresReviewPublished": 10,
+    "byCarrier": [
+      {
+        "carrierId": "shalom",
+        "records": 565,
+        "published": 509,
+        "unpublished": 56,
+        "suggested": 499,
+        "requiresReview": 62,
+        "candidateDestinations": 499
+      },
+      {
+        "carrierId": "marvisur",
+        "records": 195,
+        "published": 195,
+        "unpublished": 0,
+        "suggested": 181,
+        "requiresReview": 4,
+        "candidateDestinations": 177
+      }
+    ],
+    "unresolvedSuggestedMarvisur": [
+      "marvisur_9",
+      "marvisur_18",
+      "marvisur_25",
+      "marvisur_198"
+    ],
+    "unknownCoordinatePairs": 20,
+    "completePublishedLocations": 704,
+    "validCoordinatePairs": 740,
+    "completeAddressAndGeography": 759,
+    "guideFormulasNotExecuted": 6
+  },
+  "localActualImport": {
+    "engine": "Node SQLite isolated private rehearsal using existing CSV import engine",
+    "imported": 760,
+    "isDemo": false,
+    "quarantine": true,
+    "activeRealRecords": 0,
+    "licenseReferencesInvented": 0,
+    "reimportIdempotent": true,
+    "foreignKeyViolations": 0,
+    "metadataChecks": {
+      "recordsChecked": 760,
+      "sourceFieldsChecked": 35720,
+      "all47FieldsPreserved": true,
+      "coordinatesNullZeroPreserved": true,
+      "allInactive": true,
+      "allVerificationPending": true,
+      "licenseReferencesNull": true,
+      "sourceValuesPrinted": false
+    }
+  },
+  "tests": {
+    "node": {
+      "completedAt": "2026-11-07T16:34:12.995Z",
+      "tests": 257,
+      "passed": 257,
+      "failed": 0,
+      "skipped": 0,
+      "previous": 240,
+      "added": 17
+    },
+    "realLocalWorkerAndD1SyntheticWorkbook": {
+      "passed": true,
+      "records": 760,
+      "sourceDataSynthetic": true,
+      "permissions": true,
+      "selectionAndRegistrationBothCarriers": true,
+      "disabledAndReviewRejected": true,
+      "tenantIsolation": true
+    },
+    "interfaceFixtures": {
+      "localOnly": true,
+      "explicitUiFixtures": true,
+      "actualWorkbookImportedByThisRunner": false,
+      "requiresSeparateBackendImportVerification": true,
+      "nonPersistentContexts": true,
+      "realLocationUsed": false,
+      "browserGeolocationEmulated": true,
+      "realProviderRequests": 0,
+      "realMessagesSent": 0,
+      "realMobileDevice": false,
+      "cases": [
+        {
+          "view": "desktop",
+          "manualSearch": true,
+          "explicitLocationOnly": true,
+          "neighborDistrictIncluded": true,
+          "straightLineDistance": true,
+          "agencyGeographyRegistered": true,
+          "noLocationStorage": true,
+          "noOverflow": true
+        },
+        {
+          "view": "desktop",
+          "deniedLocationManualFallback": true,
+          "lateCallbackAfterClearIgnored": true
+        },
+        {
+          "view": "desktop",
+          "excelUpload": true,
+          "licenseRequired": true,
+          "quarantineExplicit": true,
+          "sourceCountsPreserved": true,
+          "zeroPublished": true,
+          "confirmationDigestRevision": true,
+          "noOverflow": true
+        },
+        {
+          "view": "mobile",
+          "manualSearch": true,
+          "explicitLocationOnly": true,
+          "neighborDistrictIncluded": true,
+          "straightLineDistance": true,
+          "agencyGeographyRegistered": true,
+          "noLocationStorage": true,
+          "noOverflow": true
+        },
+        {
+          "view": "mobile",
+          "deniedLocationManualFallback": true,
+          "lateCallbackAfterClearIgnored": true
+        },
+        {
+          "view": "mobile",
+          "excelUpload": true,
+          "licenseRequired": true,
+          "quarantineExplicit": true,
+          "sourceCountsPreserved": true,
+          "zeroPublished": true,
+          "confirmationDigestRevision": true,
+          "noOverflow": true
+        }
+      ],
+      "passed": true
+    },
+    "fullBrowserFinal": {
+      "scope": "full",
+      "localOnly": true,
+      "remoteServicesCreated": false,
+      "realEmailsSent": 0,
+      "checks": {
+        "browser-check.mjs": "passed",
+        "browser-logistics-check.mjs": "passed",
+        "browser-turnstile-check.mjs": "passed",
+        "browser-delivery-cost-check.mjs": "passed",
+        "browser-csv-catalog-check.mjs": "passed",
+        "browser-direct-logistics-check.mjs": "passed",
+        "browser-operations-check.mjs": "passed",
+        "browser-workbook-check.mjs": "passed"
+      },
+      "passed": true,
+      "completedAt": "2026-11-10T16:17:31.449Z"
+    },
+    "clockFixture": {
+      "calendarApplicationLogicChanged": false,
+      "serverResponseLatencyDiagnosed": true,
+      "cutoffAssertionOffsetMs": 4000,
+      "exactBoundaryVerifiedByUnitTests": true
+    },
+    "physicalMobileVerified": false,
+    "realBrowserGeolocationVerified": false,
+    "realPositiveTurnstileNotRetested": true,
+    "initialBoardLoad": {
+      "waitForExpectedRecordsMs": 30000,
+      "expectedRecordsUnchanged": 6,
+      "subsequentAssertionsUnchanged": true,
+      "notAPerformanceBenchmark": true,
+      "passed": true
+    }
+  },
+  "builds": {
+    "applicationDryRun": "passed",
+    "stagingDryRun": "passed",
+    "demo": "passed",
+    "landing": "passed; unchanged public source graph",
+    "typecheck": "passed"
+  },
+  "privacy": {
+    "buyerCoordinates": "memory and same-origin POST body only; no URL, storage, orders or audit persistence",
+    "distance": "Haversine approximate straight line; not road distance",
+    "neighborsIncluded": true,
+    "globalOrderingBeforePagination": true,
+    "candidateLimit": 2000,
+    "unknownCoordinatesLast": true,
+    "locationOptional": true
+  },
+  "security": {
+    "superadminOnlyImport": true,
+    "buyerCannotUpdateCatalog": true,
+    "licenseGateFailClosed": true,
+    "quarantineProductionBlocked": true,
+    "quarantineLocalOptIn": true,
+    "csvLegacyPreservesWorkbookExclusions": true,
+    "internalCsvExtraOptionBypassFixed": true,
+    "actualWorkbookRowsAndBackupsExcludedFromGit": true,
+    "knownDependencyVulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    },
+    "secretScan": {
+      "filesScanned": 314,
+      "stagedFiles": 33,
+      "privateValuesChecked": 9,
+      "privateFiles": [
+        {
+          "file": ".dev.vars",
+          "ignored": true,
+          "tracked": false
+        },
+        {
+          "file": ".dev.vars.staging",
+          "ignored": true,
+          "tracked": false
+        }
+      ],
+      "findings": [],
+      "safe": true,
+      "valuesPrinted": false
+    },
+    "historyScan": {
+      "safe": true,
+      "commits": 24,
+      "uniqueBlobs": 422
+    },
+    "realCatalogContentScan": {
+      "sourceWorkbookUnchanged": true,
+      "modifiedVersionableFilesChecked": 32,
+      "fullSourceAddressesChecked": 750,
+      "matchingPaths": [],
+      "rawSourceRowsPrinted": false
+    }
+  },
+  "migrations": {
+    "remoteApplied": [],
+    "remoteLedgerLastVerifiedAt": "2026-11-07T16:13:11.481Z",
+    "remoteLedgerAtLastCheck": [
+      "0001_schema.sql",
+      "0002_demo.sql",
+      "0003_invariants.sql",
+      "0004_fulfillment.sql",
+      "0005_hardening.sql",
+      "0006_operations.sql",
+      "0007_logistics_catalog.sql",
+      "0008_staging_logo_storage.sql"
+    ],
+    "pending": [
+      "0009_csv_catalog.sql",
+      "0010_tracking_direct.sql",
+      "0011_operations.sql",
+      "0012_agency_workbook.sql"
+    ],
+    "requiresFreshLedgerSchemaAndTargetCheck": true,
+    "requiresExplicitApproval": true,
+    "localRestoreUpgradePassed": true,
+    "localForeignKeyViolations": 0
+  },
+  "backup": {
+    "createdAt": "2026-11-07T16:41:25.154Z",
+    "privateExportCreated": true,
+    "backupBytes": 30347,
+    "backupSha256": "959ceb7347f2379ba9654bb8073353e340e1c2b7f3a28ea8302f77773346e386",
+    "restoreTestedLocally": true,
+    "allExistingTablesAndFieldsPreserved": true,
+    "remoteRestoreExecuted": false,
+    "needsFreshBackupBeforeRemoteChange": true
+  },
+  "remote": {
+    "lastCheckedAt": "2026-11-07T16:13:11.481Z",
+    "target": {
+      "account": "55dfd9d16af8272ce9a973331b648c83",
+      "db": "rutanova-staging-db",
+      "id": "6d0ef446-60bf-4528-b14e-8b6d16dbcfd1"
+    },
+    "lastActiveVersion": "a36b2546-ccf2-4401-8d2c-ab5c12f95ac4",
+    "workersDeployed": [],
+    "activeTrafficChangedByThisTask": false,
+    "newResources": [],
+    "remoteCatalogImported": false,
+    "cronEnabledByThisTask": false,
+    "retentionMode": "dry-run",
+    "r2Activated": false,
+    "paidServicesActivated": false,
+    "trackingRequests": 0,
+    "mAndMResourcesModified": false
+  },
+  "authorization": {
+    "commercialReuseConfirmed": false,
+    "persistentRemoteStorageApproved": false,
+    "csvCatalogLicenseConfigured": false,
+    "required": "sufficient documentary grants per carrier for storage, commercial display, updates and historical selection retention; resolve source reviews; explicit migration and staging traffic approval",
+    "providerSourcesFromWorkbook": [
+      "https://shalom.com.pe/agencias",
+      "https://expresomarvisur.com/sucursales"
+    ]
+  },
+  "preservation": {
+    "src/Landing.tsx": {
+      "sha256": "0b51ba73272b8ad834fb56c9d1e5811a68649d2c1417bde60eaa7af6f3c233b7",
+      "unchangedFromBaseline": true
+    },
+    "src/styles.css": {
+      "sha256": "42c330906e38818c65f6fdcb70bef0dfa2deada52cc6e8e738ab0c7719fbf3c7",
+      "unchangedFromBaseline": true
+    },
+    "public/rutanova-mapa-integrado.webp": {
+      "sha256": "4369c90428ca3f3d6f1ce4ad1cb1addfd9a78d1c691d39597d09c045e86308da",
+      "unchangedFromBaseline": true
+    },
+    "wrangler.staging.json": {
+      "sha256": "429b4023637e755835890c9bf18c64e5eb03fa0cf30128ae08454dd96f033531",
+      "unchangedFromBaseline": true
+    },
+    "migrations/0009_csv_catalog.sql": {
+      "sha256": "568b24eecf606b1d2ca70266b0f4b77cf3c4759dd9239e918870401b282a7858",
+      "unchangedFromBaseline": true
+    },
+    "migrations/0010_tracking_direct.sql": {
+      "sha256": "df6ed59cdad03e7008af33776a9a2c1d3007e3adc5a0e904535788d1c8262349",
+      "unchangedFromBaseline": true
+    },
+    "migrations/0011_operations.sql": {
+      "sha256": "2dcb531581e9e2d053f6538d61fe1f079af9d446b66c67df237f71e6783b164a",
+      "unchangedFromBaseline": true
+    },
+    "package-lock.json": {
+      "sha256": "46b9876b9e4e1664f5bf8724c9e72b6a5bcd1ec1fb48f1d6f9f7601f08177a07",
+      "unchangedFromBaseline": true
+    }
+  },
+  "git": {
+    "branch": "develop",
+    "baseCommit": "c24cc86c5f908faead985f334d5075416181da44",
+    "forcePush": false,
+    "rawRealCatalogPublished": false,
+    "publishResult": "communicated with final commit URL after safe index scan",
+    "reviewedFiles": 33,
+    "repository": "MauricioGalindo123/rutanova-saas"
+  },
+  "limitations": [
+    "local batch does not certify Workers Free CPU budget",
+    "physical device and live hostname verification pending",
+    "commercial catalog not enabled",
+    "remote state must be refreshed before any authorized change"
+  ]
+}

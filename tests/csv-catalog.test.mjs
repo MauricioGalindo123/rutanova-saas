@@ -133,7 +133,7 @@ test('CSV rechaza fórmulas, cabeceras/fechas/coordenadas/UTF8/comillas y datos 
   assert.throws(() =>
     analyzeCatalogCsv(
       csv(
-        Array.from({ length: 501 }, (_, i) =>
+        Array.from({ length: 1001 }, (_, i) =>
           record({
             id_agencia: 'row-' + i,
             nombre_agencia: 'DEMO ' + i,
@@ -467,6 +467,46 @@ test('nombres y direcciones iguales en ubicaciones distintas mantienen agencias 
         .n,
       2,
     );
+  } finally {
+    f.db.close();
+  }
+});
+
+test('CSV ignora propiedades runtime de cuarentena y no permite omitir licencia en producción', async () => {
+  const f = fixture();
+  try {
+    f.env.ENVIRONMENT = 'production';
+    const options = {
+      csv: csv([
+        record({
+          nombre_agencia: 'Agencia sintética de prueba',
+          url_fuente: 'https://shalom.com.pe/agencias',
+        }),
+      ]),
+      isDemo: false,
+      dryRun: true,
+      quarantine: true,
+      requestUrl: 'http://127.0.0.1:8999',
+    };
+    const p = await importCatalogCsv(f.env, 'operator', options);
+    assert.equal(p.quarantine, false);
+    assert.equal(p.canImport, false);
+    assert.deepEqual(p.missingLicenses, ['shalom']);
+    await assert.rejects(
+      importCatalogCsv(f.env, 'operator', {
+        ...options,
+        dryRun: false,
+        confirm: true,
+        revision: p.revision,
+        expectedDigest: p.digest,
+      }),
+      { code: 'CSV_LICENSE_REQUIRED' },
+    );
+    assert.equal(
+      f.db.prepare("SELECT count(*) n FROM agencies WHERE external_provider='manual-csv'").get().n,
+      0,
+    );
+    assert.equal(f.db.prepare('SELECT count(*) n FROM catalog_csv_imports').get().n, 0);
   } finally {
     f.db.close();
   }

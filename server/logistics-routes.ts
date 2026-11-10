@@ -1,5 +1,10 @@
 import { directLogisticsStatus } from './direct-logistics.ts';
-import { importCatalogCsv, csvCatalogStatus } from './csv-catalog.ts';
+import {
+  importCatalogCsv,
+  importCatalogWorkbook,
+  workbookQuarantineAvailable,
+  csvCatalogStatus,
+} from './csv-catalog.ts';
 import { CatalogCsvError } from '../shared/catalog-csv';
 import type { Hono } from 'hono';
 import { z } from 'zod';
@@ -30,7 +35,93 @@ export function registerLogistics(app: Hono<AppEnvironment>) {
   });
   app.get('/api/admin/logistics/csv', async (c) => {
     await superadmin(c);
-    return c.json(await csvCatalogStatus(c.env));
+    return c.json({
+      ...(await csvCatalogStatus(c.env)),
+      quarantineAvailable: workbookQuarantineAvailable(c.env, c.req.url),
+      quarantineAllowed: workbookQuarantineAvailable(c.env, c.req.url),
+    });
+  });
+  app.post('/api/admin/logistics/import-workbook', async (c) => {
+    const actor = await superadmin(c);
+    await rateLimit(c, 'catalog-workbook-import', 10, 60);
+    if (!/^multipart\/form-data(?:\s*;|$)/i.test(c.req.header('content-type') || ''))
+      fail(415, 'Se requiere un archivo Excel multipart.');
+    let form: FormData;
+    try {
+      form = await c.req.formData();
+    } catch {
+      fail(422, 'Formulario multipart inválido.');
+    }
+    const allowed = [
+      'file',
+      'isDemo',
+      'dryRun',
+      'confirm',
+      'quarantine',
+      'revision',
+      'expectedDigest',
+    ];
+    for (const key of new Set(form.keys()))
+      if (!allowed.includes(key) || form.getAll(key).length !== 1)
+        fail(422, 'Campos desconocidos o repetidos.');
+    const file = form.get('file');
+    if (
+      !(file instanceof File) ||
+      !file.size ||
+      file.size > 2 * 1024 * 1024 ||
+      !file.name.toLowerCase().endsWith('.xlsx') ||
+      ![
+        '',
+        'application/octet-stream',
+        'application/zip',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      ].includes(file.type)
+    )
+      fail(422, 'Adjunta un Excel .xlsx de hasta 2 MB.');
+    const flag = (name: string, fallback: boolean) => {
+      const value = form.get(name);
+      if (value === null) return fallback;
+      if (value !== 'true' && value !== 'false') fail(422, 'Indicador inválido: ' + name + '.');
+      return value === 'true';
+    };
+    const revision = form.get('revision'),
+      expectedDigest = form.get('expectedDigest');
+    if (revision !== null && (typeof revision !== 'string' || !/^\d{1,9}$/.test(revision)))
+      fail(422, 'Revisión inválida.');
+    if (
+      expectedDigest !== null &&
+      (typeof expectedDigest !== 'string' || !/^[a-f0-9]{64}$/.test(expectedDigest))
+    )
+      fail(422, 'Huella inválida.');
+    try {
+      const result = await importCatalogWorkbook(
+        c.env,
+        actor.user.id,
+        new Uint8Array(await file.arrayBuffer()),
+        {
+          isDemo: flag('isDemo', false),
+          dryRun: flag('dryRun', true),
+          confirm: flag('confirm', false),
+          quarantine: flag('quarantine', false),
+          revision: revision === null ? undefined : Number(revision),
+          expectedDigest: expectedDigest === null ? undefined : String(expectedDigest),
+          requestUrl: c.req.url,
+        },
+      );
+      return c.json(result, result.applied ? 201 : 200);
+    } catch (error) {
+      if (error instanceof CatalogCsvError)
+        fail(
+          error.code === 'CSV_REVISION_CONFLICT'
+            ? 409
+            : ['CSV_LICENSE_REQUIRED', 'WORKBOOK_QUARANTINE_FORBIDDEN'].includes(error.code)
+              ? 403
+              : 422,
+          (error.row ? 'Fila ' + error.row + ': ' : '') + error.message,
+          error.code,
+        );
+      throw error;
+    }
   });
   app.post('/api/admin/logistics/import-csv', async (c) => {
     const actor = await superadmin(c);

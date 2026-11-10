@@ -1,3 +1,8 @@
+import { rankAgenciesByDistance, validCoordinates, type Coordinates } from '../shared/proximity.ts';
+import { HTTPException } from 'hono/http-exception';
+function proximityFailure(status: 422 | 503, message: string, code: string): never {
+  throw new HTTPException(status, { res: Response.json({ error: message, code }, { status }) });
+}
 import { trackingPickupVisibility } from './logistics.ts';
 import { csvPublicVisibility } from './csv-catalog.ts';
 import type { Env } from './types';
@@ -27,6 +32,20 @@ export async function getCarriers(env: Env, enabled?: string[], includeInactive 
     .all<{ id: string; name: string; active: number }>();
   return rows.results.map((row) => ({ ...row, active: Boolean(row.active) }));
 }
+function searchable(column: string): string {
+  let expression = column;
+  for (const [letters, replacement] of [
+    ['áÁ', 'a'],
+    ['éÉ', 'e'],
+    ['íÍ', 'i'],
+    ['óÓ', 'o'],
+    ['úÚüÜ', 'u'],
+    ['ñÑ', 'n'],
+  ])
+    for (const letter of letters)
+      expression = 'replace(' + expression + ", '" + letter + "', '" + replacement + "')";
+  return 'lower(' + expression + ')';
+}
 const selection =
   'SELECT a.id,a.carrier_id AS carrierId,a.name,a.department,a.province,a.district,a.address,a.active,a.is_demo AS isDemo,a.source,a.updated_at AS updatedAt,a.external_provider AS externalProvider,a.external_id AS externalId,a.locality,a.latitude,a.longitude,a.services,a.synced_at AS syncedAt,a.upstream_synced_at AS upstreamSyncedAt,a.source_url AS sourceUrl,a.consulted_at AS consultedAt,a.agency_reference AS reference,a.catalog_verification AS verificationStatus,a.operational_status AS operationalStatus FROM agencies a JOIN carriers c ON c.id=a.carrier_id';
 export async function agencyPage(
@@ -34,7 +53,10 @@ export async function agencyPage(
   enabled?: string[],
   includeInactive = false,
   facets = false,
+  proximity?: Coordinates,
 ) {
+  if (proximity && !validCoordinates(proximity.latitude, proximity.longitude))
+    proximityFailure(422, 'La ubicación no es válida.', 'GEO_COORDINATES_INVALID');
   const carrierId = (c.req.query('carrierId') || '').trim().slice(0, 80);
   const department = (c.req.query('department') || '').trim().slice(0, 100);
   const province = (c.req.query('province') || '').trim().slice(0, 100);
@@ -70,23 +92,35 @@ export async function agencyPage(
     ['province', province],
     ['district', district],
   ])
-    if (value) {
+    if (value && !proximity) {
       clauses.push(`a.${column}=?`);
       values.push(value);
     }
   if (q) {
     clauses.push(
-      '(instr(lower(a.name),lower(?))>0 OR instr(lower(a.address),lower(?))>0 OR instr(lower(a.department),lower(?))>0 OR instr(lower(a.province),lower(?))>0 OR instr(lower(a.district),lower(?))>0 OR instr(lower(a.locality),lower(?))>0)',
+      '(' +
+        ['a.name', 'a.address', 'a.department', 'a.province', 'a.district', 'a.locality']
+          .map((column) => 'instr(' + searchable(column) + ',?)>0')
+          .join(' OR ') +
+        ')',
     );
-    values.push(q, q, q, q, q, q);
+    const folded = q.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    values.push(folded, folded, folded, folded, folded, folded);
   }
   if (facets && (!carrierId || (!browse && (!department || !province || !district))))
     clauses.push('0=1');
   const where = clauses.join(' AND ');
+  // Bound the complete authorized candidate set, then rank it before slicing a page.
+  const proximityLimit = 2000;
   const queries = [
-    c.env.DB.prepare(
-      `${selection} WHERE ${where} ORDER BY a.department,a.province,a.district,a.name,a.id LIMIT ? OFFSET ?`,
-    ).bind(...values, pageSize, (page - 1) * pageSize),
+    proximity
+      ? c.env.DB.prepare(`${selection} WHERE ${where} ORDER BY a.id LIMIT ?`).bind(
+          ...values,
+          proximityLimit + 1,
+        )
+      : c.env.DB.prepare(
+          `${selection} WHERE ${where} ORDER BY a.department,a.province,a.district,a.name,a.id LIMIT ? OFFSET ?`,
+        ).bind(...values, pageSize, (page - 1) * pageSize),
     c.env.DB.prepare(
       `SELECT count(*) AS total FROM agencies a JOIN carriers c ON c.id=a.carrier_id WHERE ${where}`,
     ).bind(...values),
@@ -115,14 +149,39 @@ export async function agencyPage(
       ).bind(...facetValues),
     );
   const result = await c.env.DB.batch<Record<string, unknown>>(queries);
+  const total = Number(result[1].results[0]?.total || 0);
+  if (proximity && total > proximityLimit)
+    proximityFailure(
+      503,
+      'Hay demasiadas agencias para ordenar. Elige un transportista o afina la búsqueda.',
+      'GEO_DATASET_LIMIT',
+    );
+  const ranked = proximity
+    ? rankAgenciesByDistance(
+        result[0].results as (Record<string, unknown> & { id: unknown; name: unknown })[],
+        proximity,
+      )
+    : null;
+  const pageRows = ranked
+    ? ranked.slice((page - 1) * pageSize, page * pageSize)
+    : result[0].results;
   return {
-    agencies: result[0].results.map((row) => ({
+    agencies: pageRows.map((row) => ({
       ...row,
       services: JSON.parse(String(row.services || '{}')) as Record<string, boolean>,
       active: Boolean(row.active),
       isDemo: Boolean(row.isDemo),
     })),
-    total: Number(result[1].results[0]?.total || 0),
+    total,
+    ...(ranked
+      ? {
+          proximity: {
+            mode: 'straight-line',
+            filtersExpanded: true,
+            coordinatesMissing: ranked.filter((row) => row.distanceKm === null).length,
+          },
+        }
+      : {}),
     page,
     pageSize,
     ...(facets && carrierId

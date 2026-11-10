@@ -80,3 +80,8 @@ Modo directo local 06/11/2026: implementado cliente existente + paginación20 + 
 ## Landing pública, demo y seguridad — 07/11/2026
 
 Implementación local aislada y cinco mejoras conservadas. 240/240 pruebas, siete suites de aplicación y recorridos públicos/demo en escritorio/móvil emulado aprobados; builds/dry-runs correctos. Corregidos límites reales XLSX, carrera de logos y controles de autenticación/correo/sesiones. Sin publicación ni SQL remoto; staging conserva protección total, cron apagado y retención dry-run. Facturación devuelve403; confirmar Free y elegir destino/cuenta exclusiva antes de autorización de recursos/tráfico. Informe docs/PUBLIC_SECURITY_IMPLEMENTATION_2026-11-07.md y JSON adjunto.
+
+
+## Catálogo Excel y cercanía — 10/11/2026
+
+Integración local del Excel del 07/11:760 registros (565 Shalom/195 Marvisur),676 candidatas tras excluir cuatro observadas, todos inactivos en cuarentena sin licencia ficticia. Cotejo de 47 campos×760 y reimportación idempotente. Importador CSV reutilizado; XLSX y nuevo 0012 aditivo, geolocalización opcional/Haversine global con vecinos.257/257 pruebas Node y ocho suites conjuntas de navegador aprobadas; Worker/D1 local con datos sintéticos. Respaldo D1 por lectura del 07/11 y restauración/upgrade 0009–0012 locales aprobados; nada aplicado a remoto ni desplegado. Permisos comerciales, aprobación de migraciones y tráfico siguen pendientes. Informe docs/CATALOG_WORKBOOK_IMPLEMENTATION_2026-11-10.md.

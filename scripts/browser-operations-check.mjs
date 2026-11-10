@@ -409,7 +409,9 @@ try {
   await page.goto(base + '/app/envios');
   await page.getByRole('button', { name: 'Tablero', exact: true }).click();
   const cards = page.locator('.rn-shipment-card');
-  await expect(cards).toHaveCount(6);
+  // Initial local D1/board loading can exceed the default assertion timeout on Windows.
+  // Keep the expected records and every subsequent interaction assertion unchanged.
+  await expect(cards).toHaveCount(6, { timeout: 30000 });
   await page.getByLabel('Filtrar por transportista', { exact: true }).selectOption('shalom');
   await expect(cards).toHaveCount(2);
   await page.getByLabel('Filtrar por transportista', { exact: true }).selectOption('');

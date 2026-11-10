@@ -94,8 +94,8 @@ export function parseCatalogCsv(text: string): string[][] {
     cell();
     if (row.some((v) => v.trim())) rows.push(row);
     row = [];
-    if (rows.length > 501)
-      throw new CatalogCsvError('CSV_ROW_LIMIT', 'Importa hasta 500 agencias por archivo.');
+    if (rows.length > 1001)
+      throw new CatalogCsvError('CSV_ROW_LIMIT', 'Importa hasta 1000 agencias por archivo.');
   }
   for (let i = 0; i < input.length; i++) {
     const c = input[i];

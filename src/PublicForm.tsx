@@ -40,6 +40,7 @@ interface PublicAgencies {
   provinces: string[];
   districts: string[];
   catalog?: { lastSyncedAt?: string | null; filterScope?: 'page'; providerTotal?: number };
+  proximity?: { mode: 'straight-line'; filtersExpanded: boolean; coordinatesMissing: number };
 }
 interface PublicData {
   logisticsMode?: 'direct-synthetic' | 'direct-live';
@@ -59,6 +60,66 @@ interface PublicData {
   carriers: Carrier[];
   agencies: Agency[];
   submissionProtection: SubmissionProtection;
+}
+interface NearbyPosition {
+  latitude: number;
+  longitude: number;
+  scope: string;
+}
+function useNearbyAgencyDirectory(path: string | null, position: NearbyPosition | null) {
+  const [result, setResult] = useState<{ key: string; data: PublicAgencies } | null>(null);
+  const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
+  const [settledKey, setSettledKey] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const latitude = position?.latitude;
+  const longitude = position?.longitude;
+  // The request identity is memory-only; browser coordinates never enter a URL or storage.
+  const key =
+    path && latitude !== undefined && longitude !== undefined
+      ? path + '|' + latitude + '|' + longitude
+      : null;
+  useEffect(() => {
+    if (!path || !key || latitude === undefined || longitude === undefined) {
+      setResult(null);
+      setFailure(null);
+      setSettledKey(null);
+      setPending(false);
+      return;
+    }
+    let alive = true;
+    const controller = new AbortController();
+    setPending(true);
+    setFailure(null);
+    api<PublicAgencies>(path, {
+      method: 'POST',
+      body: json({ latitude, longitude }),
+      signal: controller.signal,
+      cache: 'no-store',
+    })
+      .then((data) => {
+        if (alive) setResult({ key, data });
+      })
+      .catch((error: Error) => {
+        if (alive && error.name !== 'AbortError') setFailure({ key, message: error.message });
+      })
+      .finally(() => {
+        if (alive) {
+          setSettledKey(key);
+          setPending(false);
+        }
+      });
+    return () => {
+      alive = false;
+      controller.abort();
+    };
+  }, [path, key, latitude, longitude, attempt]);
+  return {
+    data: key && result?.key === key ? result.data : null,
+    error: key && failure?.key === key ? failure.message : '',
+    loading: !!key && (pending || settledKey !== key),
+    reload: () => setAttempt((value) => value + 1),
+  };
 }
 const emptyLocation = { department: '', province: '', district: '', carrierId: '', agencyId: '' };
 function storedReference(key: string): string {
@@ -115,6 +176,18 @@ export default function PublicForm({
   const debouncedAgencySearch = useDebouncedValue(agencySearch);
   const [agencyPage, setAgencyPage] = useState(1);
   const [selectedAgency, setSelectedAgency] = useState<Agency | null>(null);
+  const [nearbyPosition, setNearbyPosition] = useState<NearbyPosition | null>(null);
+  const [geolocationPending, setGeolocationPending] = useState(false);
+  const [geolocationError, setGeolocationError] = useState('');
+  const geolocationAttempt = useRef(0);
+  const geolocationScope = useRef('');
+  geolocationScope.current = storageKey + ':' + method;
+  useEffect(
+    () => () => {
+      geolocationAttempt.current++;
+    },
+    [],
+  );
   const [confirmation, setConfirmation] = useState(() => storedReference(storageKey));
   const [confirmationDelivery, setConfirmationDelivery] = useState(() =>
     storedDelivery(storageKey),
@@ -126,6 +199,10 @@ export default function PublicForm({
     setConfirmation(storedReference(storageKey));
     setConfirmationDelivery(storedDelivery(storageKey));
     setSummary(null);
+    geolocationAttempt.current++;
+    setNearbyPosition(null);
+    setGeolocationPending(false);
+    setGeolocationError('');
     setLocation(emptyLocation);
     setMethod('');
     setScheduledDate('');
@@ -172,6 +249,8 @@ export default function PublicForm({
   const isDirectMode =
     ['shalom', 'marvisur'].includes(method) &&
     (data?.logisticsMode === 'direct-synthetic' || data?.logisticsMode === 'direct-live');
+  const canUseNearby = !!method && !isDelivery && !isDirectMode && !demoMode;
+  const nearbyActive = canUseNearby && nearbyPosition?.scope === geolocationScope.current;
   const requestedPageSize = isDirectMode ? 20 : 50;
   const agencyQuery = new URLSearchParams({
     browse: '1',
@@ -187,13 +266,98 @@ export default function PublicForm({
     page: String(agencyPage),
     pageSize: String(requestedPageSize),
   });
-  const directory = useLoad<PublicAgencies>(
-    method && !isDelivery && (isDirectMode || agencySearch === debouncedAgencySearch)
+  const manualDirectory = useLoad<PublicAgencies>(
+    !nearbyActive &&
+      method &&
+      !isDelivery &&
+      (isDirectMode || agencySearch === debouncedAgencySearch)
       ? '/api/public/' + encodeURIComponent(slug || '') + '/agencies?' + agencyQuery
       : null,
   );
+  const nearbyQuery = new URLSearchParams({
+    browse: '1',
+    carrierId: method,
+    q: debouncedAgencySearch,
+    page: String(agencyPage),
+    pageSize: String(requestedPageSize),
+  });
+  const nearbyDirectory = useNearbyAgencyDirectory(
+    nearbyActive && agencySearch === debouncedAgencySearch
+      ? '/api/public/' + encodeURIComponent(slug || '') + '/agencies/nearby?' + nearbyQuery
+      : null,
+    nearbyActive ? nearbyPosition : null,
+  );
+  const directory = nearbyActive ? nearbyDirectory : manualDirectory;
   const directoryLoading =
     directory.loading || (!isDirectMode && agencySearch !== debouncedAgencySearch);
+  function clearNearby() {
+    geolocationAttempt.current++;
+    setNearbyPosition(null);
+    setGeolocationPending(false);
+    setGeolocationError('');
+    setAgencyPage(1);
+    setSelectedAgency(null);
+    setLocation({ ...emptyLocation, carrierId: isDelivery ? '' : method });
+  }
+  function locateNearby() {
+    if (!canUseNearby || geolocationPending) return;
+    const currentAttempt = ++geolocationAttempt.current;
+    const currentScope = geolocationScope.current;
+    setGeolocationError('');
+    setNearbyPosition(null);
+    if (!navigator.geolocation) {
+      setGeolocationError(
+        'Tu navegador no ofrece ubicación. Puedes continuar con la búsqueda manual.',
+      );
+      return;
+    }
+    setGeolocationPending(true);
+    const current = () =>
+      geolocationAttempt.current === currentAttempt && geolocationScope.current === currentScope;
+    try {
+      navigator.geolocation.getCurrentPosition(
+        ({ coords }) => {
+          if (!current()) return;
+          setGeolocationPending(false);
+          if (
+            !Number.isFinite(coords.latitude) ||
+            !Number.isFinite(coords.longitude) ||
+            Math.abs(coords.latitude) > 90 ||
+            Math.abs(coords.longitude) > 180
+          ) {
+            setGeolocationError('La ubicación recibida no es válida. Puedes buscar manualmente.');
+            return;
+          }
+          setAgencyPage(1);
+          setSelectedAgency(null);
+          setLocation({ ...emptyLocation, carrierId: method });
+          setNearbyPosition({
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            scope: currentScope,
+          });
+        },
+        (error) => {
+          if (!current()) return;
+          setGeolocationPending(false);
+          setGeolocationError(
+            error.code === 1
+              ? 'No autorizaste la ubicación. La búsqueda manual sigue disponible.'
+              : error.code === 3
+                ? 'La búsqueda de ubicación tardó demasiado. Puedes intentarlo otra vez o buscar manualmente.'
+                : 'No pudimos obtener tu ubicación. La búsqueda manual sigue disponible.',
+          );
+        },
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 0 },
+      );
+    } catch {
+      if (!current()) return;
+      setGeolocationPending(false);
+      setGeolocationError(
+        'El navegador bloqueó la ubicación. Puedes continuar con la búsqueda manual.',
+      );
+    }
+  }
   function rejectSubmission(message: string, errors: Record<string, string> = {}) {
     setSubmitError(message);
     setFieldErrors(errors);
@@ -390,6 +554,7 @@ export default function PublicForm({
     setConfirmationDelivery(false);
     setSummary(null);
     setCopyStatus('');
+    clearNearby();
     setDocumentType('');
     setMethod('');
     setLocation(emptyLocation);
@@ -431,15 +596,20 @@ export default function PublicForm({
     (agency) => agency.department === location.department,
   );
   const directDistricts = directProvinces.filter((agency) => agency.province === location.province);
-  const directoryDepartments = isDirectMode
-    ? directValues('department', pageAgencies)
-    : directory.data?.departments || [];
-  const directoryProvinces = isDirectMode
-    ? directValues('province', directProvinces)
-    : directory.data?.provinces || [];
-  const directoryDistricts = isDirectMode
-    ? directValues('district', directDistricts)
-    : directory.data?.districts || [];
+  const withSelectedLocation = (values: string[], current: string) =>
+    nearbyActive && current && !values.includes(current) ? [current, ...values] : values;
+  const directoryDepartments = withSelectedLocation(
+    isDirectMode ? directValues('department', pageAgencies) : directory.data?.departments || [],
+    location.department,
+  );
+  const directoryProvinces = withSelectedLocation(
+    isDirectMode ? directValues('province', directProvinces) : directory.data?.provinces || [],
+    location.province,
+  );
+  const directoryDistricts = withSelectedLocation(
+    isDirectMode ? directValues('district', directDistricts) : directory.data?.districts || [],
+    location.district,
+  );
   const search = agencySearch.trim().toLocaleLowerCase('es-PE');
   const agencies = isDirectMode
     ? pageAgencies.filter(
@@ -730,6 +900,7 @@ export default function PublicForm({
                   value={method}
                   onChange={(event) => {
                     const next = event.target.value;
+                    clearNearby();
                     setAgencyPage(1);
                     setAgencySearch('');
                     setSelectedAgency(null);
@@ -772,7 +943,7 @@ export default function PublicForm({
                     <select
                       name="department"
                       required={isDelivery}
-                      disabled={!isDelivery && directoryLoading}
+                      disabled={!isDelivery && (directoryLoading || nearbyActive)}
                       value={location.department}
                       onChange={(event) => {
                         if (!isDirectMode) setAgencyPage(1);
@@ -800,7 +971,10 @@ export default function PublicForm({
                       <select
                         name="province"
                         required={isDelivery}
-                        disabled={!location.department || (!isDelivery && directoryLoading)}
+                        disabled={
+                          !location.department ||
+                          (!isDelivery && (directoryLoading || nearbyActive))
+                        }
                         value={location.province}
                         onChange={(event) => {
                           if (!isDirectMode) setAgencyPage(1);
@@ -825,7 +999,9 @@ export default function PublicForm({
                       <select
                         name="district"
                         required={isDelivery}
-                        disabled={!location.province || (!isDelivery && directoryLoading)}
+                        disabled={
+                          !location.province || (!isDelivery && (directoryLoading || nearbyActive))
+                        }
                         value={location.district}
                         onChange={(event) => {
                           if (!isDirectMode) setAgencyPage(1);
@@ -886,6 +1062,47 @@ export default function PublicForm({
                           />
                         </Field>
                       )}
+                      {canUseNearby && (
+                        <div className="form-stack">
+                          <p className="public-disclaimer">
+                            Puedes compartir tu ubicación con RutaNova para ordenar las agencias
+                            cercanas. Es opcional y no se guarda con el pedido.
+                          </p>
+                          <div className="button-row">
+                            <button
+                              type="button"
+                              className="button secondary"
+                              style={{ minHeight: 44 }}
+                              disabled={geolocationPending || busy}
+                              onClick={locateNearby}
+                            >
+                              {geolocationPending ? 'Buscando ubicación…' : 'Usar mi ubicación'}
+                            </button>
+                            {(nearbyActive || geolocationPending) && (
+                              <button
+                                type="button"
+                                className="button secondary"
+                                style={{ minHeight: 44 }}
+                                onClick={clearNearby}
+                              >
+                                Volver a búsqueda manual
+                              </button>
+                            )}
+                          </div>
+                          {geolocationPending && (
+                            <p role="status">Esperando autorización o ubicación del navegador…</p>
+                          )}
+                          {geolocationError && <Notice>{geolocationError}</Notice>}
+                          {nearbyActive && (
+                            <Notice>
+                              Se incluyen distritos vecinos y se ordena todo el catálogo autorizado
+                              antes de paginar. La distancia aproximada es en línea recta; no
+                              representa el recorrido por carretera. Las agencias sin coordenadas
+                              aparecen al final.
+                            </Notice>
+                          )}
+                        </div>
+                      )}
                       {isDirectMode && (
                         <Notice>
                           Los filtros se aplican a esta página de agencias. El total del proveedor
@@ -931,6 +1148,16 @@ export default function PublicForm({
                           {destinations.map((agency) => (
                             <option key={agency.id} value={agency.id}>
                               {agency.name}
+                              {agency.address ? ' — ' + agency.address : ''}
+                              {nearbyActive && typeof agency.distanceKm === 'number'
+                                ? ' · ' +
+                                  agency.distanceKm.toLocaleString('es-PE', {
+                                    maximumFractionDigits: 1,
+                                  }) +
+                                  ' km aprox. en línea recta'
+                                : nearbyActive
+                                  ? ' · Distancia no disponible'
+                                  : ''}
                             </option>
                           ))}
                         </select>
@@ -971,7 +1198,29 @@ export default function PublicForm({
                       {location.agencyId && (
                         <div className="agency-address">
                           <MapPin size={17} />
-                          {destinations.find((agency) => agency.id === location.agencyId)?.address}
+                          <span>
+                            <strong>
+                              Agencia:{' '}
+                              {selectedAgency?.name ||
+                                destinations.find((agency) => agency.id === location.agencyId)
+                                  ?.name}
+                            </strong>
+                            <br />
+                            {
+                              destinations.find((agency) => agency.id === location.agencyId)
+                                ?.address
+                            }
+                            {nearbyActive && typeof selectedAgency?.distanceKm === 'number' && (
+                              <small>
+                                {' '}
+                                ·{' '}
+                                {selectedAgency.distanceKm.toLocaleString('es-PE', {
+                                  maximumFractionDigits: 1,
+                                })}{' '}
+                                km aprox. en línea recta
+                              </small>
+                            )}
+                          </span>
                         </div>
                       )}
                       {selectedAgency?.sourceUrl && (

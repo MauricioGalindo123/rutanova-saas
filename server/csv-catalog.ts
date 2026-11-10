@@ -1,3 +1,6 @@
+import { readCatalogWorkbook } from './excel-import.ts';
+import { analyzeCatalogWorkbook } from '../shared/catalog-workbook.ts';
+import type { WorkbookAgency } from '../shared/catalog-workbook.ts';
 import type { Env } from './types.ts';
 import { limaNow, validDate } from '../shared/fulfillment.ts';
 import {
@@ -52,7 +55,7 @@ export function csvPublicVisibility(env: Pick<Env, 'CSV_CATALOG_LICENSES'>) {
     reference: grant.reference,
   }));
   return {
-    sql: "(a.external_provider IS NULL OR a.external_provider<>'manual-csv' OR (a.catalog_verification='verificada' AND a.operational_status='activa' AND json_extract(a.services,'$.pickup')=1 AND a.department<>'' AND a.province<>'' AND length(a.address)>=5 AND a.consulted_at>=date('now','-5 hours','-90 days') AND (a.is_demo=1 OR EXISTS(SELECT 1 FROM json_each(?) g WHERE json_extract(g.value,'$.carrier')=a.carrier_id AND json_extract(g.value,'$.reference')=a.license_reference))))",
+    sql: "(a.external_provider IS NULL OR a.external_provider<>'manual-csv' OR (a.catalog_verification='verificada' AND a.operational_status='activa' AND (a.source_metadata='{}' OR (a.source_published=1 AND a.destination_suggested=1 AND a.requires_review=0)) AND json_extract(a.services,'$.pickup')=1 AND a.department<>'' AND a.province<>'' AND length(a.address)>=5 AND a.consulted_at>=date('now','-5 hours','-90 days') AND (a.is_demo=1 OR EXISTS(SELECT 1 FROM json_each(?) g WHERE json_extract(g.value,'$.carrier')=a.carrier_id AND json_extract(g.value,'$.reference')=a.license_reference))))",
     values: [JSON.stringify(grants)],
   };
 }
@@ -77,8 +80,10 @@ export async function csvCatalogStatus(env: CsvEnv) {
     trackingPeruRequired: false,
   };
 }
-function eligible(row: CsvAgency, today: string) {
+function eligible(row: CsvAgency & Partial<WorkbookAgency>, today: string) {
   return (
+    (!row.sourceMetadata ||
+      (row.sourcePublished === 1 && row.destinationSuggested === 1 && row.requiresReview === 0)) &&
     row.verificationStatus === 'verificada' &&
     row.operationalStatus === 'activa' &&
     row.services.pickup === true &&
@@ -105,21 +110,97 @@ export interface CsvImportOptions {
   expectedDigest?: string;
 }
 export async function importCatalogCsv(env: CsvEnv, actorId: string, options: CsvImportOptions) {
+  // Project the CSV contract: runtime extra properties must never enable the XLSX-only gate.
+  const csvOptions: CsvImportOptions = {
+    csv: options.csv,
+    isDemo: options.isDemo,
+    dryRun: options.dryRun,
+    confirm: options.confirm,
+    revision: options.revision,
+    expectedDigest: options.expectedDigest,
+  };
+  return importNormalizedCatalog(
+    env,
+    actorId,
+    csvOptions,
+    analyzeCatalogCsv(csvOptions.csv, limaNow().date),
+  );
+}
+export interface WorkbookImportOptions extends Omit<CsvImportOptions, 'csv'> {
+  quarantine?: boolean;
+  requestUrl?: string;
+}
+export function workbookQuarantineAvailable(env: Pick<Env, 'ENVIRONMENT'>, requestUrl?: string) {
+  try {
+    const url = new URL(requestUrl || '');
+    return (
+      env.ENVIRONMENT === 'development' &&
+      ['http:', 'https:'].includes(url.protocol) &&
+      ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) &&
+      !url.username &&
+      !url.password
+    );
+  } catch {
+    return false;
+  }
+}
+export async function importCatalogWorkbook(
+  env: CsvEnv,
+  actorId: string,
+  bytes: Uint8Array,
+  options: WorkbookImportOptions,
+) {
+  if (
+    options.quarantine &&
+    (options.isDemo || !workbookQuarantineAvailable(env, options.requestUrl))
+  )
+    throw new CatalogCsvError(
+      'WORKBOOK_QUARANTINE_FORBIDDEN',
+      'La cuarentena sólo admite catálogo real en una base local de desarrollo autorizada.',
+    );
+  let analysis: ReturnType<typeof analyzeCatalogWorkbook>;
+  try {
+    analysis = analyzeCatalogWorkbook(readCatalogWorkbook(bytes), limaNow().date);
+  } catch (error) {
+    if (error instanceof CatalogCsvError) throw error;
+    throw new CatalogCsvError(
+      'WORKBOOK_INVALID',
+      error instanceof Error ? error.message : 'Libro no válido.',
+    );
+  }
+  return importNormalizedCatalog(env, actorId, { ...options, csv: analysis.csv }, analysis);
+}
+type ImportAnalysis = ReturnType<typeof analyzeCatalogCsv> & {
+  workbookSummary?: ReturnType<typeof analyzeCatalogWorkbook>['workbookSummary'];
+};
+async function importNormalizedCatalog(
+  env: CsvEnv,
+  actorId: string,
+  options: CsvImportOptions & { quarantine?: boolean },
+  analysis: ImportAnalysis,
+) {
   const today = limaNow().date,
     now = new Date().toISOString();
-  const analysis = analyzeCatalogCsv(options.csv, today);
   const grants = csvLicenseGrants(env, today);
   const licenseContext = options.isDemo
     ? 'synthetic'
-    : CSV_CARRIERS.filter((carrier) =>
-        analysis.records.some((row) => row.carrierId === carrier),
-      ).map((carrier) => [
-        carrier,
-        grants[carrier]?.reference || null,
-        grants[carrier]?.expiresOn || null,
-      ]);
+    : options.quarantine
+      ? 'LOCAL-QUARANTINE-NO-LICENSE'
+      : CSV_CARRIERS.filter((carrier) =>
+          analysis.records.some((row) => row.carrierId === carrier),
+        ).map((carrier) => [
+          carrier,
+          grants[carrier]?.reference || null,
+          grants[carrier]?.expiresOn || null,
+        ]);
   const hash = await digest(
-    JSON.stringify({ csv: options.csv, isDemo: options.isDemo, licenses: licenseContext }),
+    JSON.stringify({
+      csv: options.csv,
+      isDemo: options.isDemo,
+      quarantine: Boolean(options.quarantine),
+      licenses: licenseContext,
+      workbook: analysis.workbookSummary ? analysis.records : undefined,
+    }),
   );
   const missing = new Set<string>();
   for (const row of analysis.records) {
@@ -143,22 +224,32 @@ export async function importCatalogCsv(env: CsvEnv, actorId: string, options: Cs
       'Falta preparar la migración aditiva del catálogo CSV.',
     );
   const payload = await Promise.all(
-    analysis.records.map(async (row) => ({
-      ...row,
-      id: 'csv-' + (await digest(row.carrierId + '\0' + row.externalId)).slice(0, 40),
-      locationId:
-        'loc-' +
-        (await digest(row.department + '\0' + row.province + '\0' + row.district)).slice(0, 24),
-      active: Number(eligible(row, today)),
-      isDemo: Number(options.isDemo),
-      licenseReference: options.isDemo
-        ? 'SYNTHETIC-TEST-ONLY'
-        : grants[row.carrierId]?.reference || '',
-    })),
+    analysis.records.map(async (source) => {
+      const row = source as CsvAgency & Partial<WorkbookAgency>;
+      return {
+        ...row,
+        id: 'csv-' + (await digest(row.carrierId + '\0' + row.externalId)).slice(0, 40),
+        locationId:
+          'loc-' +
+          (await digest(row.department + '\0' + row.province + '\0' + row.district)).slice(0, 24),
+        active: Number(!options.quarantine && eligible(row, today)),
+        sourceMetadata: row.sourceMetadata || undefined,
+        sourcePublished: row.sourcePublished ?? null,
+        destinationSuggested: row.destinationSuggested ?? null,
+        requiresReview: row.requiresReview ?? null,
+        verificationStatus: options.quarantine ? ('pendiente' as const) : row.verificationStatus,
+        isDemo: Number(options.isDemo),
+        licenseReference: options.isDemo
+          ? 'SYNTHETIC-TEST-ONLY'
+          : options.quarantine
+            ? null
+            : grants[row.carrierId]?.reference || '',
+      };
+    }),
   );
   const carriers = [...new Set(payload.map((row) => row.carrierId))];
   const existing = await env.DB.prepare(
-    'SELECT id,carrier_id AS carrierId,name,address,external_provider AS externalProvider,external_id AS externalId,department,province,district,locality,source_url AS sourceUrl,consulted_at AS consultedAt,catalog_verification AS verificationStatus,operational_status AS operationalStatus,active,latitude,longitude,agency_reference AS reference,identifier_origin AS identifierOrigin,service_type AS serviceType,csv_notes AS notes,license_reference AS licenseReference,is_demo AS isDemo,services FROM agencies WHERE carrier_id IN (SELECT value FROM json_each(?)) LIMIT 10001',
+    'SELECT id,carrier_id AS carrierId,name,address,external_provider AS externalProvider,external_id AS externalId,department,province,district,locality,source_url AS sourceUrl,consulted_at AS consultedAt,catalog_verification AS verificationStatus,operational_status AS operationalStatus,active,latitude,longitude,agency_reference AS reference,identifier_origin AS identifierOrigin,service_type AS serviceType,csv_notes AS notes,license_reference AS licenseReference,is_demo AS isDemo,services,source_metadata AS sourceMetadata,source_published AS sourcePublished,destination_suggested AS destinationSuggested,requires_review AS requiresReview FROM agencies WHERE carrier_id IN (SELECT value FROM json_each(?)) LIMIT 10001',
   )
     .bind(JSON.stringify(carriers))
     .all<Existing>();
@@ -176,6 +267,19 @@ export async function importCatalogCsv(env: CsvEnv, actorId: string, options: Cs
   const changes = { inserted: 0, updated: 0, unchanged: 0, absentKept: 0 };
   for (const row of payload) {
     const previous = byId.get(row.id);
+    // Legacy CSV updates cannot erase source exclusions/review flags on workbook-managed IDs.
+    if (
+      previous &&
+      !row.sourceMetadata &&
+      previous.sourceMetadata &&
+      previous.sourceMetadata !== '{}'
+    ) {
+      row.sourceMetadata = JSON.parse(String(previous.sourceMetadata));
+      row.sourcePublished = previous.sourcePublished as 0 | 1 | null;
+      row.destinationSuggested = previous.destinationSuggested as 0 | 1 | null;
+      row.requiresReview = previous.requiresReview as 0 | 1 | null;
+      row.active = Number(!options.quarantine && eligible(row, today));
+    }
     if (
       previous &&
       (previous.carrierId !== row.carrierId ||
@@ -218,11 +322,19 @@ export async function importCatalogCsv(env: CsvEnv, actorId: string, options: Cs
         'notes',
         'licenseReference',
         'isDemo',
+        'sourcePublished',
+        'destinationSuggested',
+        'requiresReview',
       ].some((key) => previous[key] !== row[key as keyof typeof row])
     )
       changes.updated++;
     else if (
       JSON.stringify(JSON.parse(String(previous.services || '{}'))) !== JSON.stringify(row.services)
+    )
+      changes.updated++;
+    else if (
+      JSON.stringify(JSON.parse(String(previous.sourceMetadata || '{}'))) !==
+      JSON.stringify(row.sourceMetadata || {})
     )
       changes.updated++;
     else changes.unchanged++;
@@ -247,13 +359,18 @@ export async function importCatalogCsv(env: CsvEnv, actorId: string, options: Cs
     duplicatesRemoved: analysis.duplicatesRemoved,
     byCarrier: analysis.byCarrier.map((group) => ({
       ...group,
+      verified: payload.filter(
+        (row) => row.carrierId === group.carrierId && row.verificationStatus === 'verificada',
+      ).length,
       pendingReview: payload.filter(
         (row) => row.carrierId === group.carrierId && issues.some((issue) => issue.row === row.row),
       ).length,
     })),
     issues,
     changes,
-    canImport: missing.size === 0,
+    canImport: Boolean(options.quarantine) || missing.size === 0,
+    quarantine: Boolean(options.quarantine),
+    ...(analysis.workbookSummary ? { workbookSummary: analysis.workbookSummary } : {}),
     missingLicenses: [...missing],
     activeRecords: payload.filter((row) => row.active).length,
     pendingRecords: payload.filter((row) => !row.active).length,
@@ -266,7 +383,7 @@ export async function importCatalogCsv(env: CsvEnv, actorId: string, options: Cs
     })),
   };
   if (options.dryRun) return { ...preview, applied: false, alreadyImported: false };
-  if (missing.size)
+  if (missing.size && !options.quarantine)
     throw new CatalogCsvError(
       'CSV_LICENSE_REQUIRED',
       'Falta autorización documental de almacenamiento, uso comercial y consulta pública para: ' +
@@ -291,9 +408,16 @@ export async function importCatalogCsv(env: CsvEnv, actorId: string, options: Cs
       alreadyImported: true,
       importId: prior.id,
     };
-  const runId = crypto.randomUUID(),
-    encoded = JSON.stringify(payload);
-  if (new TextEncoder().encode(encoded).length > 1500000)
+  const runId = crypto.randomUUID();
+  const boundedPayload = payload.map((row) => ({
+    ...row,
+    sourceMetadata: row.sourceMetadata || {},
+    sourcePublished: row.sourcePublished ?? null,
+    destinationSuggested: row.destinationSuggested ?? null,
+    requiresReview: row.requiresReview ?? null,
+  }));
+  const encoded = JSON.stringify(boundedPayload);
+  if (new TextEncoder().encode(encoded).length > 2 * 1024 * 1024)
     throw new CatalogCsvError(
       'CSV_TOO_LARGE',
       'Reduce el archivo y conserva sus identificadores para importar por lotes.',
@@ -327,6 +451,10 @@ export async function importCatalogCsv(env: CsvEnv, actorId: string, options: Cs
     ['identifier_origin', 'identifierOrigin'],
     ['service_type', 'serviceType'],
     ['csv_notes', 'notes'],
+    ['source_metadata', 'sourceMetadata'],
+    ['source_published', 'sourcePublished'],
+    ['destination_suggested', 'destinationSuggested'],
+    ['requires_review', 'requiresReview'],
   ];
   const columns = fields
     .map(([column]) => column)
@@ -336,7 +464,11 @@ export async function importCatalogCsv(env: CsvEnv, actorId: string, options: Cs
     .concat([
       "(SELECT id FROM locations WHERE department=json_extract(j.value,'$.department') AND province=json_extract(j.value,'$.province') AND district=json_extract(j.value,'$.district'))",
       "'manual-csv'",
-      "'CSV manual verificado'",
+      options.quarantine
+        ? "'Excel local en cuarentena; sin autorización comercial'"
+        : analysis.workbookSummary
+          ? "'Excel manual autorizado'"
+          : "'CSV manual verificado'",
       '?',
       '?',
     ]);
@@ -353,6 +485,28 @@ export async function importCatalogCsv(env: CsvEnv, actorId: string, options: Cs
     ' ON CONFLICT(id) DO UPDATE SET ' +
     updates.join(',') +
     " WHERE agencies.carrier_id=excluded.carrier_id AND agencies.external_provider='manual-csv' AND agencies.external_id=excluded.external_id";
+  const chunks: string[] = [];
+  let group: string[] = [],
+    groupBytes = 2;
+  for (const row of boundedPayload) {
+    const encodedRow = JSON.stringify(row),
+      rowBytes = new TextEncoder().encode(encodedRow).length;
+    if (rowBytes > 490000)
+      throw new CatalogCsvError('CSV_TOO_LARGE', 'Una agencia supera el límite de metadatos.');
+    if (groupBytes + rowBytes + 1 > 500000) {
+      chunks.push('[' + group.join(',') + ']');
+      group = [];
+      groupBytes = 2;
+    }
+    group.push(encodedRow);
+    groupBytes += rowBytes + 1;
+  }
+  if (group.length) chunks.push('[' + group.join(',') + ']');
+  if (chunks.length > 10)
+    throw new CatalogCsvError(
+      'CSV_TOO_LARGE',
+      'El catálogo supera el límite transaccional de importación.',
+    );
   try {
     await env.DB.batch([
       env.DB.prepare(
@@ -365,15 +519,19 @@ export async function importCatalogCsv(env: CsvEnv, actorId: string, options: Cs
         payload.length,
         preview.activeRecords,
         JSON.stringify(
-          Object.fromEntries(
-            carriers.map((c) => [c, options.isDemo ? 'SYNTHETIC' : grants[c]?.reference]),
-          ),
+          options.quarantine
+            ? {}
+            : Object.fromEntries(
+                carriers.map((c) => [c, options.isDemo ? 'SYNTHETIC' : grants[c]?.reference]),
+              ),
         ),
         now,
         options.revision,
       ),
-      env.DB.prepare(locationSql).bind(encoded, runId),
-      env.DB.prepare(upsertSql).bind(now, now, encoded, runId),
+      ...chunks.flatMap((chunk) => [
+        env.DB.prepare(locationSql).bind(chunk, runId),
+        env.DB.prepare(upsertSql).bind(now, now, chunk, runId),
+      ]),
       env.DB.prepare(
         'UPDATE catalog_csv_state SET revision=revision+1 WHERE id=1 AND revision=? AND ' + gate,
       ).bind(options.revision, runId),
@@ -384,7 +542,13 @@ export async function importCatalogCsv(env: CsvEnv, actorId: string, options: Cs
         crypto.randomUUID(),
         actorId,
         runId,
-        JSON.stringify({ count: payload.length, carriers, isDemo: options.isDemo, digest: hash }),
+        JSON.stringify({
+          count: payload.length,
+          carriers,
+          isDemo: options.isDemo,
+          quarantine: Boolean(options.quarantine),
+          digest: hash,
+        }),
         runId,
       ),
     ]);

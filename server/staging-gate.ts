@@ -66,10 +66,18 @@ export async function stagingGate(request: Request, env: Env): Promise<Response 
   ]);
   return userValid && passwordValid ? null : deny(request, 401, true);
 }
-export function privateStagingResponse(response: Response, env: Env): Response {
+export function privateStagingResponse(response: Response, env: Env, request?: Request): Response {
   if (env.STAGING_HTTP_GATE !== 'true') return response;
   const headers = new Headers(response.headers);
   for (const [name, value] of Object.entries(privateHeaders)) headers.set(name, value);
+  // Called only after the full staging gate. Location permission stays limited to form documents.
+  if (
+    request &&
+    response.status === 200 &&
+    /^text\/html(?:;|$)/i.test(headers.get('Content-Type') || '') &&
+    /^\/form\/[a-z0-9-]+\/?$/.test(new URL(request.url).pathname)
+  )
+    headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), payment=()');
   const vary = headers.get('Vary');
   headers.set('Vary', vary ? vary + ', Authorization' : 'Authorization');
   return new Response(response.body, {

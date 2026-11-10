@@ -54,3 +54,8 @@ Clave local verificada con tres consultas reales: Shalom reporta 566 agencias y 
 Carga posterior autorizada 06/11/2026: TRACKING_PERU_API_KEY ya existe cifrada en una versión NO desplegada de rutanova-staging. La versión activa sigue sin cambios; no se habilitaron sincronización ni agencias. Ver [verificación de carga](validation-tracking-secret-upload-2026-11-06.json).
 
 Modo directo local implementado 06/11/2026: [funcionamiento, permisos y actualización segura](TRACKING_DIRECT_IMPLEMENTATION_2026-11-06.md). Verificado con 145 pruebas y 6 suites de navegador; sin consultas reales ni despliegue. El planteamiento anterior que indicaba proxy pendiente describe el estado histórico previo. Ahora el modo existe localmente y sigue apagado para datos reales.
+
+
+## Excel y proximidad — 10/11/2026
+
+El libro suministrado el 07/11 se valida e importa mediante el mismo motor CSV (IDs/digest/revisión/transacción). Nueva metadata en 0012; cuarentena sólo development+loopback+superadmin, siempre inactiva y sin licencia inventada. El catálogo real permanece local; no habilita automáticamente información comercial. El selector admite ubicación opcional, POST sin coordenadas en URL y orden Haversine antes de paginar, incluyendo distritos vecinos. Fuente, conteos, permisos y actualización segura: [informe Excel](CATALOG_WORKBOOK_IMPLEMENTATION_2026-11-10.md).

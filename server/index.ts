@@ -915,7 +915,7 @@ export default {
       !url.pathname.startsWith('/api/') && env.ASSETS
         ? await env.ASSETS.fetch(request)
         : await app.fetch(request, env, context);
-    return privateStagingResponse(response, env);
+    return privateStagingResponse(response, env, request);
   },
   scheduled: (event: ScheduledEvent, env: Env, context: ExecutionContext) =>
     context.waitUntil(maintenance(env, event.scheduledTime)),

@@ -1,3 +1,8 @@
+import {
+  sourceRecord,
+  workbookBytes,
+  largeSyntheticCatalogue,
+} from './helpers/catalog-workbook.mjs';
 import { CATALOG_CSV_HEADERS, catalogCsvText } from '../shared/catalog-csv.ts';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -747,6 +752,220 @@ test('CSV verificable: permisos, licencia, D1 real, concurrencia, procedencia y 
     false,
   );
 });
+async function ensureWorkbookActors() {
+  if (!a) a = await register('workbook-operator@example.test', 'Operador XLSX sintético');
+  if (!b) b = await register('workbook-other@example.test', 'Otra empresa XLSX sintética');
+  sql("UPDATE user SET role='superadmin' WHERE id='" + a.user.id + "'");
+}
+function workbookForm(bytes, fields = {}) {
+  const form = new FormData();
+  form.append(
+    'file',
+    new Blob([bytes], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    }),
+    'agencias-sinteticas.xlsx',
+  );
+  for (const [key, value] of Object.entries(fields)) form.append(key, String(value));
+  return form;
+}
+test('XLSX: superadmin importa760 en D1 local con cuarentena, metadatos y reimportación sin duplicados', async () => {
+  await ensureWorkbookActors();
+  const path = '/api/admin/logistics/import-workbook';
+  const bytes = workbookBytes(largeSyntheticCatalogue());
+  const options = { isDemo: false, dryRun: true, quarantine: true };
+  good(await api(path, { method: 'POST', raw: workbookForm(bytes, options) }), 401);
+  good(
+    await api(path, { method: 'POST', cookie: b.cookie, raw: workbookForm(bytes, options) }),
+    403,
+  );
+  assert.equal(
+    good(await api('/api/admin/logistics/csv', { cookie: a.cookie })).body.quarantineAllowed,
+    true,
+  );
+  const preview = good(
+    await api(path, { method: 'POST', cookie: a.cookie, raw: workbookForm(bytes, options) }),
+  ).body;
+  assert.equal(preview.uniqueRecords, 760);
+  assert.equal(preview.activeRecords, 0);
+  assert.equal(preview.workbookSummary.published, 704);
+  assert.equal(preview.workbookSummary.candidateDestinations, 676);
+  const commit = {
+    ...options,
+    dryRun: false,
+    confirm: true,
+    revision: preview.revision,
+    expectedDigest: preview.digest,
+  };
+  good(
+    await api(path, { method: 'POST', cookie: a.cookie, raw: workbookForm(bytes, commit) }),
+    201,
+  );
+  const repeated = good(
+    await api(path, { method: 'POST', cookie: a.cookie, raw: workbookForm(bytes, commit) }),
+  ).body;
+  assert.equal(repeated.alreadyImported, true);
+  const inventory = good(
+    await api('/api/admin/agencies?q=DEMO%20Shalom&pageSize=100', { cookie: a.cookie }),
+  ).body;
+  assert.equal(inventory.total, 565);
+  assert.equal(
+    inventory.agencies.every((row) => row.active === false && row.isDemo === false),
+    true,
+  );
+  const publicList = good(
+    await api(
+      '/api/public/' + a.tenant.slug + '/agencies?carrierId=shalom&browse=1&q=DEMO%20Shalom',
+    ),
+  ).body;
+  assert.equal(publicList.total, 0);
+  const malformed = workbookForm(bytes, options);
+  malformed.append('dryRun', 'false');
+  good(await api(path, { method: 'POST', cookie: a.cookie, raw: malformed }), 422);
+});
+test('XLSX: selección y cercanía reales locales respetan flags, transportistas, geografía e historial multiempresa', async () => {
+  await ensureWorkbookActors();
+  const owner = await register('workbook-integration@example.test', 'Empresa XLSX sintética');
+  const base = {
+    departamento: 'WORKBOOK DEPARTAMENTO',
+    provincia: 'WORKBOOK PROVINCIA',
+    distrito: 'WORKBOOK CENTRO',
+  };
+  const published = [
+    sourceRecord({
+      ...base,
+      id_agencia: 'shalom_api_workbook_valid',
+      nombre_agencia: 'DEMO XLSX API válida',
+      direccion: 'Dirección sintética XLSX válida 123',
+      distrito: 'WORKBOOK VECINO',
+      latitud: '-12.1001',
+      longitud: '-77.0001',
+    }),
+    sourceRecord({
+      ...base,
+      id_agencia: 'shalom_api_workbook_review',
+      nombre_agencia: 'DEMO XLSX API revisión',
+      requiere_revision: '1',
+    }),
+    sourceRecord({
+      ...base,
+      id_agencia: 'marvisur_api_workbook_valid',
+      operador: 'Marvisur',
+      nombre_agencia: 'DEMO XLSX API Marvisur',
+      direccion: 'Dirección sintética XLSX Marvisur 456',
+    }),
+  ];
+  const unpublished = [
+    sourceRecord({
+      ...base,
+      id_agencia: 'shalom_api_workbook_unpublished',
+      nombre_agencia: 'DEMO XLSX API no publicada',
+      visible_en_directorio: '0',
+      requiere_revision: '1',
+    }),
+  ];
+  const bytes = workbookBytes({ published, unpublished });
+  const path = '/api/admin/logistics/import-workbook';
+  const preview = good(
+    await api(path, {
+      method: 'POST',
+      cookie: a.cookie,
+      raw: workbookForm(bytes, { isDemo: true, dryRun: true }),
+    }),
+  ).body;
+  good(
+    await api(path, {
+      method: 'POST',
+      cookie: a.cookie,
+      raw: workbookForm(bytes, {
+        isDemo: true,
+        dryRun: false,
+        confirm: true,
+        revision: preview.revision,
+        expectedDigest: preview.digest,
+      }),
+    }),
+    201,
+  );
+  const prefix = '/api/public/' + owner.tenant.slug + '/agencies';
+  const shalom = good(await api(prefix + '?carrierId=shalom&browse=1&q=DEMO%20XLSX%20API')).body;
+  assert.equal(shalom.total, 1);
+  const agency = shalom.agencies[0];
+  assert.equal(agency.district, 'WORKBOOK VECINO');
+  const nearby = good(
+    await api(
+      prefix + '/nearby?carrierId=shalom&browse=1&district=WORKBOOK%20CENTRO&q=DEMO%20XLSX%20API',
+      { method: 'POST', data: { latitude: -12.1, longitude: -77 } },
+    ),
+  );
+  assert.match(nearby.headers.get('cache-control'), /no-store/);
+  assert.equal(nearby.body.agencies[0].id, agency.id);
+  assert.ok(nearby.body.agencies[0].distanceKm < 0.1);
+  good(
+    await api(prefix + '/nearby?carrierId=shalom&browse=1', {
+      method: 'POST',
+      data: { latitude: 91, longitude: 0 },
+    }),
+    422,
+  );
+  const row = {
+    ...payload('Destinatario XLSX sintético'),
+    department: agency.department,
+    province: agency.province,
+    district: agency.district,
+    agencyId: agency.id,
+  };
+  const registered = good(await submit(owner, row), 201).body;
+  good(await api('/api/shipments/' + registered.shipment.id, { cookie: b.cookie }), 404);
+  const privateRows = good(
+    await api('/api/admin/agencies?q=DEMO%20XLSX%20API&pageSize=100', { cookie: a.cookie }),
+  ).body.agencies;
+  const blocked = privateRows.filter(
+    (item) => item.externalId.includes('review') || item.externalId.includes('unpublished'),
+  );
+  assert.equal(blocked.length, 2);
+  for (const item of blocked) {
+    sql("UPDATE agencies SET active=1 WHERE id='" + item.id + "'");
+    invalid(await submit(owner, { ...row, agencyId: item.id, district: item.district }));
+    sql("UPDATE agencies SET active=0 WHERE id='" + item.id + "'");
+  }
+  const marvisur = good(await api(prefix + '?carrierId=marvisur&browse=1&q=DEMO%20XLSX%20API')).body
+    .agencies[0];
+  good(
+    await submit(owner, {
+      ...row,
+      carrierId: 'marvisur',
+      agencyId: marvisur.id,
+      district: marvisur.district,
+    }),
+    201,
+  );
+  good(
+    await api('/api/tenant', {
+      method: 'PATCH',
+      cookie: owner.cookie,
+      data: { enabledCarriers: ['shalom'] },
+    }),
+  );
+  assert.equal(
+    good(
+      await api(prefix + '/nearby?carrierId=marvisur&browse=1', {
+        method: 'POST',
+        data: { latitude: -12.1, longitude: -77 },
+      }),
+    ).body.total,
+    0,
+  );
+  invalid(
+    await submit(owner, {
+      ...row,
+      carrierId: 'marvisur',
+      agencyId: marvisur.id,
+      district: marvisur.district,
+    }),
+  );
+});
+
 test('colaboradores solo acceden a funciones autorizadas y se pueden desactivar', async () => {
   const created = good(
     await api('/api/users', {
