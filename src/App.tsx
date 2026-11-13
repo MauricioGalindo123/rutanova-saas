@@ -32,6 +32,7 @@ const SubscriptionPage = lazy(() =>
 const UsersPage = lazy(() => import('./UsersPage'));
 const AdminPage = lazy(() => import('./AdminPage'));
 const PrivacyPage = lazy(() => import('./PrivacyPage'));
+const ManualSubscriptionsPage = lazy(() => import('./ManualSubscriptionsPage'));
 const PrivacyRequestPage = lazy(() =>
   import('./PrivacyPage').then((module) => ({ default: module.PrivacyRequestPage })),
 );
@@ -63,6 +64,7 @@ export default function App() {
           <Route path="estadisticas" element={<StatisticsPage />} />
           <Route path="usuarios" element={<UsersPage />} />
           <Route path="suscripcion" element={<SubscriptionPage />} />
+          <Route path="pagos-manuales" element={<ManualSubscriptionsPage />} />
           <Route path="configuracion" element={<SettingsPage />} />
           <Route path="privacidad" element={<PrivacyPage />} />
           <Route path="admin" element={<AdminPage />} />

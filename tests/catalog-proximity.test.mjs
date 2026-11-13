@@ -179,3 +179,76 @@ test('conjunto excesivo e inputs inválidos se rechazan sin devolver un orden pa
     f.db.close();
   }
 });
+
+test('búsqueda nacional: 760 agencias sintéticas con filtros completos, paginación y rendimiento local acotado', async (t) => {
+  const query = { pageSize: '20' };
+  const f = fixture(query);
+  const departments = ['LIMA', 'AREQUIPA', 'LA LIBERTAD', 'CUSCO', 'PIURA', 'JUNIN'];
+  try {
+    f.db.exec('BEGIN');
+    for (let i = 0; i < 760; i++)
+      f.agency('nation-' + i, 'DEMO destino ' + i, -12, -77, {
+        department: departments[i % 6],
+        district: 'DISTRITO DEMO ' + i,
+        carrier: i % 2 ? 'marvisur' : 'shalom',
+      });
+    f.db.exec('COMMIT');
+    const timings = [];
+    for (const carrier of ['shalom', 'marvisur']) {
+      query.carrierId = carrier;
+      const all = await agencyPage(f.c, [carrier], false, true);
+      assert.equal(all.total, 380);
+      assert.equal(all.agencies.length, 20);
+      query.page = '2';
+      const next = await agencyPage(f.c, [carrier], false, true);
+      assert.equal(next.total, 380);
+      assert.equal(next.agencies.length, 20);
+      assert.equal(
+        next.agencies.some((a) => all.agencies.some((b) => b.id === a.id)),
+        false,
+      );
+      delete query.page;
+      for (const department of departments) {
+        query.department = department;
+        let start = performance.now();
+        const selected = await agencyPage(f.c, [carrier], false, true);
+        timings.push(performance.now() - start);
+        assert.ok(
+          selected.agencies.every((a) => a.department === department && a.carrierId === carrier),
+        );
+        if (selected.agencies.length) {
+          const a = selected.agencies[0];
+          query.province = a.province;
+          query.district = a.district;
+          query.q = a.address;
+          start = performance.now();
+          const exact = await agencyPage(f.c, [carrier], false, true);
+          timings.push(performance.now() - start);
+          assert.equal(exact.total, 1);
+          assert.equal(exact.agencies[0].id, a.id);
+          delete query.province;
+          delete query.district;
+          delete query.q;
+        }
+      }
+      delete query.department;
+    }
+    const sorted = timings.sort((a, b) => a - b),
+      p95 = sorted[Math.ceil(sorted.length * 0.95) - 1];
+    assert.ok(
+      p95 < 2000,
+      'Búsqueda local p95 por encima del presupuesto de regresión de 2 segundos.',
+    );
+    t.diagnostic(
+      JSON.stringify({
+        syntheticOnly: true,
+        records: 760,
+        queries: timings.length,
+        p95ms: Number(p95.toFixed(2)),
+        scope: 'SQLite local, no benchmark de Cloudflare ni cobertura real',
+      }),
+    );
+  } finally {
+    f.db.close();
+  }
+});

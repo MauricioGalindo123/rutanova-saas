@@ -285,8 +285,8 @@ try {
     page.on('pageerror', () => errors.push('LOCAL_UI_JAVASCRIPT_ERROR'));
     phase = view + '-manual-and-nearby';
     await page.goto(base + '/form/synthetic-workbook');
+    await page.locator('[name=phone]').fill('999222333');
     await page.locator('[name=recipientName]').fill('Destinatario DEMO de interfaz');
-    await page.locator('[name=phone]').fill('000000000');
     await chooseDeliveryMethod(page, 'shalom');
     await expect(agencySearch(page)).toBeEnabled();
     await openAgencyFilters(page);
@@ -350,6 +350,8 @@ try {
     });
     phase = view + '-denied-and-stale-location';
     await page.getByRole('button', { name: 'Registrar otro envío', exact: true }).click();
+    await page.locator('[name=phone]').fill('999222333');
+    await page.locator('[name=recipientName]').fill('Destinatario DEMO de interfaz');
     await chooseDeliveryMethod(page, 'shalom');
     await openAgencyFilters(page);
     await page.evaluate(() => {

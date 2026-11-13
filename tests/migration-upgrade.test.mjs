@@ -6,7 +6,9 @@ const directory = new URL('../migrations/', import.meta.url);
 const names = readdirSync(directory)
   .filter((n) => /^\d{4}_.+\.sql$/.test(n))
   .sort();
-const pending = names.filter((n) => Number(n.slice(0, 4)) > 8);
+// This regression deliberately exercises the previously approved 0008→0012 upgrade.
+// Newer migrations have their own additive-schema and legacy-preservation coverage.
+const pending = names.filter((n) => Number(n.slice(0, 4)) > 8 && Number(n.slice(0, 4)) <= 12);
 function fixture() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys=ON');

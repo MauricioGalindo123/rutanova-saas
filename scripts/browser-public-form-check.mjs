@@ -1,3 +1,4 @@
+import { chooseDeliveryDistrict } from './lib/public-form-browser.mjs';
 import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -294,33 +295,45 @@ try {
       await expect(page.locator('[name=deliveryMethod]')).toHaveCount(3);
       await expect(page.locator('[name=deliveryMethod][value=olva]')).toHaveCount(0);
       await expect(page.locator('[name=phone]')).toHaveAttribute('inputmode', 'numeric');
-      const documents = page
-        .locator('details')
-        .filter({ has: page.locator('[name=documentType]') });
-      await expect(documents).not.toHaveAttribute('open', '');
-      await expect(page.locator('[name=documentNumber]')).not.toHaveAttribute('required', '');
-      if (width === 430) {
-        await documents.locator('summary').click();
-        for (const documentType of ['CE', 'PASAPORTE']) {
-          await page.locator('[name=documentType]').selectOption(documentType);
-          await page.locator('[name=documentNumber]').fill('AB-1234');
+      await expect(page.locator('[name=recipientName]')).toBeHidden();
+      await expect(page.locator('[name=deliveryMethod]').first()).toBeHidden();
+      await page.locator('[name=phone]').fill('123');
+      await expect(page.locator('[name=recipientName]')).toBeHidden();
+      await page.locator('[name=phone]').fill('+51 999 222 333');
+      await expect(page.locator('[name=recipientName]')).toBeVisible();
+      await expect(page.locator('[name=deliveryMethod]').first()).toBeHidden();
+      await page.locator('[name=recipientName]').fill('Comprador sintético');
+      await page.locator('[name=phone]').fill('+51 999 222 333');
+      await page.locator('[name=recipientName]').fill('Comprador sintético');
+      await expect(page.locator('[name=phone]')).toHaveValue('999222333');
+      await page
+        .locator('[name=deliveryMethod][value=' + carrier + ']')
+        .locator('..')
+        .click();
+      await expect(page.locator('[name=documentNumber]')).toHaveAttribute('required', '');
+      await expect(page.locator('[name=documentType] option')).toHaveCount(
+        carrier === 'shalom' ? 1 : 3,
+      );
+      if (carrier === 'marvisur') {
+        for (const [type, number] of [
+          ['CE', '123456789'],
+          ['PASAPORTE', 'AB123456'],
+        ]) {
+          await page.locator('[name=documentType]').selectOption(type);
+          await page.locator('[name=documentNumber]').fill(number);
           assert.equal(
             await page.locator('[name=documentNumber]').evaluate((el) => el.checkValidity()),
             true,
           );
-          await page.locator('[name=documentNumber]').fill('AB@1234');
+          await page.locator('[name=documentNumber]').fill('@@@');
           assert.equal(
             await page.locator('[name=documentNumber]').evaluate((el) => el.checkValidity()),
             false,
           );
         }
-        await page.locator('[name=documentType]').selectOption('');
-        await documents.locator('summary').click();
       }
-      await page.locator('[name=recipientName]').fill('Comprador sintético');
-      await page.locator('[name=phone]').fill('+51 999 222 333');
-      await expect(page.locator('[name=phone]')).toHaveValue('999222333');
-      await page.locator('[name=deliveryMethod][value=' + carrier + ']').check();
+      await page.locator('[name=documentType]').selectOption('DNI');
+      await page.locator('[name=documentNumber]').fill('12345678');
       const search = page.getByRole('combobox', { name: 'Busca tu ciudad o agencia', exact: true });
       await search.fill(carrier === 'shalom' ? 'Huancayo' : 'Chiclayo');
       await expect(page.getByText('Buscando agencias…', { exact: true })).toBeVisible();
@@ -374,18 +387,19 @@ try {
       await chooseDate(page);
       await page.locator('[name=privacyAccepted]').check();
       if (width === 390) {
-        await documents.locator('summary').click();
-        await page.locator('[name=documentType]').selectOption('RUC');
-        await expect(page.locator('[name=documentNumber]')).toHaveAttribute('inputmode', 'numeric');
         await page.locator('[name=documentNumber]').fill('123');
-        await documents.locator('summary').click();
         await page.getByRole('button', { name: 'Agendar y ver resumen', exact: true }).click();
-        await expect(documents).toHaveAttribute('open', '');
         await expect(page.locator('[name=documentNumber]')).toBeFocused();
-        assert.equal(f.submissions.length, 0, 'Documento inválido no debe registrarse.');
-        await page.locator('[name=documentNumber]').fill('20123456789');
+        assert.equal(f.submissions.length, 0, 'DNI inválido no debe registrarse.');
+        await page.locator('[name=documentNumber]').fill('12345678');
       }
       await noFeesOrOverflow(page);
+      mkdirSync(join(root, 'test-results'), { recursive: true });
+      await page.screenshot({
+        path: join(root, 'test-results', 'launch-form-agency-' + width + '.png'),
+        fullPage: true,
+        animations: 'disabled',
+      });
       await page.getByRole('button', { name: 'Agendar y ver resumen', exact: true }).click();
       await expect(page.locator('.form-error-summary')).toContainText(
         'Registro sintético temporalmente no disponible',
@@ -394,8 +408,7 @@ try {
       await expect(page.locator('[name=phone]')).toHaveValue('999222333');
       await expect(page.locator('[name=agencyId]')).toHaveValue(agency.id);
       await expect(page.locator('[name=scheduledDate]')).toHaveValue('2026-11-02');
-      if (width === 390)
-        await expect(page.locator('[name=documentNumber]')).toHaveValue('20123456789');
+      await expect(page.locator('[name=documentNumber]')).toHaveValue('12345678');
       await page.getByRole('button', { name: 'Agendar y ver resumen', exact: true }).click();
       await receiptChecks(f, false);
       assert.equal(f.submissions.length, 2);
@@ -415,23 +428,22 @@ try {
       assert.equal(body.scheduledDate, '2026-11-02');
       assert.equal(body.privacyAccepted, true);
       assert.equal(body.phone, '999222333');
-      assert.equal(body.documentType, width === 390 ? 'RUC' : '');
-      assert.equal(body.documentNumber, width === 390 ? '20123456789' : undefined);
+      assert.equal(body.documentType, 'DNI');
+      assert.equal(body.documentNumber, '12345678');
       assert.equal(body.deliveryFeeCents, undefined);
       await page.getByRole('button', { name: 'Registrar otro envío', exact: true }).click();
       await expect(page.locator('[name=recipientName]')).toHaveValue('');
       await expect(page.locator('[name=phone]')).toHaveValue('');
       await expect(page.locator('[name=deliveryMethod]:checked')).toHaveCount(0);
-      await expect(page.locator('[name=documentType]')).toHaveValue('');
-      await page.locator('[name=recipientName]').fill('Comprador sintético');
+      await expect(page.locator('[name=documentType]')).toHaveCount(0);
       await page.locator('[name=phone]').fill('999222333');
-      await page.locator('[name=deliveryMethod][value=delivery]').check();
+      await page.locator('[name=recipientName]').fill('Comprador sintético');
+      await page.locator('[name=deliveryMethod][value=delivery]').locator('..').click();
+      await expect(page.locator('[name=documentNumber]')).toHaveCount(0);
       await expect(page.getByRole('combobox', { name: 'Busca tu ciudad o agencia' })).toHaveCount(
         0,
       );
-      await page.locator('[name=department]').selectOption('LIMA');
-      await page.locator('[name=province]').selectOption('LIMA');
-      await page.locator('[name=district]').selectOption('MIRAFLORES');
+      await chooseDeliveryDistrict(page, 'MIRAFLORES');
       await page.locator('[name=deliveryAddress]').fill('Dirección ficticia 123');
       await page.locator('[name=deliveryReference]').fill('Referencia ficticia');
       await expect(
@@ -440,6 +452,11 @@ try {
       await chooseDate(page);
       await page.locator('[name=privacyAccepted]').check();
       await noFeesOrOverflow(page);
+      await page.screenshot({
+        path: join(root, 'test-results', 'launch-form-delivery-' + width + '.png'),
+        fullPage: true,
+        animations: 'disabled',
+      });
       await page.getByRole('button', { name: 'Agendar y ver resumen', exact: true }).click();
       await receiptChecks(f, true);
       await expect(page.locator('.confirmation')).toContainText(
@@ -463,7 +480,7 @@ try {
         touch: width < 500,
         agencyAndDeliveryRegistered: true,
         exactGeography: true,
-        optionalRuc: true,
+        documentRequiredForAgencyOnly: true,
         noFeesOrOverflow: true,
         retainedAfter503: true,
         sameRetryKey: true,
@@ -481,9 +498,9 @@ try {
   const f = await fixture({ width: 390, height: 880 }, { direct: false, errorFirst: true });
   try {
     const { page } = f;
-    await page.locator('[name=recipientName]').fill('Comprador sintético');
     await page.locator('[name=phone]').fill('999222333');
-    await page.locator('[name=deliveryMethod][value=shalom]').check();
+    await page.locator('[name=recipientName]').fill('Comprador sintético');
+    await page.locator('[name=deliveryMethod][value=shalom]').locator('..').click();
     const search = page.getByRole('combobox', { name: 'Busca tu ciudad o agencia', exact: true });
     await search.focus();
     const retry = page.getByRole('button', { name: 'Reintentar', exact: true });

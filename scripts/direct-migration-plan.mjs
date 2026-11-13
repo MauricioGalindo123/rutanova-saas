@@ -12,13 +12,8 @@ const dir = new URL('../migrations/', import.meta.url),
   names = readdirSync(dir)
     .filter((f) => /^\d+_.+\.sql$/.test(f))
     .sort();
-if (names.length !== 12) throw Error('MIGRATION_SET_REQUIRES_REVIEW');
-const files = [
-  '0009_csv_catalog.sql',
-  '0010_tracking_direct.sql',
-  '0011_operations.sql',
-  '0012_agency_workbook.sql',
-].map((file) => {
+if (names.length !== 13) throw Error('MIGRATION_SET_REQUIRES_REVIEW');
+const files = ['0013_manual_subscriptions.sql'].map((file) => {
   const raw = readFileSync(new URL(file, dir), 'utf8'),
     sql = raw.replace(/--[^\r\n]*/g, '');
   if (
@@ -42,14 +37,14 @@ console.log(
       account: c.account_id,
       worker: c.name,
       database: c.d1_databases[0],
-      pendingAssumingLastVerifiedSchemaHasEightMigrations: files,
+      pendingAssumingLastVerifiedSchemaHasTwelveMigrations: files,
       requiresFreshInventoryAndSchemaCheck: true,
       requiresPrivateBackup: true,
       requiresMigrationLedgerAgreement: true,
       applyStrategy:
-        'Recheck the live ledger against schema and the reviewed four-file list. Use Wrangler migrations apply only if its pending list is exactly 0009 through 0012; stop on any difference. Do not replay the bootstrap or execute files without reconciling the migration ledger.',
+        'Recheck the live ledger against schema and the reviewed one-file list. Use Wrangler migrations apply only if its pending list is exactly 0013; stop on any difference. Do not replay the bootstrap or execute files without reconciling the migration ledger.',
       rollbackStrategy:
-        'Keep additive schema and restore previous Worker version; no automatic destructive down migration.',
+        'Keep additive schema and return only the Worker to its previous version. Record any manual subscription operations before rollback; do not bypass an active suspension or expired manual period. No automatic destructive down migration.',
       remindersCronEnabled: false,
       trackingSyncEnabled: false,
       realDirectModeEnabled: false,

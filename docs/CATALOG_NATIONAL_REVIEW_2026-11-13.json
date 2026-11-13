@@ -1,0 +1,230 @@
+{
+  "date": "2026-11-13",
+  "sourceHash": "d68dd7a2997b1fc9e1949cb534478e5e57744969b2840d55b444551533a2a887",
+  "historicalRecords": 760,
+  "duplicatesRemovedByImporter": 0,
+  "possiblePhysicalDuplicates": 0,
+  "byCarrier": [
+    {
+      "carrier": "shalom",
+      "historical": 565,
+      "completeLocation": 563,
+      "coordinates": 545,
+      "historicalCandidates": 499,
+      "states": {
+        "VERIFICADA Y HABILITABLE": 0,
+        "OPERATIVA CON RESTRICCIONES": 0,
+        "PENDIENTE DE CONFIRMACIÓN": 509,
+        "INACTIVA O CERRADA": 0,
+        "NO PUBLICADA": 56,
+        "BLOQUEADA POR DATOS INCONSISTENTES": 0
+      },
+      "currentOperationConfirmed": 0,
+      "destinationCollectionConfirmed": 0,
+      "commerciallyEligible": 0,
+      "newAgenciesIndividuallyConfirmed": 0
+    },
+    {
+      "carrier": "marvisur",
+      "historical": 195,
+      "completeLocation": 195,
+      "coordinates": 195,
+      "historicalCandidates": 177,
+      "states": {
+        "VERIFICADA Y HABILITABLE": 0,
+        "OPERATIVA CON RESTRICCIONES": 0,
+        "PENDIENTE DE CONFIRMACIÓN": 191,
+        "INACTIVA O CERRADA": 0,
+        "NO PUBLICADA": 0,
+        "BLOQUEADA POR DATOS INCONSISTENTES": 4
+      },
+      "currentOperationConfirmed": 0,
+      "destinationCollectionConfirmed": 0,
+      "commerciallyEligible": 0,
+      "newAgenciesIndividuallyConfirmed": 0
+    }
+  ],
+  "departments": [
+    {
+      "department": "AMAZONAS",
+      "shalom": 6,
+      "marvisur": 4
+    },
+    {
+      "department": "ANCASH",
+      "shalom": 16,
+      "marvisur": 4
+    },
+    {
+      "department": "APURIMAC",
+      "shalom": 4,
+      "marvisur": 5
+    },
+    {
+      "department": "AREQUIPA",
+      "shalom": 34,
+      "marvisur": 10
+    },
+    {
+      "department": "AYACUCHO",
+      "shalom": 6,
+      "marvisur": 3
+    },
+    {
+      "department": "CAJAMARCA",
+      "shalom": 20,
+      "marvisur": 10
+    },
+    {
+      "department": "CALLAO",
+      "shalom": 13,
+      "marvisur": 4
+    },
+    {
+      "department": "CUSCO",
+      "shalom": 29,
+      "marvisur": 11
+    },
+    {
+      "department": "HUANCAVELICA",
+      "shalom": 2,
+      "marvisur": 1
+    },
+    {
+      "department": "HUANUCO",
+      "shalom": 6,
+      "marvisur": 2
+    },
+    {
+      "department": "ICA",
+      "shalom": 19,
+      "marvisur": 5
+    },
+    {
+      "department": "JUNIN",
+      "shalom": 27,
+      "marvisur": 7
+    },
+    {
+      "department": "LA LIBERTAD",
+      "shalom": 33,
+      "marvisur": 9
+    },
+    {
+      "department": "LAMBAYEQUE",
+      "shalom": 24,
+      "marvisur": 7
+    },
+    {
+      "department": "LIMA",
+      "shalom": 196,
+      "marvisur": 68
+    },
+    {
+      "department": "LORETO",
+      "shalom": 11,
+      "marvisur": 3
+    },
+    {
+      "department": "MADRE DE DIOS",
+      "shalom": 7,
+      "marvisur": 2
+    },
+    {
+      "department": "MOQUEGUA",
+      "shalom": 7,
+      "marvisur": 2
+    },
+    {
+      "department": "PASCO",
+      "shalom": 4,
+      "marvisur": 3
+    },
+    {
+      "department": "PIURA",
+      "shalom": 31,
+      "marvisur": 15
+    },
+    {
+      "department": "PUNO",
+      "shalom": 17,
+      "marvisur": 5
+    },
+    {
+      "department": "SAN MARTIN",
+      "shalom": 24,
+      "marvisur": 6
+    },
+    {
+      "department": "TACNA",
+      "shalom": 10,
+      "marvisur": 2
+    },
+    {
+      "department": "TUMBES",
+      "shalom": 10,
+      "marvisur": 3
+    },
+    {
+      "department": "UCAYALI",
+      "shalom": 9,
+      "marvisur": 4
+    }
+  ],
+  "newAgenciesIndividuallyConfirmed": 0,
+  "currentOperationConfirmed": 0,
+  "commerciallyEligible": 0,
+  "authenticatedTrackingRequests": 0,
+  "remoteOperations": 0,
+  "commercialPermissionConfirmed": false,
+  "sourceLimitations": [
+    "Directorio Shalom: extracción web sin filas legibles; comprobación posterior del agente principal en navegador mostró 12 fichas al buscar Huancayo, sin cotejo individual con el Excel.",
+    "Directorio Marvisur y PDF: extracción web directa sin filas legibles; buscador sólo aporta fragmentos indexados.",
+    "La comprobación posterior del agente principal en navegador abrió sucursales Marvisur sin listado accesible; no se eludieron bloqueos ni resolvieron captchas.",
+    "La verificación HTTP de red fue cancelada durante aprobación; no se ejecutó.",
+    "Las cifras de páginas de Tracking son declaraciones del proveedor y difieren del Excel; no son una verificación individual ni un catálogo descargado."
+  ],
+  "officialBrowserObservations": {
+    "observedBy": "Agente principal",
+    "observedOn": "2026-11-13",
+    "shalom": {
+      "url": "https://shalom.com.pe/agencias",
+      "query": "Huancayo",
+      "visibleCards": 12,
+      "matchedHistoricalRows": 0,
+      "individuallyOperationallyVerified": 0,
+      "visibleNames": [
+        "Huancayo Jr Ica",
+        "Terminal Los Andes",
+        "San Carlos Huancayo",
+        "Chilca Huancayo",
+        "Chilca Co Leoncio Prado",
+        "Av Mariscal Castilla Parq Industrial",
+        "Pio Pata",
+        "Av Circunvalación Cruce Con Mariategui",
+        "Ciudad Universitaria",
+        "Pilcomayo",
+        "San Agustin De Cajas",
+        "Sapallanga"
+      ],
+      "conclusion": "Se observó un ejemplo de búsqueda pública, no una certificación de operación, retiro, permisos ni cobertura completa."
+    },
+    "marvisur": {
+      "url": "https://expresomarvisur.com/sucursales",
+      "title": "Expreso Marvisur",
+      "accessibleListingObserved": false
+    }
+  },
+  "publicTrackingDeclarations": {
+    "shalom": {
+      "count": 566,
+      "synchronized": "2026-11-10",
+      "url": "https://tracking-peru.com/couriers/shalom"
+    },
+    "marvisur": {
+      "count": 193,
+      "synchronized": "2026-10-22",
+      "url": "https://tracking-peru.com/couriers/marvisur"
+    }
+  }
+}

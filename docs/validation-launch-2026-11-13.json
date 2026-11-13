@@ -1,0 +1,107 @@
+{
+  "date": "2026-11-13",
+  "scope": "local launch preparation",
+  "node": {
+    "total": 294,
+    "passed": 294,
+    "failed": 0,
+    "skipped": 0
+  },
+  "browser": {
+    "suites": {
+      "browser-check.mjs": {
+        "status": "passed",
+        "evidence": "full batch before the final workbook restart fixture correction"
+      },
+      "browser-logistics-check.mjs": {
+        "status": "passed",
+        "evidence": "full batch before the final workbook restart fixture correction"
+      },
+      "browser-turnstile-check.mjs": {
+        "status": "passed",
+        "evidence": "full batch before the final workbook restart fixture correction"
+      },
+      "browser-delivery-cost-check.mjs": {
+        "status": "passed",
+        "evidence": "full batch before the final workbook restart fixture correction"
+      },
+      "browser-csv-catalog-check.mjs": {
+        "status": "passed",
+        "evidence": "full batch before the final workbook restart fixture correction"
+      },
+      "browser-direct-logistics-check.mjs": {
+        "status": "passed",
+        "evidence": "full batch before the final workbook restart fixture correction"
+      },
+      "browser-public-form-check.mjs": {
+        "status": "passed",
+        "evidence": "full batch before the final workbook restart fixture correction"
+      },
+      "browser-operations-check.mjs": {
+        "status": "passed",
+        "evidence": "full batch before the final workbook restart fixture correction"
+      },
+      "browser-workbook-check.mjs": {
+        "status": "passed",
+        "evidence": "npm run test:browser:workbook after correcting the restart fixture"
+      },
+      "browser-public-check.mjs": {
+        "status": "passed",
+        "evidence": ".test-state/launch-landing-browser.txt"
+      },
+      "browser-demo-check.mjs": {
+        "status": "passed",
+        "evidence": ".test-state/launch-demo-browser.txt"
+      }
+    },
+    "suitesPassed": 11,
+    "fullBatchInitiallyFailedAt": "browser-workbook-check.mjs",
+    "resolvedBy": "Updated the synthetic restart fixture to enter WhatsApp/name before selecting a method; targeted complete suite passed",
+    "desktop": true,
+    "widths": [360, 390, 430, 1440],
+    "physicalIPhoneChecked": false
+  },
+  "search": {
+    "syntheticRecords": 760,
+    "queries": 18,
+    "p95ms": 1.45,
+    "scope": "SQLite local only; no inference of Cloudflare latency or real agency availability"
+  },
+  "builds": {
+    "typecheck": "passed",
+    "staging": "passed local dry-run",
+    "landing": "passed local",
+    "demo": "passed local"
+  },
+  "migration": {
+    "file": "0013_manual_subscriptions.sql",
+    "sha256": "f4061d15c003c1a3ac62c960346051070da78d4f8c47563cefa03706aa142173",
+    "rehearsal": "passed restored protected copy; 36 original tables unchanged, 2 new empty tables",
+    "remoteApplied": false
+  },
+  "security": {
+    "tenantIsolation": "passed",
+    "roles": "passed",
+    "turnstile": "synthetic server Siteverify and UI SDK double passed; no new real token verification",
+    "email": "existing synthetic activation/recovery passed; no real mail sent",
+    "secrets": "working tree and 51-file Git index scans passed; 9 private values checked without printing values; no findings"
+  },
+  "remote": {
+    "resourcesCreated": 0,
+    "deployments": 0,
+    "migrations": 0,
+    "trackingAuthenticatedRequests": 0,
+    "realAgenciesEnabled": 0,
+    "realMailSent": 0,
+    "payments": 0
+  },
+  "commerciallyReady": false,
+  "pending": [
+    "Verified agency operation and destination collection",
+    "Written catalog commercial/storage/history permissions",
+    "Legal operator identity and approved texts",
+    "Domain and verified commercial mail sender",
+    "Specific remote migration and private Worker deployment approvals",
+    "HTTPS verification of the authorized updated version on physical mobile"
+  ]
+}

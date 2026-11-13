@@ -1,4 +1,5 @@
 import { fail, hash, rateLimit, audit } from './lib';
+import { effectiveManualSubscription } from './manual-subscriptions';
 import type { AppContext } from './lib';
 import type { Env } from './types';
 import { verifyTurnstile } from './turnstile';
@@ -110,6 +111,12 @@ export async function verifySubmission(
   return ticket.nonce;
 }
 export async function protectPublicQuota(c: AppContext, tenantId: string) {
+  if ((await effectiveManualSubscription(c.env.DB, tenantId)) === false)
+    fail(
+      402,
+      'El negocio debe renovar o reactivar su suscripción para recibir nuevas solicitudes.',
+      'SUBSCRIPTION_INACTIVE',
+    );
   const subscription = await c.env.DB.prepare(
     'SELECT p.id,p.monthly_limit AS monthlyLimit FROM subscriptions s JOIN plans p ON p.id=s.plan_id WHERE s.tenant_id=?',
   )

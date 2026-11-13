@@ -393,3 +393,38 @@
     transition: none;
   }
 }
+.rn-public-form [hidden] {
+  display: none !important;
+}
+.rn-public-form .pf-progressive-fields {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+.rn-public-form .pf-district-picker {
+  position: relative;
+  min-width: 0;
+}
+.rn-public-form .pf-district-options {
+  max-height: 280px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.rn-public-form .pf-district-options button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 12px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.rn-public-form .pf-district-options button:hover,
+.rn-public-form .pf-district-options button:focus-visible,
+.rn-public-form .pf-district-options button.is-active {
+  background: var(--surface-soft, #f0f6fa);
+}

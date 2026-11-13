@@ -7,6 +7,19 @@ export async function chooseDeliveryMethod(page, method) {
   );
   await radio.locator('..').click();
   await expect(radio).toBeChecked();
+  const document = page.locator('[name=documentNumber]');
+  if (await document.count()) await document.fill('12345678');
+}
+export async function chooseDeliveryDistrict(page, district) {
+  const input = page.getByRole('combobox', { name: 'Distrito de entrega', exact: true });
+  await input.fill(district);
+  const option = page
+    .locator('.pf-district-options [role=option]')
+    .filter({ hasText: district })
+    .first();
+  await expect(option).toBeVisible();
+  await option.click();
+  await expect(page.locator('[name=district]')).toHaveValue(district);
 }
 export const agencySearch = (page) =>
   page.getByRole('combobox', { name: 'Busca tu ciudad o agencia', exact: true });

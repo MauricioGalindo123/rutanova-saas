@@ -32,6 +32,21 @@ export async function getCarriers(env: Env, enabled?: string[], includeInactive 
     .all<{ id: string; name: string; active: number }>();
   return rows.results.map((row) => ({ ...row, active: Boolean(row.active) }));
 }
+/** Configuration must remain available even while the publishable catalog is empty/quarantined. */
+export async function configurableCarriers(env: Env) {
+  const all = await env.DB.prepare(
+    'SELECT id,name,active FROM carriers WHERE active=1 ORDER BY name,id',
+  ).all<{ id: string; name: string; active: number }>();
+  const publishable = new Set((await getCarriers(env)).map((carrier) => carrier.id));
+  return all.results.map((row) => ({
+    ...row,
+    active: Boolean(row.active),
+    selectable: publishable.has(row.id),
+    unavailableReason: publishable.has(row.id)
+      ? null
+      : 'Sin agencias verificadas y autorizadas para publicar. Puedes guardar tu preferencia; el formulario sólo ofrecerá destinos disponibles.',
+  }));
+}
 function searchable(column: string): string {
   let expression = column;
   for (const [letters, replacement] of [

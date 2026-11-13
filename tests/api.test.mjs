@@ -6,7 +6,7 @@ import {
 import { CATALOG_CSV_HEADERS, catalogCsvText } from '../shared/catalog-csv.ts';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { randomBytes, randomUUID, createHmac } from 'node:crypto';
@@ -62,11 +62,20 @@ let worker,
   shipmentA,
   shipmentB;
 const password = 'RutaNova_Pruebas_2026!';
-function wrangler(args) {
-  const result = spawnSync(
-    process.execPath,
-    [cli, ...args, '--config', config, '--persist-to', state],
-    { cwd: root, env: childEnv, encoding: 'utf8', timeout: 120000 },
+async function wrangler(args) {
+  // Keep the test loop responsive while the separate local Worker serves D1.
+  const result = await new Promise((resolveResult) =>
+    execFile(
+      process.execPath,
+      [cli, ...args, '--config', config, '--persist-to', state],
+      { cwd: root, env: childEnv, encoding: 'utf8', timeout: 120000, windowsHide: true },
+      (error, stdout, stderr) =>
+        resolveResult({
+          status: error ? error.code || error.signal || 'EXEC_FAILED' : 0,
+          stdout,
+          stderr,
+        }),
+    ),
   );
   assert.equal(result.status, 0, `Wrangler falló: ${result.stdout}\n${result.stderr}`);
   return result.stdout;
@@ -79,6 +88,9 @@ async function api(path, { method = 'GET', data, cookie, headers = {}, raw } = {
     method,
     headers: {
       Origin: origin,
+      // Synchronous Wrangler SQL can outlast the local server's keep-alive timeout.
+      // Use a fresh connection instead of retrying requests that may write data.
+      Connection: 'close',
       ...(data !== undefined ? { 'Content-Type': 'application/json' } : {}),
       ...(cookie ? { Cookie: cookie } : {}),
       ...headers,
@@ -108,10 +120,11 @@ function good(result, status = 200) {
 function invalid(result) {
   assert.ok([400, 422].includes(result.status), JSON.stringify(result));
 }
-async function register(email, businessName) {
+async function register(email, businessName, clientIp) {
   const result = good(
     await api('/api/register', {
       method: 'POST',
+      ...(clientIp ? { headers: { 'CF-Connecting-IP': clientIp } } : {}),
       data: {
         name: 'Responsable de prueba',
         email,
@@ -158,6 +171,8 @@ const payload = (name = 'Destinatario de prueba') => ({
   deliveryMethod: 'agency',
   scheduledDate: localDate(),
   phone: '999222333',
+  documentType: 'DNI',
+  documentNumber: '12345678',
   department: 'DEMO — departamento',
   province: 'DEMO — provincia',
   district: 'DEMO — distrito',
@@ -196,7 +211,7 @@ async function submit(owner, data = payload(), key = randomUUID()) {
 
 before(
   async () => {
-    wrangler(['d1', 'migrations', 'apply', 'rutanova-test-db', '--local']);
+    await wrangler(['d1', 'migrations', 'apply', 'rutanova-test-db', '--local']);
     worker = spawn(
       process.execPath,
       [
@@ -468,7 +483,7 @@ test('configuración de empresa y archivos R2 validan permisos y tipo', async ()
 });
 test('límites de plan se verifican en servidor y son atómicos ante solicitudes simultáneas', async () => {
   good(await api('/api/exports/shipments.csv', { cookie: a.cookie }), 402);
-  sql(`UPDATE monthly_usage SET used=29 WHERE tenant_id='${a.tenant.id}'`);
+  await sql(`UPDATE monthly_usage SET used=29 WHERE tenant_id='${a.tenant.id}'`);
   const results = await Promise.all([
     submit(a, payload('Límite prueba 1')),
     submit(a, payload('Límite prueba 2')),
@@ -480,7 +495,7 @@ test('límites de plan se verifican en servidor y son atómicos ante solicitudes
   assert.equal(good(await api('/api/me', { cookie: a.cookie })).body.subscription.used, 30);
 });
 test('superadministrador gestiona catálogo y planes sin cobrar y queda auditado', async () => {
-  sql(`UPDATE user SET role='superadmin' WHERE id='${a.user.id}'`);
+  await sql(`UPDATE user SET role='superadmin' WHERE id='${a.user.id}'`);
   const overview = good(await api('/api/admin/overview', { cookie: a.cookie })).body;
   assert.ok(overview);
   good(
@@ -645,7 +660,7 @@ test('CSV verificable: permisos, licencia, D1 real, concurrencia, procedencia y 
     }),
     201,
   );
-  sql("UPDATE agencies SET active=1 WHERE id='" + agency.id + "'");
+  await sql("UPDATE agencies SET active=1 WHERE id='" + agency.id + "'");
   invalid(await submit(a, form));
   const publicList = good(
     await api(
@@ -658,7 +673,7 @@ test('CSV verificable: permisos, licencia, D1 real, concurrencia, procedencia y 
     'Tampoco un ID directo o active forzado puede publicar una agencia cerrada.',
   );
   good(await api('/api/shipments/' + shipment.shipment.id, { cookie: a.cookie }));
-  sql("UPDATE agencies SET active=0 WHERE id='" + agency.id + "'");
+  await sql("UPDATE agencies SET active=0 WHERE id='" + agency.id + "'");
   const realCsv = content({ ...row, url_fuente: 'https://shalom.com.pe/agencias' });
   const unlicensed = good(
     await api(path, {
@@ -755,7 +770,7 @@ test('CSV verificable: permisos, licencia, D1 real, concurrencia, procedencia y 
 async function ensureWorkbookActors() {
   if (!a) a = await register('workbook-operator@example.test', 'Operador XLSX sintético');
   if (!b) b = await register('workbook-other@example.test', 'Otra empresa XLSX sintética');
-  sql("UPDATE user SET role='superadmin' WHERE id='" + a.user.id + "'");
+  await sql("UPDATE user SET role='superadmin' WHERE id='" + a.user.id + "'");
 }
 function workbookForm(bytes, fields = {}) {
   const form = new FormData();
@@ -925,9 +940,9 @@ test('XLSX: selección y cercanía reales locales respetan flags, transportistas
   );
   assert.equal(blocked.length, 2);
   for (const item of blocked) {
-    sql("UPDATE agencies SET active=1 WHERE id='" + item.id + "'");
+    await sql("UPDATE agencies SET active=1 WHERE id='" + item.id + "'");
     invalid(await submit(owner, { ...row, agencyId: item.id, district: item.district }));
-    sql("UPDATE agencies SET active=0 WHERE id='" + item.id + "'");
+    await sql("UPDATE agencies SET active=0 WHERE id='" + item.id + "'");
   }
   const marvisur = good(await api(prefix + '?carrierId=marvisur&browse=1&q=DEMO%20XLSX%20API')).body
     .agencies[0];
@@ -1501,7 +1516,7 @@ test('proximidad ordena todos los envíos antes de paginar y conserva filtros, C
   try {
     const fixturePath = join(configDir, 'proximity-fixtures.sql');
     writeFileSync(fixturePath, inserts.join('\n'));
-    wrangler(['d1', 'execute', 'rutanova-test-db', '--local', '--file', fixturePath]);
+    await wrangler(['d1', 'execute', 'rutanova-test-db', '--local', '--file', fixturePath]);
     const pages = [];
     for (const page of [1, 2]) {
       const response = good(
@@ -1593,7 +1608,7 @@ test('proximidad ordena todos los envíos antes de paginar y conserva filtros, C
       'La exportación conserva el mismo orden completo.',
     );
   } finally {
-    sql(
+    await sql(
       'DELETE FROM shipments WHERE id IN (' +
         fixtures.map((row) => quote(row.id)).join(',') +
         ');' +
@@ -1696,10 +1711,10 @@ test('V2: importación Excel autorizada conserva catálogo y rechaza fórmulas s
 });
 const quoteSql = (value) =>
   value === null ? 'NULL' : "'" + String(value).replaceAll("'", "''") + "'";
-function sqlFile(statement, name = 'hardening') {
+async function sqlFile(statement, name = 'hardening') {
   const path = join(configDir, name + '.sql');
   writeFileSync(path, statement);
-  wrangler(['d1', 'execute', 'rutanova-test-db', '--local', '--file', path]);
+  await wrangler(['d1', 'execute', 'rutanova-test-db', '--local', '--file', path]);
 }
 function syntheticShipmentStatements(owner, ids, marker = 'QA historial') {
   return ids
@@ -1719,7 +1734,7 @@ test('lotes y etiquetas admiten 1/50/97/98/99/100, historial >100 y fallan sin c
   const marker = 'Lotes ' + randomUUID();
   const ids = Array.from({ length: 105 }, () => randomUUID());
   const used = await usage(a);
-  sqlFile(syntheticShipmentStatements(a, ids, marker));
+  await sqlFile(syntheticShipmentStatements(a, ids, marker));
   try {
     for (const size of [1, 50, 97, 98, 99, 100]) {
       const result = good(
@@ -1810,7 +1825,7 @@ test('lotes y etiquetas admiten 1/50/97/98/99/100, historial >100 y fallan sin c
     good(
       await api('/api/labels', { method: 'POST', cookie: a.cookie, data: { ids: [all.at(-1)] } }),
     );
-    sql(
+    await sql(
       "UPDATE memberships SET active=1 WHERE user_id=(SELECT id FROM user WHERE email='colaborador@example.test')",
     );
     const collaborator = good(
@@ -1830,7 +1845,7 @@ test('lotes y etiquetas admiten 1/50/97/98/99/100, historial >100 y fallan sin c
       good(await api(path, { method: 'POST', cookie: collaborator, data }), 403);
     good(await api('/api/privacy/requests', { cookie: collaborator }), 403);
   } finally {
-    sqlFile(
+    await sqlFile(
       'DELETE FROM shipments WHERE id IN (' +
         ids.map(quoteSql).join(',') +
         ');' +
@@ -1846,7 +1861,7 @@ test('nombres y dirección históricos permanecen al editar catálogo; nuevos en
   const used = await usage(a);
   const initial = good(await api('/api/shipments/' + shipmentA.id, { cookie: a.cookie })).body
     .shipment;
-  sqlFile(syntheticShipmentStatements(a, [ids[0]], 'Snapshot anterior'));
+  await sqlFile(syntheticShipmentStatements(a, [ids[0]], 'Snapshot anterior'));
   const renamed = {
     name: 'DEMO — agencia renombrada QA',
     address: 'Dirección ficticia actualizada QA',
@@ -1876,7 +1891,7 @@ test('nombres y dirección históricos permanecen al editar catálogo; nuevos en
     ).body.shipments[0];
     assert.equal(label.agencyName, initial.agencyName);
     assert.equal(label.agencyAddress, initial.agencyAddress);
-    sqlFile(syntheticShipmentStatements(a, [ids[1]], 'Snapshot posterior'));
+    await sqlFile(syntheticShipmentStatements(a, [ids[1]], 'Snapshot posterior'));
     const current = good(await api('/api/shipments/' + ids[1], { cookie: a.cookie })).body.shipment;
     assert.equal(current.carrierName, 'Shalom DEMO QA renombrado');
     assert.equal(current.agencyName, renamed.name);
@@ -1896,7 +1911,7 @@ test('nombres y dirección históricos permanecen al editar catálogo; nuevos en
         data: { name: initial.agencyName, address: initial.agencyAddress },
       }),
     );
-    sqlFile(
+    await sqlFile(
       'DELETE FROM shipments WHERE id IN (' +
         ids.map(quoteSql).join(',') +
         ');' +
@@ -1946,11 +1961,11 @@ test('catálogo público progresa por ubicación, pagina y respeta transportista
   ).body;
   assert.equal(adminPage.page, 2);
   assert.ok(adminPage.agencies.length <= 1);
-  sql(`UPDATE tenants SET active=0 WHERE id=${quoteSql(a.tenant.id)}`);
+  await sql(`UPDATE tenants SET active=0 WHERE id=${quoteSql(a.tenant.id)}`);
   try {
     good(await api(base), 404);
   } finally {
-    sql(`UPDATE tenants SET active=1 WHERE id=${quoteSql(a.tenant.id)}`);
+    await sql(`UPDATE tenants SET active=1 WHERE id=${quoteSql(a.tenant.id)}`);
   }
 });
 
@@ -2089,7 +2104,7 @@ test('recuperar cupo por spam exige revisión, es atómico y respeta identidad, 
   const ids = Array.from({ length: 5 }, () => randomUUID());
   const used = await usage(b);
   const reason = 'Spam confirmado mediante revisión sintética';
-  sqlFile(syntheticShipmentStatements(b, ids, 'Spam sintético'));
+  await sqlFile(syntheticShipmentStatements(b, ids, 'Spam sintético'));
   try {
     invalid(
       await api('/api/shipments/' + ids[0] + '/spam', {
@@ -2159,7 +2174,7 @@ test('recuperar cupo por spam exige revisión, es atómico y respeta identidad, 
     );
     assert.equal(state.body.code, 'SPAM_REFUND_INELIGIBLE');
   } finally {
-    sqlFile(
+    await sqlFile(
       'DELETE FROM quota_adjustments WHERE shipment_id IN (' +
         ids.map(quoteSql).join(',') +
         ');DELETE FROM shipments WHERE id IN (' +
@@ -2347,7 +2362,7 @@ test('correo exige activación válida, rechaza token vencido/manipulado y limit
     }),
   );
   assert.ok(login.cookie);
-  sql(`UPDATE user SET email_verified=0 WHERE email=${quoteSql(email)}`);
+  await sql(`UPDATE user SET email_verified=0 WHERE email=${quoteSql(email)}`);
   const denied = good(await api('/api/me', { cookie: login.cookie }), 403);
   assert.equal(denied.body.code, 'EMAIL_NOT_VERIFIED');
 });
@@ -2378,7 +2393,7 @@ test('integración preparada protege sincronización y permite agencias sin dist
   const used = await usage(a);
   const agencyId = 'synthetic-no-district';
   let saved;
-  sqlFile(
+  await sqlFile(
     "INSERT INTO locations(id,department,province,district) VALUES ('synthetic-location-empty','LIMA','LIMA','');INSERT INTO agencies(id,carrier_id,name,location_id,department,province,district,address,is_demo,source,locality) VALUES ('synthetic-no-district','shalom','Agencia sintética sin distrito','synthetic-location-empty','LIMA','LIMA','','Dirección sintética de prueba',0,'Fixture explícito sin proveedor real','Ciudad sintética');",
   );
   try {
@@ -2404,7 +2419,7 @@ test('integración preparada protege sincronización y permite agencias sin dist
     invalid(await submit(a, { ...data, district: 'DISTRITO INVENTADO' }));
     // Provider pickup must be explicit, even if someone sets active=1 directly.
     for (const services of [{}, { pickup: false }]) {
-      sqlFile(
+      await sqlFile(
         "UPDATE agencies SET external_provider='tracking-peru',services=" +
           quoteSql(JSON.stringify(services)) +
           " WHERE id='synthetic-no-district'",
@@ -2420,7 +2435,7 @@ test('integración preparada protege sincronización y permite agencias sin dist
       invalid(await submit(a, data));
       good(await api('/api/shipments/' + saved.id, { cookie: a.cookie }));
     }
-    sqlFile(
+    await sqlFile(
       "UPDATE agencies SET services='{' || char(34) || 'pickup' || char(34) || ':true}' WHERE id='synthetic-no-district'",
     );
     const confirmed = good(
@@ -2433,7 +2448,7 @@ test('integración preparada protege sincronización y permite agencias sin dist
     assert.equal(confirmed.total, 1);
     invalid(await submit(a, { ...data, carrierId: 'marvisur' }));
   } finally {
-    sqlFile(
+    await sqlFile(
       (saved ? 'DELETE FROM shipments WHERE id=' + quoteSql(saved.id) + ';' : '') +
         "DELETE FROM agencies WHERE id='synthetic-no-district';DELETE FROM locations WHERE id='synthetic-location-empty';" +
         'UPDATE monthly_usage SET used=' +
@@ -2677,6 +2692,250 @@ test('restablecimiento de contraseña usa token de un solo uso y revoca sesiones
     }),
   );
 });
+// Run these before the final test restarts this disposable Worker in restricted staging mode.
+test('lanzamiento: documentos por transportista y delivery sin documento se validan y persisten en D1', async () => {
+  const owner = await register(
+    'launch-doc-' + randomUUID() + '@example.test',
+    'Negocio prueba documentos',
+    '198.18.247.1',
+  );
+  await sql(
+    "UPDATE subscriptions SET plan_id='empresa' WHERE tenant_id=" + quoteSql(owner.tenant.id),
+  );
+  const config = structuredClone(owner.tenant.fulfillment);
+  config.delivery.enabled = true;
+  config.delivery.zones = [
+    {
+      id: 'launch-miraflores',
+      department: 'Lima',
+      province: 'Lima',
+      district: 'Miraflores',
+      feeCents: null,
+    },
+    {
+      id: 'launch-barranco',
+      department: 'Lima',
+      province: 'Lima',
+      district: 'Barranco',
+      feeCents: 0,
+    },
+  ];
+  good(
+    await api('/api/tenant', {
+      method: 'PATCH',
+      cookie: owner.cookie,
+      data: { fulfillment: config, enabledCarriers: ['shalom', 'marvisur'] },
+    }),
+  );
+  for (const [type, number] of [
+    [undefined, undefined],
+    ['DNI', '123'],
+    ['DNI', '1234567a'],
+    ['RUC', '20123456789'],
+    ['CE', '123456789'],
+  ]) {
+    const result = await submit(owner, {
+      ...payload(),
+      documentType: type,
+      documentNumber: number,
+    });
+    invalid(result);
+    assert.equal(result.body.code, 'RECIPIENT_DOCUMENT_INVALID');
+  }
+  for (const [type, number] of [
+    ['DNI', '12345678'],
+    ['CE', '123456789'],
+    ['PASAPORTE', 'AB123456'],
+  ]) {
+    const saved = good(
+      await submit(owner, {
+        ...payload(),
+        carrierId: 'marvisur',
+        agencyId: 'demo-marvisur',
+        documentType: type,
+        documentNumber: number,
+      }),
+      201,
+    ).body;
+    assert.equal(saved.shipment.documentNumber, undefined);
+    assert.ok(!saved.whatsapp.message.includes(number));
+  }
+  const delivery = {
+    ...deliveryPayload(),
+    deliveryZoneId: 'launch-miraflores',
+    documentType: 'DNI',
+    documentNumber: '12345678',
+  };
+  const initial = good(await submit(owner, delivery), 201).body.shipment;
+  const internal = good(await api('/api/shipments/' + initial.id, { cookie: owner.cookie })).body
+    .shipment;
+  assert.equal(internal.documentNumber, null);
+  assert.equal(internal.documentType, null);
+  assert.equal(internal.deliveryFeeCents, null);
+  config.delivery.flatRate = { enabled: true, feeCents: 2000 };
+  good(
+    await api('/api/tenant', {
+      method: 'PATCH',
+      cookie: owner.cookie,
+      data: { fulfillment: config },
+    }),
+  );
+  const published = good(await api('/api/public/' + owner.tenant.slug)).body.tenant.fulfillment
+    .delivery;
+  assert.equal(published.flatRate, undefined);
+  assert.ok(published.zones.every((z) => !Object.hasOwn(z, 'feeCents')));
+  for (const zone of config.delivery.zones) {
+    const saved = good(
+      await submit(owner, { ...delivery, deliveryZoneId: zone.id, district: zone.district }),
+      201,
+    ).body;
+    assert.equal(saved.shipment.deliveryFeeCents, undefined);
+    assert.equal(
+      good(await api('/api/shipments/' + saved.shipment.id, { cookie: owner.cookie })).body.shipment
+        .deliveryFeeCents,
+      2000,
+    );
+  }
+  assert.equal(
+    good(await api('/api/shipments/' + initial.id, { cookie: owner.cookie })).body.shipment
+      .deliveryFeeCents,
+    null,
+    'La tarifa nueva no reescribe el pedido histórico.',
+  );
+  for (const phone of ['000000000', '899222333', '51999222333'])
+    invalid(await submit(owner, { ...payload(), phone }));
+  invalid(await submit(owner, { ...delivery, deliveryZoneId: 'outside', district: 'Callao' }));
+  invalid(await submit(owner, { ...delivery, deliveryAddress: undefined }));
+  for (const carriers of [['shalom'], ['marvisur'], ['shalom', 'marvisur'], []]) {
+    good(
+      await api('/api/tenant', {
+        method: 'PATCH',
+        cookie: owner.cookie,
+        data: { enabledCarriers: carriers },
+      }),
+    );
+    const publicForm = good(await api('/api/public/' + owner.tenant.slug)).body;
+    assert.deepEqual(publicForm.carriers.map((c) => c.id).sort(), [...carriers].sort());
+    if (!carriers.includes('shalom')) invalid(await submit(owner, payload()));
+  }
+  const configured = good(
+    await api('/api/catalog/carriers?scope=configuration', { cookie: owner.cookie }),
+  ).body.carriers;
+  assert.ok(configured.some((c) => c.id === 'shalom'));
+  assert.ok(configured.some((c) => c.id === 'marvisur'));
+  good(await api('/api/catalog/carriers?scope=configuration'), 401);
+});
+
+test('lanzamiento: API de pago manual no activa por reporte, aísla negocios y aplica vencimiento en acceso y registros', async () => {
+  const owner = await register(
+    'launch-plan-' + randomUUID() + '@example.test',
+    'Negocio prueba suscripción',
+    '198.18.247.2',
+  );
+  const other = await register(
+    'launch-other-' + randomUUID() + '@example.test',
+    'Otro negocio prueba suscripción',
+    '198.18.247.3',
+  );
+  const request = good(
+    await api('/api/billing/requests', {
+      method: 'POST',
+      cookie: owner.cookie,
+      headers: { 'Idempotency-Key': randomUUID() },
+      data: { planId: 'empresa', months: 1 },
+    }),
+  ).body;
+  const requestId = request.id || request.request?.id;
+  assert.ok(requestId);
+  good(await api('/api/admin/billing/requests', { cookie: owner.cookie }), 403);
+  good(
+    await api('/api/billing/requests/' + requestId + '/payment', {
+      method: 'POST',
+      cookie: other.cookie,
+      data: { method: 'yape', reference: 'synthetic-' + randomUUID(), amountCents: 7900 },
+    }),
+    404,
+  );
+  good(
+    await api('/api/billing/requests/' + requestId + '/payment', {
+      method: 'POST',
+      cookie: owner.cookie,
+      data: { method: 'yape', reference: 'synthetic-' + randomUUID(), amountCents: 7900 },
+    }),
+  );
+  assert.equal(
+    good(await api('/api/me', { cookie: owner.cookie })).body.subscription.plan,
+    'gratis',
+  );
+  await sql("UPDATE user SET role='superadmin' WHERE id=" + quoteSql(other.user.id));
+  const starts = new Date(Date.now() - 60000).toISOString(),
+    ends = new Date(Date.now() + 30 * 86400000).toISOString();
+  good(
+    await api('/api/admin/billing/requests/' + requestId + '/review', {
+      method: 'POST',
+      cookie: other.cookie,
+      data: {
+        decision: 'approve',
+        startsAt: starts,
+        endsAt: ends,
+        note: 'Verificación sintética local',
+        confirmedExternally: true,
+      },
+    }),
+  );
+  assert.equal(
+    good(await api('/api/me', { cookie: owner.cookie })).body.subscription.plan,
+    'empresa',
+  );
+  assert.equal(
+    Boolean(good(await api('/api/me', { cookie: owner.cookie })).body.subscription.active),
+    true,
+  );
+  const saved = good(await submit(owner, payload()), 201).body.shipment;
+  const collaboratorEmail = 'launch-collaborator-' + randomUUID() + '@example.test';
+  good(
+    await api('/api/users', {
+      method: 'POST',
+      cookie: owner.cookie,
+      data: {
+        name: 'Colaborador de prueba manual',
+        email: collaboratorEmail,
+        password,
+        permissions: ['shipments:read'],
+      },
+    }),
+    201,
+  );
+  await verifyEmail(collaboratorEmail);
+  const collaborator = good(
+    await api('/api/auth/sign-in/email', {
+      method: 'POST',
+      data: { email: collaboratorEmail, password },
+    }),
+  ).cookie;
+  good(await api('/api/me', { cookie: collaborator }));
+
+  good(
+    await api('/api/admin/billing/periods/' + requestId + '/suspend', {
+      method: 'POST',
+      cookie: other.cookie,
+      data: { note: 'Suspensión sintética de prueba' },
+    }),
+  );
+  assert.equal(
+    Boolean(good(await api('/api/me', { cookie: owner.cookie })).body.subscription.active),
+    false,
+  );
+  good(await api('/api/me', { cookie: collaborator }), 403);
+  good(await api('/api/shipments', { cookie: collaborator }), 403);
+  const blocked = await submit(owner, payload());
+  good(blocked, 402);
+  assert.equal(blocked.body.code, 'SUBSCRIPTION_INACTIVE');
+  good(await api('/api/shipments/' + saved.id, { cookie: owner.cookie }));
+  good(await api('/api/shipments/' + saved.id, { cookie: other.cookie }), 404);
+  assert.equal(good(await api('/api/billing', { cookie: owner.cookie })).body.requests.length, 1);
+});
+
 test('cerrar sesión invalida la cookie en el servidor', async () => {
   good(await api('/api/auth/sign-out', { method: 'POST', cookie: a.cookie, data: {} }));
   good(await api('/api/me', { cookie: a.cookie }), 401);
@@ -2872,7 +3131,7 @@ test(
     assert.ok(collaborator.status >= 400);
 
     // Activation is still mandatory; legitimate operator tokens still go through Better Auth.
-    sql('UPDATE user SET email_verified=0 WHERE email=' + quoteSql(a.user.email));
+    await sql('UPDATE user SET email_verified=0 WHERE email=' + quoteSql(a.user.email));
     assert.equal((await check('/api/me', { cookie: owner })).body.code, 'EMAIL_NOT_VERIFIED');
     const verified = await check('/api/auth/verify-email?token=' + jwt(a.user.email));
     assert.ok([200, 302, 303].includes(verified.status));

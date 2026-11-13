@@ -239,6 +239,7 @@ async function createShipment(owner, index, agency = false) {
       data: {
         recipientName: `Operación ${owner.businessName.endsWith('A') ? 'A' : 'B'} cliente ${index}`,
         phone: '999222333',
+        ...(agency ? { documentType: 'DNI', documentNumber: '12345678' } : {}),
         deliveryMethod: agency ? 'agency' : 'delivery',
         scheduledDate: date(),
         department: agency ? 'DEMO — departamento' : 'LIMA',
@@ -352,6 +353,8 @@ async function publicBrand(owner, other, view, anonymous) {
       !text.includes(other.publicEmail) &&
       !text.includes(owner.email),
   );
+  await page.locator('[name=phone]').fill('999222333');
+  await page.locator('[name=recipientName]').fill('Comprador sintético de marca');
   await chooseDeliveryMethod(page, 'delivery');
   await expect(
     page.getByText(

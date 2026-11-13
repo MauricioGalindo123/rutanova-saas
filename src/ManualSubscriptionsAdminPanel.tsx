@@ -1,0 +1,171 @@
+import { useState, type FormEvent } from 'react';
+import { useAuth } from './context';
+import { Field, Notice, Spinner, useLoad } from './components';
+import { api, json } from './lib/api';
+import { manualStatusLabels } from '../shared/manual-subscriptions';
+import type { ManualRequest } from '../shared/manual-subscriptions';
+
+export default function ManualSubscriptionsAdminPanel() {
+  const { session, refresh } = useAuth();
+  const allowed = session?.user.role === 'superadmin';
+  const [page, setPage] = useState(1);
+  const list = useLoad<{ requests: ManualRequest[] }>(
+    allowed ? `/api/admin/billing/requests?page=${page}` : null,
+  );
+  const [selected, setSelected] = useState<ManualRequest | null>(null);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!allowed) return <Notice kind="error">Acceso exclusivo de la plataforma.</Notice>;
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!selected) return;
+    const form = new FormData(e.currentTarget);
+    const decision = String(form.get('decision'));
+    let path = `/api/admin/billing/requests/${selected.id}/review`;
+    let data: Record<string, unknown> = { decision, note: form.get('note') };
+    if (decision === 'suspend') {
+      path = `/api/admin/billing/periods/${selected.id}/suspend`;
+      data = { note: form.get('note') };
+    } else if (decision === 'approve') {
+      if (!form.get('confirmed')) {
+        setError('Verifica el pago fuera de RutaNova antes de aprobarlo.');
+        return;
+      }
+      if (!form.get('startsAt') || !form.get('endsAt')) {
+        setError('Indica el inicio y fin de la vigencia.');
+        return;
+      }
+      data = {
+        ...data,
+        confirmedExternally: true,
+        startsAt: new Date(String(form.get('startsAt'))).toISOString(),
+        endsAt: new Date(String(form.get('endsAt'))).toISOString(),
+      };
+    }
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await api(path, { method: 'POST', body: json(data) });
+      setSelected(null);
+      list.reload();
+      await refresh();
+      setMessage('Revisión guardada y auditada.');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="panel">
+      <div className="panel-form form-stack">
+        <h2>Planes y pagos manuales</h2>
+        <Notice>
+          Una referencia o comprobante no acredita un pago. Comprueba la operación en el canal de
+          cobro y evita reutilizarla. No hay pasarela ni cobro automático.
+        </Notice>
+        {(error || list.error) && <Notice kind="error">{error || list.error}</Notice>}
+        {message && <Notice kind="success">{message}</Notice>}
+        {list.loading && <Spinner />}
+        {!list.loading && !list.data?.requests.length && <p>No hay solicitudes en esta página.</p>}
+        {list.data?.requests.map((r) => (
+          <article key={r.id} className="panel-note">
+            <p>
+              <strong>{r.tenant_name}</strong> · {r.plan_name} · S/{' '}
+              {(r.amount_cents / 100).toFixed(2)} · {r.months} mes(es)
+            </p>
+            <p>
+              {manualStatusLabels[r.status]}
+              {r.payment_method
+                ? ` · ${r.payment_method} · operación ${r.payment_reference} · S/ ${(Number(r.reported_amount_cents) / 100).toFixed(2)}`
+                : ''}
+            </p>
+            {r.review_note && <p>{r.review_note}</p>}
+            {r.status !== 'rejected' && (
+              <button
+                className="button secondary"
+                onClick={() => {
+                  setSelected(r);
+                  setError('');
+                }}
+              >
+                Revisar {r.status === 'approved' ? 'vigencia' : 'solicitud'}
+              </button>
+            )}
+          </article>
+        ))}
+        <div className="form-actions">
+          <button
+            className="button secondary"
+            disabled={page === 1 || list.loading}
+            onClick={() => setPage((p) => p - 1)}
+          >
+            Anterior
+          </button>
+          <span>Página {page}</span>
+          <button
+            className="button secondary"
+            disabled={list.loading || (list.data?.requests.length || 0) < 20}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            Siguiente
+          </button>
+        </div>
+        {selected && (
+          <form key={selected.id} className="form-stack" onSubmit={submit}>
+            <h3>
+              Revisar {selected.tenant_name} · {selected.plan_name}
+            </h3>
+            <Field label="Decisión">
+              <select
+                name="decision"
+                defaultValue={selected.status === 'approved' ? 'suspend' : 'reject'}
+              >
+                {selected.status === 'approved' ? (
+                  <option value="suspend">Suspender período sin borrar datos</option>
+                ) : (
+                  <>
+                    <option value="reject">Rechazar solicitud</option>
+                    {selected.status === 'payment_reported' && (
+                      <option value="approve">Aprobar pago y activar período</option>
+                    )}
+                  </>
+                )}
+              </select>
+            </Field>
+            {selected.status === 'payment_reported' && (
+              <>
+                <Field label="Inicio de vigencia (hora de este dispositivo)">
+                  <input type="datetime-local" name="startsAt" />
+                </Field>
+                <Field label="Fin de vigencia (hora de este dispositivo)">
+                  <input type="datetime-local" name="endsAt" />
+                </Field>
+                <label>
+                  <input name="confirmed" type="checkbox" /> Verifiqué el ingreso real y que esta
+                  operación no se utilizó antes.
+                </label>
+              </>
+            )}
+            <Field label="Motivo o nota visible para el negocio">
+              <textarea name="note" minLength={4} maxLength={500} required />
+            </Field>
+            <button className="button" disabled={busy}>
+              {busy ? 'Guardando…' : 'Confirmar revisión manual'}
+            </button>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={busy}
+              onClick={() => setSelected(null)}
+            >
+              Cancelar
+            </button>
+          </form>
+        )}
+      </div>
+    </section>
+  );
+}

@@ -157,6 +157,8 @@ async function attempt(owner, agency, ip, key = randomUUID(), extra = {}) {
   const payload = {
     recipientName: 'Comprador sintético directo',
     phone: '999222333',
+    documentType: 'DNI',
+    documentNumber: '12345678',
     deliveryMethod: 'agency',
     scheduledDate: date(f.tenant.fulfillment.dispatchSchedule),
     carrierId: agency.carrierId,

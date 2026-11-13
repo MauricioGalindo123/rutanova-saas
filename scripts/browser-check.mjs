@@ -1,4 +1,5 @@
 import {
+  chooseDeliveryDistrict,
   chooseDeliveryMethod,
   chooseAgency,
   agencySearch,
@@ -188,6 +189,47 @@ try {
   const configured = await (await context.request.get(base + '/api/tenant')).json();
   assert.deepEqual(configured.tenant.fulfillment.dispatchSchedule.blockedDates, [limaDate()]);
   assert.deepEqual(configured.tenant.enabledCarriers, ['shalom']);
+  // Lima is an opt-in tenant setting, independent of historic zone prices and other regions.
+  const limaSettings = page
+    .locator('details')
+    .filter({
+      has: page.locator('summary').filter({ hasText: 'Cobertura opcional: provincia de Lima' }),
+    });
+  await limaSettings.locator('summary').click();
+  await page
+    .getByRole('button', { name: 'Habilitar toda la provincia de Lima', exact: true })
+    .click();
+  await page
+    .getByLabel('Usar tarifa plana interna para todos los distritos cubiertos', { exact: true })
+    .check();
+  await page.getByLabel('Tarifa plana en soles', { exact: true }).fill('20.00');
+  await page.getByRole('button', { name: 'Guardar configuración', exact: true }).click();
+  await page.getByText('La configuración de tu negocio fue guardada.').waitFor();
+  const limaSaved = await (await context.request.get(base + '/api/tenant')).json();
+  assert.equal(limaSaved.tenant.fulfillment.delivery.zones.length, 43);
+  assert.deepEqual(limaSaved.tenant.fulfillment.delivery.flatRate, {
+    enabled: true,
+    feeCents: 2000,
+  });
+  assert.equal(
+    limaSaved.tenant.fulfillment.delivery.zones.some((z) => z.province.toLowerCase() === 'callao'),
+    false,
+  );
+  const limaPublic = await (
+    await context.request.get(base + '/api/public/' + me.tenant.slug)
+  ).json();
+  assert.equal(limaPublic.tenant.fulfillment.delivery.flatRate, undefined);
+  assert.equal(
+    limaPublic.tenant.fulfillment.delivery.zones.some((z) => 'feeCents' in z),
+    false,
+  );
+  const restoreSettings = await context.request.patch(base + '/api/tenant', {
+    data: { fulfillment: configured.tenant.fulfillment },
+    headers: { Origin: base },
+  });
+  assert.equal(restoreSettings.status(), 200);
+  await page.reload();
+
   const customer = await context.newPage();
   // A saved order must never open WhatsApp automatically; sharing remains an explicit action.
   await customer.addInitScript(() => {
@@ -199,14 +241,15 @@ try {
   });
   customer.setDefaultTimeout(30000);
   await customer.goto(base + '/form/' + me.tenant.slug);
-  // Required fields expose an adjacent message and focus without losing valid input.
+  // Progression keeps later fields unavailable until the required preceding information is valid.
+  await expect(customer.locator('[name=recipientName]')).toBeHidden();
+  await customer.locator('[name=phone]').fill('123');
+  await expect(customer.locator('[name=recipientName]')).toBeHidden();
   await customer.locator('[name=phone]').fill('999222333');
-  await customer.getByRole('button', { name: 'Agendar y ver resumen', exact: true }).click();
-  await expect(customer.locator('[name=recipientName]')).toBeFocused();
-  await expect(customer.locator('[name=recipientName]')).toHaveAttribute('aria-invalid', 'true');
+  await expect(customer.locator('[name=recipientName]')).toBeVisible();
+  await expect(customer.locator('[name=deliveryMethod]').first()).toBeHidden();
   assert.equal(await customer.locator('[name=phone]').inputValue(), '999222333');
   await customer.locator('[name=recipientName]').fill('Destinatario Navegador');
-  await customer.locator('[name=phone]').fill('999222333');
   await chooseDeliveryMethod(customer, 'shalom');
   assert.deepEqual(
     await customer
@@ -255,7 +298,7 @@ try {
     'Cambiar de modalidad limpia la fecha.',
   );
   assert.equal(
-    await customer.getByLabel('Departamento', { exact: true }).inputValue(),
+    await customer.locator('[name=department]').inputValue(),
     '',
     'Cambiar modalidad limpia la ubicación.',
   );
@@ -292,18 +335,14 @@ try {
   await customer.getByText(reference, { exact: true }).waitFor();
   assert.equal((await (await context.request.get(base + '/api/shipments')).json()).total, 1);
   await customer.getByRole('button', { name: 'Registrar otro envío' }).click();
-  await customer.locator('[name=recipientName]').fill('Destinatario Delivery Navegador');
   await customer.locator('[name=phone]').fill('999555666');
+  await customer.locator('[name=recipientName]').fill('Destinatario Delivery Navegador');
   await chooseDeliveryMethod(customer, 'delivery');
   assert.equal(await customer.getByLabel('Agencia de destino', { exact: true }).count(), 0);
-  assert.equal(await customer.getByLabel('Departamento', { exact: true }).inputValue(), '');
-  await customer.getByLabel('Departamento', { exact: true }).selectOption('Lima');
-  await customer.getByLabel('Provincia', { exact: true }).selectOption('Lima');
-  await customer.getByLabel('Distrito', { exact: true }).selectOption('Miraflores');
-  assert.deepEqual(
-    await customer.getByLabel('Distrito', { exact: true }).locator('option').allTextContents(),
-    ['Selecciona un distrito', 'Miraflores'],
-  );
+  assert.equal(await customer.locator('[name=department]').inputValue(), '');
+  await chooseDeliveryDistrict(customer, 'Miraflores');
+  await expect(customer.locator('[name=district]')).toHaveValue('Miraflores');
+  await expect(customer.locator('[name=documentNumber]')).toHaveCount(0);
   await customer
     .getByLabel('Dirección de entrega', { exact: true })
     .fill('Dirección sintética del navegador 456');

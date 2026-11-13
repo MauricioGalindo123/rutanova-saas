@@ -100,10 +100,11 @@ try {
         });
       });
       await page.goto(base + '/form/browser-logistics');
-      await page.locator('[name=recipientName]').waitFor();
+      await page.locator('[name=phone]').fill('999222333');
+      await page.locator('[name=recipientName]').fill('Comprador sintético');
       await chooseDeliveryMethod(page, carrier);
-      await expect(page.getByText('Hora de corte: 18:00', { exact: false })).toBeVisible();
       await chooseAgency(page, agency.id);
+      await expect(page.getByText('Hora de corte: 18:00', { exact: false })).toBeVisible();
       if (agency.district)
         await expect(page.locator('.rn-agency-selected')).toContainText(agency.district);
       if (carrier === 'shalom')
@@ -139,8 +140,8 @@ try {
         new URL(href).searchParams.get('text').startsWith('Hola, vi RutaNova en un formulario'),
       );
       assert.ok(!href.includes('999111222'));
-      await page.locator('[name=recipientName]').fill('Cliente sintético UI');
       await page.locator('[name=phone]').fill('999222333');
+      await page.locator('[name=recipientName]').fill('Cliente sintético UI');
       await page.locator('[name=privacyAccepted]').check();
       await page.getByRole('button', { name: 'Agendar y ver resumen', exact: true }).click();
       await page.getByText('RN-UI-SYNTHETIC', { exact: true }).waitFor();

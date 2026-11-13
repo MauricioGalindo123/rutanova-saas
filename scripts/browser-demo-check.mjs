@@ -1,5 +1,6 @@
 import {
   chooseDeliveryMethod,
+  chooseDeliveryDistrict,
   chooseAgency,
   agencySearch,
   agencyOption,
@@ -275,15 +276,13 @@ async function registerSynthetic(page, profile, label) {
     true,
   );
   assert.equal(await page.locator('[name=phone]').evaluate((element) => element.readOnly), true);
-  await expect(page.locator('[name=documentType]')).toBeDisabled();
-  await expect(page.locator('[name=documentNumber]')).toBeDisabled();
+  await expect(page.locator('[name=documentType]')).toHaveCount(0);
+  await expect(page.locator('[name=documentNumber]')).toHaveCount(0);
   assert.equal(await page.locator('[name=notes]').evaluate((element) => element.readOnly), true);
   await expect(page.locator('[name=notes]')).toHaveValue('');
   phase = label + '-location';
   await chooseDeliveryMethod(page, 'delivery');
-  await page.getByLabel('Departamento', { exact: true }).selectOption('LIMA');
-  await page.getByLabel('Provincia', { exact: true }).selectOption('LIMA');
-  await page.getByLabel('Distrito', { exact: true }).selectOption('MIRAFLORES');
+  await chooseDeliveryDistrict(page, 'MIRAFLORES');
   await expect(page.locator('[name=deliveryAddress]')).toHaveValue(profile.deliveryAddress);
   await expect(page.locator('[name=deliveryReference]')).toHaveValue(profile.deliveryReference);
   assert.equal(

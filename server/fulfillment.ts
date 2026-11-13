@@ -19,7 +19,13 @@ import {
   buildShipmentSummary,
   buildWhatsAppUrl,
   calendarDateSchema,
+  deliveryFee,
 } from '../shared/fulfillment';
+import {
+  recipientDocumentError,
+  validBuyerWhatsApp,
+  validRecipientName,
+} from '../shared/shipment-input';
 import type { SummaryShipment } from '../shared/fulfillment';
 import {
   audit,
@@ -38,7 +44,12 @@ import type { AppContext } from './lib';
 import type { AppEnvironment, TenantRow } from './types';
 
 export const shipmentFields = z.object({
-  recipientName: z.string().trim().min(3).max(140),
+  recipientName: z
+    .string()
+    .trim()
+    .min(3)
+    .max(140)
+    .refine(validRecipientName, 'Completa el nombre del destinatario.'),
   phone: phoneSchema,
   documentType: z.enum(['', 'DNI', 'CE', 'PASAPORTE', 'RUC']).optional(),
   documentNumber: z
@@ -59,10 +70,23 @@ export const shipmentFields = z.object({
   deliveryReference: z.string().trim().max(300).optional(),
   notes: z.string().trim().max(1000).optional(),
 });
-export function validDocument(data: {
-  documentType?: string | null;
-  documentNumber?: string | null;
-}) {
+export function validDocument(
+  data: {
+    documentType?: string | null;
+    documentNumber?: string | null;
+    carrierId?: string | null;
+    deliveryMethod?: string | null;
+  },
+  requireRecipient = false,
+) {
+  if (requireRecipient && data.deliveryMethod !== 'delivery') {
+    const error = recipientDocumentError(
+      data.carrierId || '',
+      data.documentType,
+      data.documentNumber,
+    );
+    if (error) fail(422, error, 'RECIPIENT_DOCUMENT_INVALID');
+  }
   if (Boolean(data.documentType) !== Boolean(data.documentNumber))
     fail(422, 'Completa el tipo y número de documento.');
   if (data.documentType === 'DNI' && !/^\d{8}$/.test(data.documentNumber || ''))
@@ -159,7 +183,7 @@ export async function validateFulfillment(
       fail(422, 'La dirección está fuera de la cobertura de delivery.');
     if (!data.deliveryAddress || data.deliveryAddress.trim().length < 5)
       fail(422, 'Completa la dirección de entrega.');
-    return zone.feeCents;
+    return deliveryFee(settings.delivery, zone);
   }
   if (data.deliveryZoneId || data.deliveryAddress || data.deliveryReference)
     fail(422, 'La entrega por agencia no utiliza campos de delivery.');
@@ -225,7 +249,8 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
         fulfillment: {
           ...fulfillment,
           delivery: {
-            ...fulfillment.delivery,
+            enabled: fulfillment.delivery.enabled,
+            schedule: fulfillment.delivery.schedule,
             zones: fulfillment.delivery.zones.map(({ feeCents: _feeCents, ...zone }) => zone),
           },
         },
@@ -324,7 +349,18 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
         })
         .strict(),
     );
-    validDocument(data);
+    if (!validBuyerWhatsApp(data.phone))
+      fail(
+        422,
+        'Escribe un WhatsApp peruano de 9 dígitos que empiece en 9.',
+        'BUYER_PHONE_INVALID',
+      );
+    if (data.deliveryMethod === 'delivery') {
+      // Delivery does not need identity documents. Never persist stale fields from another method.
+      delete data.documentType;
+      delete data.documentNumber;
+    }
+    validDocument(data, true);
     const key = c.req.header('Idempotency-Key');
     if (!key || !/^[A-Za-z0-9_-]{16,100}$/.test(key))
       fail(422, 'Se requiere una clave de reintento válida.', 'IDEMPOTENCY_REQUIRED');

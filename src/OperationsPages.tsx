@@ -432,6 +432,11 @@ export function SubscriptionPage() {
         title="Tu suscripción"
         description="Capacidad para tu operación, con control desde el servidor."
       />
+      {session!.membership.role === 'admin' && (
+        <Link to="/app/pagos-manuales" className="button secondary">
+          Solicitar plan o reportar pago manual
+        </Link>
+      )}
       <section className="panel subscription-current">
         <div className="stat-icon orange">
           <CreditCard size={26} />

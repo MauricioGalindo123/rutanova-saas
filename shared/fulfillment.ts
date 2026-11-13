@@ -112,6 +112,13 @@ export const fulfillmentSchema = z
     delivery: z
       .object({
         enabled: z.boolean(),
+        flatRate: z
+          .object({
+            enabled: z.boolean(),
+            feeCents: z.number().int().min(0).max(10000000).nullable(),
+          })
+          .strict()
+          .optional(),
         zones: z
           .array(deliveryZoneSchema)
           .max(100)
@@ -134,16 +141,26 @@ export const fulfillmentSchema = z
       .refine(
         (v) => !v.enabled || v.zones.length > 0,
         'Agrega al menos una zona para habilitar delivery.',
+      )
+      .refine(
+        (v) => !v.flatRate?.enabled || v.flatRate.feeCents !== null,
+        'Completa el importe de la tarifa plana.',
       ),
   })
   .strict();
 export type FulfillmentSettings = z.infer<typeof fulfillmentSchema>;
 // Public coverage never includes the business's internal delivery fees.
 export type PublicFulfillmentSettings = Omit<FulfillmentSettings, 'delivery'> & {
-  delivery: Omit<FulfillmentSettings['delivery'], 'zones'> & {
+  delivery: Omit<FulfillmentSettings['delivery'], 'zones' | 'flatRate'> & {
     zones: Omit<DeliveryZone, 'feeCents'>[];
   };
 };
+export function deliveryFee(
+  delivery: FulfillmentSettings['delivery'],
+  zone: DeliveryZone,
+): number | null {
+  return delivery.flatRate?.enabled ? delivery.flatRate.feeCents : zone.feeCents;
+}
 export function defaultSchedule(): Schedule {
   return {
     weekdays: [1, 2, 3, 4, 5, 6, 7],

@@ -122,7 +122,8 @@ try {
         });
       });
       await page.goto(base + '/form/direct-browser');
-      await page.locator('[name=recipientName]').waitFor();
+      await page.locator('[name=phone]').fill('999222333');
+      await page.locator('[name=recipientName]').fill('Comprador sintético');
       await chooseDeliveryMethod(page, carrier);
       await expect(agencySearch(page)).toBeVisible();
       await expect(page.getByText('Busca en esta página.', { exact: false })).toBeVisible();
@@ -187,8 +188,8 @@ try {
       await chooseAgency(page, agency.id);
       if (agency.district)
         await expect(page.locator('.rn-agency-selected')).toContainText(agency.district);
-      await page.locator('[name=recipientName]').fill('Comprador sintético');
       await page.locator('[name=phone]').fill('999222333');
+      await page.locator('[name=recipientName]').fill('Comprador sintético');
       await page.locator('[name=privacyAccepted]').check();
       await page
         .getByRole('button', { name: 'Selecciona tu fecha de despacho', exact: true })

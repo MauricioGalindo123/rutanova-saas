@@ -1,4 +1,5 @@
 import {
+  chooseDeliveryDistrict,
   chooseDeliveryMethod,
   chooseAgency,
   agencySearch,
@@ -118,14 +119,12 @@ try {
         window.open = () => null;
       });
       await page.goto(base + '/form/' + me.tenant.slug);
-      await page.locator('[name=recipientName]').fill('Destinatario sintético ' + index);
       await page.locator('[name=phone]').fill('999222333');
+      await page.locator('[name=recipientName]').fill('Destinatario sintético ' + index);
       await chooseDeliveryMethod(page, 'delivery');
       await expect(page.getByText(notice, { exact: true })).toBeVisible();
       await withoutPrices(page);
-      await page.locator('[name=department]').selectOption(zone.department);
-      await page.locator('[name=province]').selectOption(zone.province);
-      await page.locator('[name=district]').selectOption(zone.district);
+      await chooseDeliveryDistrict(page, zone.district);
       await page.locator('[name=deliveryAddress]').fill('Dirección sintética 123');
       await page.locator('[name=deliveryReference]').fill('Referencia sintética');
       await page

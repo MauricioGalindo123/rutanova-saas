@@ -121,8 +121,8 @@ try {
       });
     });
     await page.goto(base + '/form/turnstile-test');
-    await page.locator('[name=recipientName]').fill('Persona sintética');
     await page.locator('[name=phone]').fill('999222333');
+    await page.locator('[name=recipientName]').fill('Persona sintética');
     await chooseDeliveryMethod(page, 'shalom');
     await chooseAgency(page, agency.id);
     await page

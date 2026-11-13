@@ -13,7 +13,8 @@ import { DirectLogisticsError } from './direct-logistics.ts';
 import { replaceLogo, getLogo } from './logo-storage';
 import { stagingGate, privateStagingResponse } from './staging-gate';
 import { registerLogistics } from './logistics-routes';
-import { agencyPage, getCarriers } from './catalog';
+import { agencyPage, getCarriers, configurableCarriers } from './catalog';
+import { registerManualSubscriptions } from './manual-subscriptions';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
@@ -589,6 +590,10 @@ app.get('/api/logos/:tenantId', async (c) => {
 });
 app.get('/api/catalog/carriers', async (c) => {
   await principal(c);
+  if (c.req.query('scope') === 'configuration') {
+    await authorize(c, undefined, true);
+    return c.json({ carriers: await configurableCarriers(c.env) });
+  }
   return c.json({ carriers: await getCarriers(c.env) });
 });
 app.get('/api/catalog', async (c) => {
@@ -597,6 +602,7 @@ app.get('/api/catalog', async (c) => {
 });
 registerFulfillment(app);
 registerOperations(app);
+registerManualSubscriptions(app, { authorize, superadmin, body, rateLimit });
 registerPrivacy(app);
 
 app.get('/api/shipments', async (c) => {

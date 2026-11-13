@@ -1,4 +1,5 @@
 import { readReminders } from '../shared/operations.ts';
+import { effectiveManualSubscription } from './manual-subscriptions';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
@@ -148,9 +149,12 @@ export async function principal(c: AppContext): Promise<Principal> {
       }
     >();
   if (!row) fail(403, 'Tu acceso al negocio está desactivado.');
+  const effectiveActive =
+    Boolean(row.subscription_active) &&
+    (await effectiveManualSubscription(c.env.DB, row.id)) !== false;
   if (
     row.membership_role === 'collaborator' &&
-    (!row.subscription_active || !JSON.parse(row.plan_features).includes('collaborators'))
+    (!effectiveActive || !JSON.parse(row.plan_features).includes('collaborators'))
   )
     fail(403, 'El plan actual no admite colaboradores.');
   const current: Principal = {
@@ -174,7 +178,7 @@ export async function principal(c: AppContext): Promise<Principal> {
       monthlyLimit: row.monthly_limit,
       price: row.price,
       used: row.used,
-      active: row.subscription_active,
+      active: Number(effectiveActive),
     },
   };
   c.set('principal', current);

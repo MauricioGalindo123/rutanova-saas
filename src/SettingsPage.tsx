@@ -19,7 +19,9 @@ export default function SettingsPage() {
   const [message, setMessage] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [logoVersion, setLogoVersion] = useState(0);
-  const catalog = useLoad<{ carriers: Carrier[] }>('/api/catalog/carriers');
+  const catalog = useLoad<{
+    carriers: (Carrier & { selectable?: boolean; unavailableReason?: string })[];
+  }>('/api/catalog/carriers?scope=configuration');
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -172,6 +174,7 @@ export default function SettingsPage() {
                       }
                     />
                     {c.name}
+                    {c.unavailableReason && <small>{c.unavailableReason}</small>}
                   </label>
                 ))}
               </div>

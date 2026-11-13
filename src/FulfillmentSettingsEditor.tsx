@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Plus, Trash2, MessageCircle, ExternalLink } from 'lucide-react';
 import { Field } from './components';
 import { buildWhatsAppUrl, type FulfillmentSettings, type Schedule } from '../shared/fulfillment';
+import { LIMA_DISTRICTS, coverageKey, limaCoverage } from '../shared/delivery-coverage';
 
 export function ScheduleEditor({
   label,
@@ -276,6 +277,7 @@ export default function FulfillmentSettingsEditor({
   tenantName: string;
   slug: string;
 }) {
+  const [districtSearch, setDistrictSearch] = useState('');
   const patchWhatsApp = (fields: Partial<FulfillmentSettings['whatsapp']>) =>
     onChange({ ...value, whatsapp: { ...value.whatsapp, ...fields } });
   const preview =
@@ -385,8 +387,114 @@ export default function FulfillmentSettingsEditor({
           <span>Activar Delivery propio</span>
         </label>
         <p className="muted">
-          Agrega únicamente las zonas que atiende tu negocio. La tarifa es opcional.
+          Habilita únicamente los distritos que atiendes. La cobertura pertenece a tu negocio; Lima
+          es una opción y no incluye Callao.
         </p>
+        <label className="check-label">
+          <input
+            type="checkbox"
+            checked={delivery.flatRate?.enabled || false}
+            onChange={(event) =>
+              onChange({
+                ...value,
+                delivery: {
+                  ...delivery,
+                  flatRate: {
+                    enabled: event.target.checked,
+                    feeCents: delivery.flatRate?.feeCents ?? null,
+                  },
+                },
+              })
+            }
+          />
+          <span>Usar tarifa plana interna para todos los distritos cubiertos</span>
+        </label>
+        {delivery.flatRate?.enabled && (
+          <Field
+            label="Tarifa plana en soles"
+            hint="Sólo visible para tu negocio. Se conserva en cada solicitud nueva; no cambia los importes históricos ni se publica en el formulario."
+          >
+            <input
+              type="number"
+              min={0}
+              max={100000}
+              step="0.01"
+              required
+              value={delivery.flatRate.feeCents === null ? '' : delivery.flatRate.feeCents / 100}
+              onChange={(event) =>
+                onChange({
+                  ...value,
+                  delivery: {
+                    ...delivery,
+                    flatRate: {
+                      enabled: true,
+                      feeCents:
+                        event.target.value === ''
+                          ? null
+                          : Math.round(Number(event.target.value) * 100),
+                    },
+                  },
+                })
+              }
+            />
+          </Field>
+        )}
+        <details>
+          <summary>Cobertura opcional: provincia de Lima (43 distritos)</summary>
+          <div className="form-stack">
+            <button
+              type="button"
+              className="button secondary small"
+              disabled={limaCoverage(delivery.zones).length > 100}
+              onClick={() =>
+                onChange({
+                  ...value,
+                  delivery: { ...delivery, zones: limaCoverage(delivery.zones) },
+                })
+              }
+            >
+              Habilitar toda la provincia de Lima
+            </button>
+            <Field label="Buscar distrito de Lima">
+              <input
+                type="search"
+                value={districtSearch}
+                onChange={(event) => setDistrictSearch(event.target.value)}
+              />
+            </Field>
+            <div className="checkbox-cards">
+              {LIMA_DISTRICTS.filter((district) =>
+                coverageKey({ department: '', province: '', district }).includes(
+                  coverageKey({ department: '', province: '', district: districtSearch }),
+                ),
+              ).map((district) => {
+                const key = coverageKey({ department: 'Lima', province: 'Lima', district });
+                const existing = delivery.zones.find((zone) => coverageKey(zone) === key);
+                return (
+                  <label key={district}>
+                    <input
+                      type="checkbox"
+                      checked={!!existing}
+                      disabled={!existing && delivery.zones.length >= 100}
+                      onChange={(event) =>
+                        onChange({
+                          ...value,
+                          delivery: {
+                            ...delivery,
+                            zones: event.target.checked
+                              ? limaCoverage(delivery.zones, [district])
+                              : delivery.zones.filter((zone) => coverageKey(zone) !== key),
+                          },
+                        })
+                      }
+                    />
+                    {district}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        </details>
         <div className="v2-inline-heading">
           <strong>Zonas de cobertura</strong>
           <button
@@ -419,84 +527,87 @@ export default function FulfillmentSettingsEditor({
         {delivery.enabled && !delivery.zones.length && (
           <p className="v2-field-error">Agrega al menos una zona antes de guardar.</p>
         )}
-        {delivery.zones.map((zone, index) => {
-          const patchZone = (fields: Partial<typeof zone>) =>
-            onChange({
-              ...value,
-              delivery: {
-                ...delivery,
-                zones: delivery.zones.map((item, i) =>
-                  i === index ? { ...item, ...fields } : item,
-                ),
-              },
-            });
-          return (
-            <div className="v2-zone" key={zone.id}>
-              <div className="form-grid">
-                <Field label="Departamento">
-                  <input
-                    value={zone.department}
-                    required
-                    minLength={2}
-                    maxLength={100}
-                    onChange={(event) => patchZone({ department: event.target.value })}
-                  />
-                </Field>
-                <Field label="Provincia">
-                  <input
-                    value={zone.province}
-                    required
-                    minLength={2}
-                    maxLength={100}
-                    onChange={(event) => patchZone({ province: event.target.value })}
-                  />
-                </Field>
-                <Field label="Distrito">
-                  <input
-                    value={zone.district}
-                    required
-                    minLength={2}
-                    maxLength={100}
-                    onChange={(event) => patchZone({ district: event.target.value })}
-                  />
-                </Field>
-                <Field label="Tarifa en S/ (opcional)">
-                  <input
-                    type="number"
-                    min={0}
-                    max={100000}
-                    step="0.01"
-                    defaultValue={zone.feeCents == null ? '' : zone.feeCents / 100}
-                    onChange={(event) =>
-                      patchZone({
-                        feeCents:
-                          event.target.value === ''
-                            ? null
-                            : Math.round(Number(event.target.value) * 100),
-                      })
-                    }
-                  />
-                </Field>
+        <details open={delivery.zones.length <= 3}>
+          <summary>Editar zonas y tarifas por distrito ({delivery.zones.length})</summary>
+          {delivery.zones.map((zone, index) => {
+            const patchZone = (fields: Partial<typeof zone>) =>
+              onChange({
+                ...value,
+                delivery: {
+                  ...delivery,
+                  zones: delivery.zones.map((item, i) =>
+                    i === index ? { ...item, ...fields } : item,
+                  ),
+                },
+              });
+            return (
+              <div className="v2-zone" key={zone.id}>
+                <div className="form-grid">
+                  <Field label="Departamento">
+                    <input
+                      value={zone.department}
+                      required
+                      minLength={2}
+                      maxLength={100}
+                      onChange={(event) => patchZone({ department: event.target.value })}
+                    />
+                  </Field>
+                  <Field label="Provincia">
+                    <input
+                      value={zone.province}
+                      required
+                      minLength={2}
+                      maxLength={100}
+                      onChange={(event) => patchZone({ province: event.target.value })}
+                    />
+                  </Field>
+                  <Field label="Distrito">
+                    <input
+                      value={zone.district}
+                      required
+                      minLength={2}
+                      maxLength={100}
+                      onChange={(event) => patchZone({ district: event.target.value })}
+                    />
+                  </Field>
+                  <Field label="Tarifa en S/ (opcional)">
+                    <input
+                      type="number"
+                      min={0}
+                      max={100000}
+                      step="0.01"
+                      defaultValue={zone.feeCents == null ? '' : zone.feeCents / 100}
+                      onChange={(event) =>
+                        patchZone({
+                          feeCents:
+                            event.target.value === ''
+                              ? null
+                              : Math.round(Number(event.target.value) * 100),
+                        })
+                      }
+                    />
+                  </Field>
+                </div>
+                <button
+                  type="button"
+                  className="button secondary small"
+                  onClick={() =>
+                    onChange({
+                      ...value,
+                      delivery: {
+                        ...delivery,
+                        zones: delivery.zones.filter((item) => item.id !== zone.id),
+                      },
+                    })
+                  }
+                >
+                  <Trash2 size={14} />
+                  Quitar zona
+                </button>
               </div>
-              <button
-                type="button"
-                className="button secondary small"
-                onClick={() =>
-                  onChange({
-                    ...value,
-                    delivery: {
-                      ...delivery,
-                      zones: delivery.zones.filter((item) => item.id !== zone.id),
-                    },
-                  })
-                }
-              >
-                <Trash2 size={14} />
-                Quitar zona
-              </button>
-            </div>
-          );
-        })}
+            );
+          })}
+        </details>
         <a href={'/form/' + slug} target="_blank" rel="noopener noreferrer" className="text-link">
           Vista previa del formulario guardado
           <ExternalLink size={15} />

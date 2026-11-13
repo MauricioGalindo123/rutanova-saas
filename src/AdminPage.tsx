@@ -1,4 +1,5 @@
 import LogisticsCatalogPanel from './LogisticsCatalogPanel';
+import ManualSubscriptionsAdminPanel from './ManualSubscriptionsAdminPanel';
 import { useState, type FormEvent } from 'react';
 import { Save, Plus, Upload } from 'lucide-react';
 import { Field, Modal, Notice, PageTitle, Spinner, useLoad, useDebouncedValue } from './components';
@@ -139,6 +140,7 @@ export default function AdminPage() {
       />
       {error && <Notice kind="error">{error}</Notice>}
       {message && <Notice kind="success">{message}</Notice>}
+      <ManualSubscriptionsAdminPanel />
       {overview.loading ? (
         <Spinner />
       ) : overview.error ? (
