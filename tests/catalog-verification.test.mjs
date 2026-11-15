@@ -6,6 +6,7 @@ import {
   AGENCY_REVIEW_STATES,
 } from '../shared/catalog-verification.ts';
 const evidence = {
+  carrierId: 'shalom',
   published: true,
   inconsistent: false,
   currentOperationConfirmed: false,
@@ -35,7 +36,7 @@ test('six review states preserve unpublished, inconsistent, confirmed closed and
     ...evidence,
     currentOperationConfirmed: true,
     destinationCollectionConfirmed: true,
-    evidenceUrl: 'https://example.test/official',
+    evidenceUrl: 'https://shalom.com.pe/agencias',
     evidenceDate: '2026-11-13',
   };
   const states = [
@@ -84,10 +85,81 @@ test('closure claims and invalid evidence dates cannot promote a historical row'
       ...evidence,
       currentOperationConfirmed: true,
       destinationCollectionConfirmed: true,
-      evidenceUrl: 'https://example.test/official',
+      evidenceUrl: 'https://shalom.com.pe/agencias',
       evidenceDate: '2026-99-99',
       commercialPermissionReference: 'PERMISO-SINTETICO',
     }).commerciallyEligible,
     false,
+  );
+});
+
+test('evidence must belong to the selected carrier, without lookalike domains, credentials or custom ports', () => {
+  const confirmed = {
+    ...evidence,
+    currentOperationConfirmed: true,
+    destinationCollectionConfirmed: true,
+    evidenceDate: '2026-11-13',
+    commercialPermissionReference: 'PERMISO-SINTETICO',
+  };
+  for (const evidenceUrl of [
+    'https://example.test/official',
+    'https://shalom.com.pe.example.test/agencias',
+    'https://fake-shalom.com.pe/agencias',
+    'https://shalom.com.pe@evil.test/agencias',
+    'https://operator:password@shalom.com.pe/agencias',
+    'https://shalom.com.pe:8443/agencias',
+    'http://shalom.com.pe/agencias',
+    'https://expresomarvisur.com/sucursales',
+  ]) {
+    const classified = classifyAgencyReview({ ...confirmed, evidenceUrl }, '2026-11-15');
+    assert.equal(classified.state, 'PENDIENTE DE CONFIRMACIÓN');
+    assert.equal(classified.commerciallyEligible, false);
+  }
+  assert.equal(
+    classifyAgencyReview(
+      { ...confirmed, evidenceUrl: 'https://flota.shalom.com.pe/faq/tyc' },
+      '2026-11-15',
+    ).commerciallyEligible,
+    true,
+  );
+  assert.equal(
+    classifyAgencyReview(
+      {
+        ...confirmed,
+        carrierId: 'marvisur',
+        evidenceUrl: 'https://www.expresomarvisur.com/sucursales',
+      },
+      '2026-11-15',
+    ).commerciallyEligible,
+    true,
+  );
+  assert.equal(
+    classifyAgencyReview(
+      { ...confirmed, carrierId: 'unknown', evidenceUrl: 'https://shalom.com.pe/agencias' },
+      '2026-11-15',
+    ).commerciallyEligible,
+    false,
+  );
+});
+
+test('future evidence and invalid review dates cannot confirm operation or closure', () => {
+  const confirmed = {
+    ...evidence,
+    evidenceUrl: 'https://shalom.com.pe/agencias',
+    evidenceDate: '2026-11-16',
+    currentOperationConfirmed: true,
+    destinationCollectionConfirmed: true,
+    commercialPermissionReference: 'PERMISO-SINTETICO',
+  };
+  assert.equal(classifyAgencyReview(confirmed, '2026-11-15').state, 'PENDIENTE DE CONFIRMACIÓN');
+  assert.equal(
+    classifyAgencyReview({ ...confirmed, closedConfirmed: true }, '2026-11-15').state,
+    'PENDIENTE DE CONFIRMACIÓN',
+  );
+  assert.equal(classifyAgencyReview(confirmed, 'invalid').commerciallyEligible, false);
+  assert.equal(
+    classifyAgencyReview({ ...confirmed, evidenceDate: '2026-11-15' }, '2026-11-15')
+      .commerciallyEligible,
+    true,
   );
 });

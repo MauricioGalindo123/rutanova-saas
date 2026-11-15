@@ -35,17 +35,21 @@ const records = a.records.map((r) => {
   const duplicate = seen.get(key) || null;
   seen.set(key, r.externalId);
   const inconsistent = knownInconsistencies.has(r.externalId);
-  const state = classifyAgencyReview({
-    published: r.sourcePublished === null ? null : r.sourcePublished === 1,
-    inconsistent,
-    currentOperationConfirmed: false,
-    destinationCollectionConfirmed: false,
-    closedConfirmed: false,
-    restrictions: [],
-    evidenceUrl: null,
-    evidenceDate: null,
-    commercialPermissionReference: null,
-  });
+  const state = classifyAgencyReview(
+    {
+      carrierId: r.carrierId,
+      published: r.sourcePublished === null ? null : r.sourcePublished === 1,
+      inconsistent,
+      currentOperationConfirmed: false,
+      destinationCollectionConfirmed: false,
+      closedConfirmed: false,
+      restrictions: [],
+      evidenceUrl: null,
+      evidenceDate: null,
+      commercialPermissionReference: null,
+    },
+    today,
+  );
   return {
     carrier: r.carrierId,
     stableId: r.externalId,

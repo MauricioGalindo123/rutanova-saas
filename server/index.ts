@@ -39,6 +39,7 @@ import {
   rateLimit,
   shipmentFilters,
   shipmentSelect,
+  shipmentSummarySelect,
   statusSchema,
   superadmin,
   tenantJson,
@@ -611,7 +612,7 @@ app.get('/api/shipments', async (c) => {
   const page = Math.floor(Math.max(1, Math.min(100000, Number(c.req.query('page')) || 1)));
   const pageSize = Math.floor(Math.max(1, Math.min(1000, Number(c.req.query('pageSize')) || 1000)));
   const result = await c.env.DB.prepare(
-    `${shipmentSelect} WHERE ${filters.where} ORDER BY ${filters.order} LIMIT ? OFFSET ?`,
+    `${shipmentSummarySelect} WHERE ${filters.where} ORDER BY ${filters.order} LIMIT ? OFFSET ?`,
   )
     .bind(...filters.values, ...filters.orderValues, pageSize, (page - 1) * pageSize)
     .all();
@@ -713,7 +714,18 @@ app.patch('/api/shipments/:id', async (c) => {
     .first<Record<string, unknown>>();
   if (!original) fail(404, 'Registro no encontrado.');
   const merged = { ...original, ...data } as z.infer<typeof shipmentFields>;
-  validDocument(merged);
+  if (merged.deliveryMethod === 'delivery' && (data.documentType || data.documentNumber))
+    fail(
+      422,
+      'El delivery propio no solicita documento del destinatario.',
+      'RECIPIENT_DOCUMENT_NOT_ALLOWED',
+    );
+  // Preserve ordinary edits of legacy records, but do not let an explicit change
+  // remove the recipient document or bypass the selected carrier's document policy.
+  const documentPolicyChanged = ['documentType', 'documentNumber', 'carrierId', 'agencyId'].some(
+    (key) => key in data && data[key as keyof typeof data] !== original[key],
+  );
+  validDocument(merged, documentPolicyChanged);
   const fulfillmentChanged = [
     'scheduledDate',
     'carrierId',
@@ -813,10 +825,10 @@ app.get('/api/dashboard', async (c) => {
       "SELECT CASE WHEN s.delivery_method='delivery' THEN 'Delivery propio' ELSE COALESCE(s.carrier_name_snapshot,c.name) END AS name,COUNT(*) AS count FROM shipments s LEFT JOIN carriers c ON c.id=s.carrier_id WHERE s.tenant_id=? GROUP BY s.delivery_method,c.id,COALESCE(s.carrier_name_snapshot,c.name) ORDER BY count DESC",
     ).bind(current.tenant.id),
     c.env.DB.prepare(
-      `${shipmentSelect} WHERE s.tenant_id=? ORDER BY s.created_at DESC LIMIT 5`,
+      `${shipmentSummarySelect} WHERE s.tenant_id=? ORDER BY s.created_at DESC LIMIT 5`,
     ).bind(current.tenant.id),
     c.env.DB.prepare(
-      `${shipmentSelect} WHERE s.tenant_id=? AND s.scheduled_date>=date('now','-5 hours') AND s.status NOT IN ('despachado','cancelado') ORDER BY s.scheduled_date,s.created_at LIMIT 10`,
+      `${shipmentSummarySelect} WHERE s.tenant_id=? AND s.scheduled_date>=date('now','-5 hours') AND s.status NOT IN ('despachado','cancelado') ORDER BY s.scheduled_date,s.created_at LIMIT 10`,
     ).bind(current.tenant.id),
   ]);
   for (const item of grouped.results) {
@@ -850,7 +862,7 @@ app.post('/api/labels', async (c) => {
   );
   const ids = [...new Set(data.ids)];
   const result = await c.env.DB.prepare(
-    `${shipmentSelect} WHERE s.tenant_id=? AND s.id IN (SELECT value FROM json_each(?)) ORDER BY s.created_at DESC`,
+    `${shipmentSummarySelect} WHERE s.tenant_id=? AND s.id IN (SELECT value FROM json_each(?)) ORDER BY s.created_at DESC`,
   )
     .bind(current.tenant.id, JSON.stringify(ids))
     .all();

@@ -2692,6 +2692,133 @@ test('restablecimiento de contraseña usa token de un solo uso y revoca sesiones
     }),
   );
 });
+test('seguridad documental: listados, dashboard y etiquetas omiten DNI; el detalle autorizado lo conserva', async () => {
+  const owner = await register(
+    'privacy-doc-' + randomUUID() + '@example.test',
+    'Negocio sintético privacidad documental',
+    '198.18.247.10',
+  );
+  await sql("UPDATE subscriptions SET plan_id='pro' WHERE tenant_id=" + quoteSql(owner.tenant.id));
+  const shipment = good(await submit(owner, payload('Destinatario sintético privacidad')), 201).body
+    .shipment;
+  const detail = good(await api('/api/shipments/' + shipment.id, { cookie: owner.cookie })).body
+    .shipment;
+  assert.equal(detail.documentType, 'DNI');
+  assert.equal(detail.documentNumber, '12345678');
+  const list = good(await api('/api/shipments', { cookie: owner.cookie })).body.shipments;
+  const dashboard = good(await api('/api/dashboard', { cookie: owner.cookie })).body;
+  const labels = good(
+    await api('/api/labels', {
+      method: 'POST',
+      cookie: owner.cookie,
+      data: { ids: [shipment.id] },
+    }),
+  ).body.shipments;
+  for (const rows of [list, dashboard.recent, dashboard.upcoming, labels]) {
+    assert.ok(rows.some((row) => row.id === shipment.id));
+    for (const row of rows) {
+      assert.equal(Object.hasOwn(row, 'documentNumber'), false);
+      assert.equal(Object.hasOwn(row, 'documentType'), false);
+    }
+  }
+  good(await api('/api/shipments/' + shipment.id), 401);
+});
+
+test('seguridad documental: PATCH conserva reglas del transportista, delivery e históricos sin documento', async () => {
+  const owner = await register(
+    'patch-doc-' + randomUUID() + '@example.test',
+    'Negocio sintético edición documental',
+    '198.18.247.11',
+  );
+  await configure(owner, settings(), ['shalom', 'marvisur']);
+  const shipment = good(await submit(owner, payload()), 201).body.shipment;
+  const path = '/api/shipments/' + shipment.id;
+  for (const data of [
+    { documentType: '', documentNumber: '' },
+    { documentType: 'CE', documentNumber: '123456789' },
+    { documentType: 'PASAPORTE', documentNumber: 'AB123456' },
+    { documentNumber: '1234567' },
+  ]) {
+    const rejected = good(await api(path, { method: 'PATCH', cookie: owner.cookie, data }), 422);
+    assert.equal(rejected.body.code, 'RECIPIENT_DOCUMENT_INVALID');
+    assert.equal(
+      good(await api(path, { cookie: owner.cookie })).body.shipment.documentNumber,
+      '12345678',
+    );
+  }
+  good(
+    await api(path, {
+      method: 'PATCH',
+      cookie: owner.cookie,
+      data: {
+        carrierId: 'marvisur',
+        agencyId: 'demo-marvisur',
+        documentType: 'CE',
+        documentNumber: '123456789',
+      },
+    }),
+  );
+  good(
+    await api(path, {
+      method: 'PATCH',
+      cookie: owner.cookie,
+      data: { carrierId: 'shalom', agencyId: 'demo-shalom' },
+    }),
+    422,
+  );
+  assert.equal(good(await api(path, { cookie: owner.cookie })).body.shipment.carrierId, 'marvisur');
+  good(
+    await api(path, { method: 'PATCH', cookie: owner.cookie, data: { documentNumber: '123' } }),
+    422,
+  );
+
+  const historicalId = randomUUID();
+  await sqlFile(
+    syntheticShipmentStatements(owner, [historicalId], 'Histórico sintético sin DNI'),
+    'document-history',
+  );
+  const historicalPath = '/api/shipments/' + historicalId;
+  good(
+    await api(historicalPath, {
+      method: 'PATCH',
+      cookie: owner.cookie,
+      data: { status: 'preparacion', notes: 'Edición operativa conservada' },
+    }),
+  );
+  const historical = good(await api(historicalPath, { cookie: owner.cookie })).body.shipment;
+  assert.equal(historical.documentNumber, null);
+  assert.equal(historical.status, 'preparacion');
+  good(
+    await api(historicalPath, {
+      method: 'PATCH',
+      cookie: owner.cookie,
+      data: { carrierId: 'marvisur', agencyId: 'demo-marvisur' },
+    }),
+    422,
+  );
+
+  const delivery = good(await submit(owner, deliveryPayload()), 201).body.shipment;
+  const deliveryPath = '/api/shipments/' + delivery.id;
+  good(
+    await api(deliveryPath, {
+      method: 'PATCH',
+      cookie: owner.cookie,
+      data: { documentType: 'DNI', documentNumber: '12345678' },
+    }),
+    422,
+  );
+  const savedDelivery = good(await api(deliveryPath, { cookie: owner.cookie })).body.shipment;
+  assert.equal(savedDelivery.documentNumber, null);
+  assert.equal(savedDelivery.documentType, null);
+  good(
+    await api(deliveryPath, {
+      method: 'PATCH',
+      cookie: owner.cookie,
+      data: { status: 'preparacion' },
+    }),
+  );
+});
+
 // Run these before the final test restarts this disposable Worker in restricted staging mode.
 test('lanzamiento: documentos por transportista y delivery sin documento se validan y persisten en D1', async () => {
   const owner = await register(

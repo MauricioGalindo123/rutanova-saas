@@ -25,7 +25,7 @@ El alta pública de pedidos no siempre usa un principal. En su validación de su
 
 `null` significa que el negocio todavía no posee ningún período manual: mantiene el comportamiento anterior. `true` exige un período no suspendido, con inicio incluido y fin excluido, compatible con el plan actual y la suscripción activa. `false` impide las operaciones que requieren un plan vigente. No hay job, cron, correo automático ni actualización destructiva al vencer: el estado se calcula en cada acceso.
 
-Agregar una ruta protegida para `src/ManualSubscriptionsPage.tsx` (por ejemplo `/app/plan`) visible solamente al administrador del negocio. `src/ManualSubscriptionsAdminPanel.tsx` se puede incrustar en el panel exclusivo del superadministrador. Ambos reutilizan los componentes y estilos actuales. Los guards del backend siguen siendo la autoridad.
+La ruta protegida `/app/pagos-manuales` ya muestra `src/ManualSubscriptionsPage.tsx` al administrador del negocio, desde Suscripción. `src/ManualSubscriptionsAdminPanel.tsx` ya está integrado en el panel exclusivo del superadministrador. Ambos reutilizan los componentes y estilos actuales. Los guards del backend siguen siendo la autoridad; integrar la interfaz no concede ese rol a ningún usuario.
 
 ## API
 

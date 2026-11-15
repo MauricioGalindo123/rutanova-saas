@@ -1,4 +1,4 @@
-import { validDate } from './fulfillment.ts';
+import { limaNow, validDate } from './fulfillment.ts';
 /** Review evidence is separate from source flags and from commercial permission. */
 export const AGENCY_REVIEW_STATES = [
   'VERIFICADA Y HABILITABLE',
@@ -10,6 +10,7 @@ export const AGENCY_REVIEW_STATES = [
 ] as const;
 export type AgencyReviewState = (typeof AGENCY_REVIEW_STATES)[number];
 export interface AgencyReviewEvidence {
+  carrierId: string;
   published: boolean | null;
   inconsistent: boolean;
   currentOperationConfirmed: boolean;
@@ -20,18 +21,35 @@ export interface AgencyReviewEvidence {
   evidenceDate: string | null;
   commercialPermissionReference: string | null;
 }
-export function classifyAgencyReview(e: AgencyReviewEvidence): {
+const officialEvidenceRoots: Record<string, string[]> = {
+  shalom: ['shalom.com.pe', 'shalom.pe'],
+  marvisur: ['expresomarvisur.com'],
+};
+export function classifyAgencyReview(
+  e: AgencyReviewEvidence,
+  reviewedOn = limaNow().date,
+): {
   state: AgencyReviewState;
   commerciallyEligible: boolean;
 } {
   let officialUrl = false;
   try {
     const url = new URL(e.evidenceUrl || '');
-    officialUrl = url.protocol === 'https:' && !!url.hostname && !url.username && !url.password;
+    const roots = officialEvidenceRoots[e.carrierId] || [];
+    officialUrl =
+      url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      roots.some((root) => url.hostname === root || url.hostname.endsWith('.' + root));
   } catch {
     /* Missing evidence stays unknown. */
   }
-  const evidenced = officialUrl && validDate(e.evidenceDate || '');
+  const evidenced =
+    officialUrl &&
+    validDate(reviewedOn) &&
+    validDate(e.evidenceDate || '') &&
+    e.evidenceDate! <= reviewedOn;
   let state: AgencyReviewState;
   if (e.inconsistent) state = 'BLOQUEADA POR DATOS INCONSISTENTES';
   else if (e.closedConfirmed && evidenced) state = 'INACTIVA O CERRADA';
