@@ -9,6 +9,7 @@ import {
 } from './direct-logistics.ts';
 import { trackingPickupVisibility, logisticsCarriers } from './logistics.ts';
 import { csvPublicVisibility } from './csv-catalog.ts';
+import { stagingWorkbookAvailable } from './staging-workbook.ts';
 import { agencyPage } from './catalog';
 import { submissionProtection, verifySubmission, protectPublicQuota } from './public-protection';
 import { CONSENT_VERSION } from './privacy';
@@ -257,6 +258,7 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
       },
       submissionProtection: await submissionProtection(c, tenant.id),
       serverNow: new Date().toISOString(),
+      catalogTestOnly: stagingWorkbookAvailable(c.env),
       ...(directMode(c.env)
         ? {
             logisticsMode: 'direct-' + directMode(c.env),

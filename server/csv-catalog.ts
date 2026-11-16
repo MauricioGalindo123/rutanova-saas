@@ -11,8 +11,16 @@ import {
   csvGeoCompatible,
 } from '../shared/catalog-csv.ts';
 import type { CsvAgency, CsvCarrier } from '../shared/catalog-csv.ts';
+import {
+  assertStagingWorkbook,
+  stagingWorkbookCandidate,
+  stagingWorkbookMetadata,
+  stagingWorkbookVisibility,
+  STAGING_WORKBOOK_SHA256,
+} from './staging-workbook.ts';
+import type { StagingWorkbookEnvironment } from './staging-workbook.ts';
 
-type CsvEnv = Pick<Env, 'DB' | 'ENVIRONMENT' | 'CSV_CATALOG_LICENSES'>;
+type CsvEnv = Pick<Env, 'DB' | 'CSV_CATALOG_LICENSES'> & StagingWorkbookEnvironment;
 interface Grant {
   reference: string;
   commercialUse: true;
@@ -49,14 +57,20 @@ export function csvLicenseGrants(env: Pick<Env, 'CSV_CATALOG_LICENSES'>, today =
   return grants;
 }
 // Applied both to public lists and to direct submission validation, including revoked grants.
-export function csvPublicVisibility(env: Pick<Env, 'CSV_CATALOG_LICENSES'>) {
+export function csvPublicVisibility(
+  env: Pick<Env, 'CSV_CATALOG_LICENSES'> & StagingWorkbookEnvironment,
+) {
   const grants = Object.entries(csvLicenseGrants(env)).map(([carrier, grant]) => ({
     carrier,
     reference: grant.reference,
   }));
+  const staging = stagingWorkbookVisibility(env);
   return {
-    sql: "(a.external_provider IS NULL OR a.external_provider<>'manual-csv' OR (a.catalog_verification='verificada' AND a.operational_status='activa' AND (a.source_metadata='{}' OR (a.source_published=1 AND a.destination_suggested=1 AND a.requires_review=0)) AND json_extract(a.services,'$.pickup')=1 AND a.department<>'' AND a.province<>'' AND length(a.address)>=5 AND a.consulted_at>=date('now','-5 hours','-90 days') AND (a.is_demo=1 OR EXISTS(SELECT 1 FROM json_each(?) g WHERE json_extract(g.value,'$.carrier')=a.carrier_id AND json_extract(g.value,'$.reference')=a.license_reference))))",
-    values: [JSON.stringify(grants)],
+    sql:
+      "(a.external_provider IS NULL OR a.external_provider<>'manual-csv' OR (a.catalog_verification='verificada' AND a.operational_status='activa' AND (a.source_metadata='{}' OR (a.source_published=1 AND a.destination_suggested=1 AND a.requires_review=0)) AND json_extract(a.services,'$.pickup')=1 AND a.department<>'' AND a.province<>'' AND length(a.address)>=5 AND a.consulted_at>=date('now','-5 hours','-90 days') AND (a.is_demo=1 OR EXISTS(SELECT 1 FROM json_each(?) g WHERE json_extract(g.value,'$.carrier')=a.carrier_id AND json_extract(g.value,'$.reference')=a.license_reference))) OR " +
+      staging.sql +
+      ')',
+    values: [JSON.stringify(grants), ...staging.values],
   };
 }
 async function digest(value: string) {
@@ -128,6 +142,7 @@ export async function importCatalogCsv(env: CsvEnv, actorId: string, options: Cs
 }
 export interface WorkbookImportOptions extends Omit<CsvImportOptions, 'csv'> {
   quarantine?: boolean;
+  stagingTest?: boolean;
   requestUrl?: string;
 }
 export function workbookQuarantineAvailable(env: Pick<Env, 'ENVIRONMENT'>, requestUrl?: string) {
@@ -150,6 +165,15 @@ export async function importCatalogWorkbook(
   bytes: Uint8Array,
   options: WorkbookImportOptions,
 ) {
+  const stagingTest = options.stagingTest === true;
+  if (stagingTest) {
+    if (options.isDemo || options.quarantine)
+      throw new CatalogCsvError(
+        'WORKBOOK_STAGING_FORBIDDEN',
+        'La prueba privada no admite modo DEMO ni cuarentena local.',
+      );
+    await assertStagingWorkbook(env, bytes, options.requestUrl);
+  }
   if (
     options.quarantine &&
     (options.isDemo || !workbookQuarantineAvailable(env, options.requestUrl))
@@ -168,7 +192,21 @@ export async function importCatalogWorkbook(
       error instanceof Error ? error.message : 'Libro no válido.',
     );
   }
-  return importNormalizedCatalog(env, actorId, { ...options, csv: analysis.csv }, analysis);
+  return importNormalizedCatalog(
+    env,
+    actorId,
+    {
+      csv: analysis.csv,
+      isDemo: options.isDemo,
+      dryRun: options.dryRun,
+      confirm: options.confirm,
+      revision: options.revision,
+      expectedDigest: options.expectedDigest,
+      quarantine: options.quarantine,
+      stagingTest,
+    },
+    analysis,
+  );
 }
 type ImportAnalysis = ReturnType<typeof analyzeCatalogCsv> & {
   workbookSummary?: ReturnType<typeof analyzeCatalogWorkbook>['workbookSummary'];
@@ -176,7 +214,7 @@ type ImportAnalysis = ReturnType<typeof analyzeCatalogCsv> & {
 async function importNormalizedCatalog(
   env: CsvEnv,
   actorId: string,
-  options: CsvImportOptions & { quarantine?: boolean },
+  options: CsvImportOptions & { quarantine?: boolean; stagingTest?: boolean },
   analysis: ImportAnalysis,
 ) {
   const today = limaNow().date,
@@ -186,18 +224,21 @@ async function importNormalizedCatalog(
     ? 'synthetic'
     : options.quarantine
       ? 'LOCAL-QUARANTINE-NO-LICENSE'
-      : CSV_CARRIERS.filter((carrier) =>
-          analysis.records.some((row) => row.carrierId === carrier),
-        ).map((carrier) => [
-          carrier,
-          grants[carrier]?.reference || null,
-          grants[carrier]?.expiresOn || null,
-        ]);
+      : options.stagingTest
+        ? 'PRIVATE-STAGING-TEST-NO-LICENSE'
+        : CSV_CARRIERS.filter((carrier) =>
+            analysis.records.some((row) => row.carrierId === carrier),
+          ).map((carrier) => [
+            carrier,
+            grants[carrier]?.reference || null,
+            grants[carrier]?.expiresOn || null,
+          ]);
   const hash = await digest(
     JSON.stringify({
       csv: options.csv,
       isDemo: options.isDemo,
       quarantine: Boolean(options.quarantine),
+      ...(options.stagingTest ? { stagingWorkbookSha256: STAGING_WORKBOOK_SHA256 } : {}),
       licenses: licenseContext,
       workbook: analysis.workbookSummary ? analysis.records : undefined,
     }),
@@ -232,16 +273,28 @@ async function importNormalizedCatalog(
         locationId:
           'loc-' +
           (await digest(row.department + '\0' + row.province + '\0' + row.district)).slice(0, 24),
-        active: Number(!options.quarantine && eligible(row, today)),
-        sourceMetadata: row.sourceMetadata || undefined,
+        active: Number(
+          !options.quarantine &&
+            (options.stagingTest
+              ? stagingWorkbookCandidate(row as WorkbookAgency)
+              : eligible(row, today)),
+        ),
+        sourceMetadata:
+          options.stagingTest && row.sourceMetadata
+            ? stagingWorkbookMetadata(row.sourceMetadata)
+            : row.sourceMetadata || undefined,
         sourcePublished: row.sourcePublished ?? null,
         destinationSuggested: row.destinationSuggested ?? null,
         requiresReview: row.requiresReview ?? null,
-        verificationStatus: options.quarantine ? ('pendiente' as const) : row.verificationStatus,
+        verificationStatus:
+          options.quarantine || options.stagingTest
+            ? ('pendiente' as const)
+            : row.verificationStatus,
+        operationalStatus: options.stagingTest ? ('desconocido' as const) : row.operationalStatus,
         isDemo: Number(options.isDemo),
         licenseReference: options.isDemo
           ? 'SYNTHETIC-TEST-ONLY'
-          : options.quarantine
+          : options.quarantine || options.stagingTest
             ? null
             : grants[row.carrierId]?.reference || '',
       };
@@ -368,8 +421,11 @@ async function importNormalizedCatalog(
     })),
     issues,
     changes,
-    canImport: Boolean(options.quarantine) || missing.size === 0,
+    canImport: Boolean(options.quarantine || options.stagingTest) || missing.size === 0,
     quarantine: Boolean(options.quarantine),
+    ...(options.stagingTest
+      ? { stagingTest: true, stagingWorkbookSha256: STAGING_WORKBOOK_SHA256 }
+      : {}),
     ...(analysis.workbookSummary ? { workbookSummary: analysis.workbookSummary } : {}),
     missingLicenses: [...missing],
     activeRecords: payload.filter((row) => row.active).length,
@@ -383,7 +439,7 @@ async function importNormalizedCatalog(
     })),
   };
   if (options.dryRun) return { ...preview, applied: false, alreadyImported: false };
-  if (missing.size && !options.quarantine)
+  if (missing.size && !options.quarantine && !options.stagingTest)
     throw new CatalogCsvError(
       'CSV_LICENSE_REQUIRED',
       'Falta autorización documental de almacenamiento, uso comercial y consulta pública para: ' +
@@ -466,9 +522,11 @@ async function importNormalizedCatalog(
       "'manual-csv'",
       options.quarantine
         ? "'Excel local en cuarentena; sin autorización comercial'"
-        : analysis.workbookSummary
-          ? "'Excel manual autorizado'"
-          : "'CSV manual verificado'",
+        : options.stagingTest
+          ? "'Excel para prueba privada de staging; sin autorización comercial ni verificación operativa'"
+          : analysis.workbookSummary
+            ? "'Excel manual autorizado'"
+            : "'CSV manual verificado'",
       '?',
       '?',
     ]);
@@ -519,7 +577,7 @@ async function importNormalizedCatalog(
         payload.length,
         preview.activeRecords,
         JSON.stringify(
-          options.quarantine
+          options.quarantine || options.stagingTest
             ? {}
             : Object.fromEntries(
                 carriers.map((c) => [c, options.isDemo ? 'SYNTHETIC' : grants[c]?.reference]),
@@ -547,6 +605,9 @@ async function importNormalizedCatalog(
           carriers,
           isDemo: options.isDemo,
           quarantine: Boolean(options.quarantine),
+          ...(options.stagingTest
+            ? { stagingTest: true, stagingWorkbookSha256: STAGING_WORKBOOK_SHA256 }
+            : {}),
           digest: hash,
         }),
         runId,

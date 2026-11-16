@@ -63,6 +63,7 @@ interface PublicAgencies {
 }
 interface PublicData {
   logisticsMode?: 'direct-synthetic' | 'direct-live';
+  catalogTestOnly?: boolean;
   tenant: {
     name: string;
     slug: string;
@@ -1200,6 +1201,12 @@ export default function PublicForm({
                       ) : (
                         <fieldset className="pf-section">
                           <legend>Elige tu agencia</legend>
+                          {data.catalogTestOnly === true && (
+                            <Notice>
+                              Catálogo de prueba del Excel. Operación actual y disponibilidad de
+                              recojo pendientes de verificación.
+                            </Notice>
+                          )}
                           {allowedRecipientDocuments(method).length > 0 && (
                             <>
                               <Field

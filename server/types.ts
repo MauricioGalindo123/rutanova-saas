@@ -5,6 +5,7 @@ export interface Env {
   STAGING_FILES_MODE?: 'd1';
   STAGING_HTTP_GATE?: 'true';
   STAGING_HTTP_PASSWORD?: string;
+  STAGING_EXCEL_CATALOG?: 'true' | 'false';
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL?: string;
   APP_ORIGIN?: string;

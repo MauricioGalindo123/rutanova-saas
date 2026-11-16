@@ -56,7 +56,10 @@ function agencyFor(carrierId, page = 1, changes = {}) {
   };
 }
 
-async function fixture(viewport, { direct = true, errorFirst = false, deferFirst = false } = {}) {
+async function fixture(
+  viewport,
+  { direct = true, errorFirst = false, deferFirst = false, catalogTestOnly } = {},
+) {
   const context = await browser.newContext({
     viewport,
     hasTouch: viewport.width < 500,
@@ -191,6 +194,7 @@ async function fixture(viewport, { direct = true, errorFirst = false, deferFirst
       return route.fulfill({
         json: {
           ...(direct ? { logisticsMode: 'direct-synthetic' } : {}),
+          ...(catalogTestOnly === undefined ? {} : { catalogTestOnly }),
           tenant: {
             name: 'Negocio DEMO sintético',
             slug: 'public-form-fixture',
@@ -526,6 +530,40 @@ try {
     });
   } finally {
     await f.context.close();
+  }
+  const catalogNotice =
+    'Catálogo de prueba del Excel. Operación actual y disponibilidad de recojo pendientes de verificación.';
+  for (const catalogTestOnly of [undefined, false, true]) {
+    const f = await fixture({ width: 390, height: 880 }, { direct: false, catalogTestOnly });
+    try {
+      const { page } = f;
+      await expect(page.getByText(catalogNotice, { exact: true })).toHaveCount(0);
+      await page.locator('[name=phone]').fill('999222333');
+      await page.locator('[name=recipientName]').fill('Comprador sintético');
+      for (const carrier of ['shalom', 'marvisur']) {
+        await page
+          .locator('[name=deliveryMethod][value=' + carrier + ']')
+          .locator('..')
+          .click();
+        if (catalogTestOnly === true)
+          await expect(page.getByText(catalogNotice, { exact: true })).toBeVisible();
+        else await expect(page.getByText(catalogNotice, { exact: true })).toHaveCount(0);
+      }
+      await page.locator('[name=deliveryMethod][value=delivery]').locator('..').click();
+      await expect(page.getByText(catalogNotice, { exact: true })).toHaveCount(0);
+      await noFeesOrOverflow(page);
+      assert.equal(f.submissions.length, 0);
+      assert.deepEqual(f.errors, []);
+      assert.deepEqual(f.external, []);
+      report.cases.push({
+        name: 'private-excel-catalog-notice',
+        catalogTestOnly: catalogTestOnly ?? 'absent',
+        shownOnlyForAgencyAndExplicitFlag: true,
+        noSubmissions: true,
+      });
+    } finally {
+      await f.context.close();
+    }
   }
   assert.equal(report.realProviderRequests, 0);
   report.passed = true;
