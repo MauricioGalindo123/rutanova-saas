@@ -15,6 +15,7 @@ import { resolve, join, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { prepareDemoInvitation } from '../server/demo.ts';
 import { DEMO_SLUG, DEMO_PROFILES } from '../shared/demo.ts';
+import { checkDemoTour } from './lib/demo-tour-browser.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const origin = 'http://127.0.0.1:8799';
@@ -393,6 +394,8 @@ try {
   }
   normal = await privateBrowser.newContext({ viewport: { width: 1440, height: 1000 } });
   report.browserChannel = channel;
+  phase = 'anonymous-commercial-tour';
+  report.tourCases = await checkDemoTour(privateBrowser, origin, root);
   await guardContext(normal, '198.18.242.1');
   const anonymous = await privateBrowser.newContext({ viewport: { width: 1440, height: 1000 } });
   await guardContext(anonymous, '198.18.242.2');

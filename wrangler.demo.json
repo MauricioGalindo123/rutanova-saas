@@ -1,35 +1,35 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "rutanova-demo",
-  "main": "server/demo-entry.ts",
-  "compatibility_date": "2026-10-28",
-  "account_id": "",
-  "workers_dev": false,
-  "preview_urls": false,
-  "routes": [],
-  "assets": {
-    "directory": "./dist-demo",
-    "binding": "ASSETS",
-    "not_found_handling": "none",
-    "run_worker_first": true
-  },
-  "d1_databases": [
-    {
-      "binding": "DEMO_DB",
-      "database_name": "rutanova-demo-db",
-      "database_id": "",
-      "migrations_dir": "migrations-demo"
-    }
-  ],
-  "vars": {
-    "ENVIRONMENT": "production",
-    "DEMO_ENABLED": "false",
-    "DEMO_ORIGIN": ""
-  },
-  "observability": {
-    "enabled": false
-  },
-  "triggers": {
-    "crons": []
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "rutanova-demo",
+	"main": "server/demo-entry.ts",
+	"compatibility_date": "2026-10-28",
+	"account_id": "43eac60afc061c365125e19982232791",
+	"workers_dev": false,
+	"preview_urls": false,
+	"routes": [],
+	"assets": {
+		"directory": "./dist-demo",
+		"binding": "ASSETS",
+		"not_found_handling": "none",
+		"run_worker_first": true
+	},
+	"d1_databases": [
+  {
+    "binding": "DEMO_DB",
+    "database_name": "rutanova-demo-db",
+    "database_id": "905feac0-3da0-449a-a5f1-0a761634f864",
+    "migrations_dir": "migrations-demo"
   }
+],
+	"vars": {
+		"ENVIRONMENT": "production",
+		"DEMO_ENABLED": "false",
+		"DEMO_ORIGIN": ""
+	},
+	"observability": {
+		"enabled": false
+	},
+	"triggers": {
+		"crons": []
+	}
 }

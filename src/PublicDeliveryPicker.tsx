@@ -1,7 +1,8 @@
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { PublicFulfillmentSettings } from '../shared/fulfillment';
 import { foldCoverage } from '../shared/delivery-coverage';
 type Zone = PublicFulfillmentSettings['delivery']['zones'][number];
+const zoneLabel = (zone: Zone) => zone.district + ' · ' + zone.province + ' · ' + zone.department;
 export default function PublicDeliveryPicker({
   zones,
   selected,
@@ -19,8 +20,14 @@ export default function PublicDeliveryPicker({
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const label = (zone: Zone) => zone.district + ' · ' + zone.province + ' · ' + zone.department;
-  const matches = zones.filter((zone) => foldCoverage(label(zone)).includes(foldCoverage(query)));
+  const options = useMemo(
+    () => zones.map((zone) => ({ zone, searchable: foldCoverage(zoneLabel(zone)) })),
+    [zones],
+  );
+  const foldedQuery = foldCoverage(query);
+  const matching = options.filter((item) => item.searchable.includes(foldedQuery));
+  // Search the entire enabled coverage; render a bounded set of touch targets on mobile.
+  const matches = matching.slice(0, 50).map((item) => item.zone);
   const select = (zone: Zone) => {
     onChange(zone);
     setQuery('');
@@ -41,7 +48,7 @@ export default function PublicDeliveryPicker({
         aria-describedby={error ? id + '-error' : undefined}
         autoComplete="off"
         placeholder="Busca tu distrito"
-        value={open ? query : selected ? label(selected) : query}
+        value={open ? query : selected ? zoneLabel(selected) : query}
         disabled={disabled}
         onFocus={() => {
           setOpen(true);
@@ -92,10 +99,16 @@ export default function PublicDeliveryPicker({
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => select(zone)}
             >
-              {label(zone)}
+              {zoneLabel(zone)}
             </button>
           ))}
           {!matches.length && <p role="status">Este negocio no cubre ese distrito.</p>}
+          {matching.length > matches.length && (
+            <p role="status">
+              Se muestran {matches.length} de {matching.length} resultados. Escribe tu distrito o
+              provincia para afinar la búsqueda.
+            </p>
+          )}
         </div>
       )}
       {error && (

@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import { MAX_DELIVERY_ZONES, foldCoverage } from './delivery-coverage.ts';
+import { findUbigeo, findUbigeoByNames } from './peru-ubigeo.ts';
+const coverageKey = (zone: { department: string; province: string; district: string }) =>
+  [zone.department, zone.province, zone.district].map(foldCoverage).join('|');
 export const TIME_ZONE = 'America/Lima' as const;
 export const DELIVERY_COST_NOTICE =
   'Costo de delivery por confirmar. El negocio te informará el costo de entrega según tu dirección.';
@@ -64,10 +68,92 @@ export const deliveryZoneSchema = z
     department: z.string().trim().min(2).max(100),
     province: z.string().trim().min(2).max(100),
     district: z.string().trim().min(2).max(100),
+    ubigeo: z
+      .string()
+      .regex(/^\d{6}$/, 'El ubigeo debe tener seis dígitos.')
+      .optional(),
     feeCents: z.number().int().min(0).max(10000000).nullable(),
   })
-  .strict();
+  .strict()
+  .superRefine((zone, ctx) => {
+    if (!zone.ubigeo) return;
+    const official = findUbigeo(zone.ubigeo);
+    if (!official || coverageKey(zone) !== coverageKey(official))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ubigeo'],
+        message: 'El ubigeo y la ubicación deben coincidir con el catálogo oficial.',
+      });
+  });
 export type DeliveryZone = z.infer<typeof deliveryZoneSchema>;
+
+// Read configurations accepted by the original schema without silently dropping old coverage.
+// Stronger geographic uniqueness for new/changed entries is checked with tenant context below.
+function compatibleCoverageNames(zones: readonly DeliveryZone[]) {
+  const groups = new Map<string, { coded: boolean; legacyKeys: Set<string> }>();
+  for (const zone of zones) {
+    const key = coverageKey(zone);
+    const legacyKey = [zone.department, zone.province, zone.district]
+      .join('|')
+      .toLocaleLowerCase('es');
+    const previous = groups.get(key);
+    if (previous && (zone.ubigeo || previous.coded || previous.legacyKeys.has(legacyKey)))
+      return false;
+    if (previous) previous.legacyKeys.add(legacyKey);
+    else groups.set(key, { coded: !!zone.ubigeo, legacyKeys: new Set([legacyKey]) });
+  }
+  return true;
+}
+
+/** Unknown legacy locations remain editable only while their ID and geography stay intact. */
+export function deliveryCoverageUpdateError(
+  next: readonly DeliveryZone[],
+  previous: readonly DeliveryZone[],
+): string | null {
+  const previousById = new Map(previous.map((zone) => [zone.id, zone]));
+  if (new Set(next.map((zone) => zone.id)).size !== next.length)
+    return 'Identificadores de zona repetidos.';
+  const preservedLegacy = (zone: DeliveryZone) => {
+    const old = previousById.get(zone.id);
+    return (
+      !zone.ubigeo &&
+      !!old &&
+      !old.ubigeo &&
+      old.department === zone.department &&
+      old.province === zone.province &&
+      old.district === zone.district
+    );
+  };
+  const groups = new Map<string, DeliveryZone[]>();
+  for (const zone of next) {
+    const key = coverageKey(zone);
+    const group = groups.get(key);
+    if (group) group.push(zone);
+    else groups.set(key, [zone]);
+  }
+  for (const group of groups.values())
+    if (group.length > 1 && !group.every(preservedLegacy)) return 'La zona de cobertura ya existe.';
+  for (const zone of next) {
+    if (zone.ubigeo) {
+      const official = findUbigeo(zone.ubigeo);
+      if (!official || coverageKey(zone) !== coverageKey(official))
+        return 'El ubigeo y la ubicación deben coincidir con el catálogo oficial.';
+      continue;
+    }
+    const legacy = previousById.get(zone.id);
+    if (
+      legacy &&
+      !legacy.ubigeo &&
+      legacy.department === zone.department &&
+      legacy.province === zone.province &&
+      legacy.district === zone.district
+    )
+      continue;
+    if (!findUbigeoByNames(zone))
+      return 'Selecciona departamento, provincia y distrito del catálogo oficial para las zonas nuevas o modificadas.';
+  }
+  return null;
+}
 export function normalizeWhatsApp(countryCode: string, number: string): string {
   const code = countryCode.replace(/^\+/, '');
   if (!/^[1-9]\d{0,2}$/.test(code) || !/^\+?[0-9 ()-]+$/.test(number.trim()))
@@ -121,20 +207,16 @@ export const fulfillmentSchema = z
           .optional(),
         zones: z
           .array(deliveryZoneSchema)
-          .max(100)
+          .max(MAX_DELIVERY_ZONES)
           .refine(
             (zones) => new Set(zones.map((z) => z.id)).size === zones.length,
             'Identificadores de zona repetidos.',
           )
-          .refine(
-            (zones) =>
-              new Set(
-                zones.map((z) =>
-                  [z.department, z.province, z.district].join('|').toLocaleLowerCase('es'),
-                ),
-              ).size === zones.length,
-            'La zona de cobertura ya existe.',
-          ),
+          .refine(compatibleCoverageNames, 'La zona de cobertura ya existe.')
+          .refine((zones) => {
+            const codes = zones.flatMap((zone) => (zone.ubigeo ? [zone.ubigeo] : []));
+            return new Set(codes).size === codes.length;
+          }, 'El ubigeo de cobertura ya existe.'),
         schedule: scheduleSchema,
       })
       .strict()

@@ -134,6 +134,7 @@ try {
         'browser-csv-catalog-check.mjs',
         'browser-direct-logistics-check.mjs',
         'browser-public-form-check.mjs',
+        'browser-delivery-coverage-check.mjs',
         'browser-operations-check.mjs',
         'browser-workbook-check.mjs',
       ]) {

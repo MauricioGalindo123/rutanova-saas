@@ -56,7 +56,7 @@ import {
 } from './staging-access';
 import { registerPrivacy, CONSENT_VERSION, TERMS_VERSION } from './privacy';
 import { runMaintenance } from './maintenance';
-import { fulfillmentSchema } from '../shared/fulfillment';
+import { fulfillmentSchema, deliveryCoverageUpdateError } from '../shared/fulfillment';
 import {
   registerFulfillment,
   shipmentFields,
@@ -495,6 +495,13 @@ const tenantPatch = z
 app.patch('/api/tenant', async (c) => {
   const current = await authorize(c, undefined, true);
   const data = await body(c, tenantPatch);
+  if (data.fulfillment) {
+    const coverageError = deliveryCoverageUpdateError(
+      data.fulfillment.delivery.zones,
+      tenantFulfillment(current.tenant).delivery.zones,
+    );
+    if (coverageError) fail(422, coverageError, 'DELIVERY_ZONE_INVALID');
+  }
   if (data.enabledCarriers) {
     const active = (
       await c.env.DB.prepare('SELECT id FROM carriers WHERE active=1').all<{ id: string }>()

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Plus, Trash2, MessageCircle, ExternalLink } from 'lucide-react';
 import { Field } from './components';
 import { buildWhatsAppUrl, type FulfillmentSettings, type Schedule } from '../shared/fulfillment';
-import { LIMA_DISTRICTS, coverageKey, limaCoverage } from '../shared/delivery-coverage';
+import { limaCoverage, MAX_DELIVERY_ZONES } from '../shared/delivery-coverage';
+import DeliveryCoverageEditor from './DeliveryCoverageEditor';
 
 export function ScheduleEditor({
   label,
@@ -277,7 +278,12 @@ export default function FulfillmentSettingsEditor({
   tenantName: string;
   slug: string;
 }) {
-  const [districtSearch, setDistrictSearch] = useState('');
+  const [manualPage, setManualPage] = useState(1);
+  const [manualOpen, setManualOpen] = useState(
+    () =>
+      value.delivery.zones.filter((zone) => !zone.ubigeo).length > 0 &&
+      value.delivery.zones.length <= 3,
+  );
   const patchWhatsApp = (fields: Partial<FulfillmentSettings['whatsapp']>) =>
     onChange({ ...value, whatsapp: { ...value.whatsapp, ...fields } });
   const preview =
@@ -293,6 +299,14 @@ export default function FulfillmentSettingsEditor({
     numberError = (error as Error).message;
   }
   const delivery = value.delivery;
+  const manualZones = delivery.zones.filter((zone) => !zone.ubigeo);
+  const manualPageSize = 5;
+  const lastManualPage = Math.max(1, Math.ceil(manualZones.length / manualPageSize));
+  const currentManualPage = Math.min(manualPage, lastManualPage);
+  const visibleManualZones = manualZones.slice(
+    (currentManualPage - 1) * manualPageSize,
+    currentManualPage * manualPageSize,
+  );
   return (
     <>
       <fieldset className="v2-settings-section">
@@ -387,8 +401,8 @@ export default function FulfillmentSettingsEditor({
           <span>Activar Delivery propio</span>
         </label>
         <p className="muted">
-          Habilita únicamente los distritos que atiendes. La cobertura pertenece a tu negocio; Lima
-          es una opción y no incluye Callao.
+          Habilita únicamente los distritos que atiendes. La cobertura pertenece a tu negocio;
+          puedes combinar provincias de todo el Perú.
         </p>
         <label className="check-label">
           <input
@@ -439,13 +453,17 @@ export default function FulfillmentSettingsEditor({
             />
           </Field>
         )}
+        <DeliveryCoverageEditor
+          zones={delivery.zones}
+          onChange={(zones) => onChange({ ...value, delivery: { ...delivery, zones } })}
+        />
         <details>
           <summary>Cobertura opcional: provincia de Lima (43 distritos)</summary>
           <div className="form-stack">
             <button
               type="button"
               className="button secondary small"
-              disabled={limaCoverage(delivery.zones).length > 100}
+              disabled={limaCoverage(delivery.zones).length > MAX_DELIVERY_ZONES}
               onClick={() =>
                 onChange({
                   ...value,
@@ -455,53 +473,21 @@ export default function FulfillmentSettingsEditor({
             >
               Habilitar toda la provincia de Lima
             </button>
-            <Field label="Buscar distrito de Lima">
-              <input
-                type="search"
-                value={districtSearch}
-                onChange={(event) => setDistrictSearch(event.target.value)}
-              />
-            </Field>
-            <div className="checkbox-cards">
-              {LIMA_DISTRICTS.filter((district) =>
-                coverageKey({ department: '', province: '', district }).includes(
-                  coverageKey({ department: '', province: '', district: districtSearch }),
-                ),
-              ).map((district) => {
-                const key = coverageKey({ department: 'Lima', province: 'Lima', district });
-                const existing = delivery.zones.find((zone) => coverageKey(zone) === key);
-                return (
-                  <label key={district}>
-                    <input
-                      type="checkbox"
-                      checked={!!existing}
-                      disabled={!existing && delivery.zones.length >= 100}
-                      onChange={(event) =>
-                        onChange({
-                          ...value,
-                          delivery: {
-                            ...delivery,
-                            zones: event.target.checked
-                              ? limaCoverage(delivery.zones, [district])
-                              : delivery.zones.filter((zone) => coverageKey(zone) !== key),
-                          },
-                        })
-                      }
-                    />
-                    {district}
-                  </label>
-                );
-              })}
-            </div>
+            <small>
+              Agrega sus 43 distritos sin incluir Callao ni cambiar las zonas existentes. Puedes
+              ajustar la selección en Cobertura por provincia.
+            </small>
           </div>
         </details>
         <div className="v2-inline-heading">
-          <strong>Zonas de cobertura</strong>
+          <strong>Zonas manuales</strong>
           <button
             type="button"
             className="button secondary small"
-            disabled={delivery.zones.length >= 100}
-            onClick={() =>
+            disabled={delivery.zones.length >= MAX_DELIVERY_ZONES}
+            onClick={() => {
+              setManualPage(Math.ceil((manualZones.length + 1) / manualPageSize));
+              setManualOpen(true);
               onChange({
                 ...value,
                 delivery: {
@@ -517,8 +503,8 @@ export default function FulfillmentSettingsEditor({
                     },
                   ],
                 },
-              })
-            }
+              });
+            }}
           >
             <Plus size={14} />
             Agregar zona
@@ -527,16 +513,24 @@ export default function FulfillmentSettingsEditor({
         {delivery.enabled && !delivery.zones.length && (
           <p className="v2-field-error">Agrega al menos una zona antes de guardar.</p>
         )}
-        <details open={delivery.zones.length <= 3}>
-          <summary>Editar zonas y tarifas por distrito ({delivery.zones.length})</summary>
-          {delivery.zones.map((zone, index) => {
+        <details
+          className="rn-delivery-legacy"
+          open={manualOpen}
+          onToggle={(event) => setManualOpen(event.currentTarget.open)}
+        >
+          <summary>Editar zonas y tarifas por distrito ({manualZones.length} manuales)</summary>
+          <small>
+            Las zonas manuales anteriores conservan sus identificadores y tarifas. Los distritos del
+            directorio se administran en la selección por provincia.
+          </small>
+          {visibleManualZones.map((zone) => {
             const patchZone = (fields: Partial<typeof zone>) =>
               onChange({
                 ...value,
                 delivery: {
                   ...delivery,
-                  zones: delivery.zones.map((item, i) =>
-                    i === index ? { ...item, ...fields } : item,
+                  zones: delivery.zones.map((item) =>
+                    item.id === zone.id ? { ...item, ...fields } : item,
                   ),
                 },
               });
@@ -607,6 +601,31 @@ export default function FulfillmentSettingsEditor({
               </div>
             );
           })}
+          {manualZones.length > manualPageSize && (
+            <div className="v2-inline-heading">
+              <span>
+                Página {currentManualPage} de {lastManualPage}
+              </span>
+              <div className="v2-detail-actions">
+                <button
+                  type="button"
+                  className="button secondary small"
+                  disabled={currentManualPage <= 1}
+                  onClick={() => setManualPage(currentManualPage - 1)}
+                >
+                  Zonas manuales anteriores
+                </button>
+                <button
+                  type="button"
+                  className="button secondary small"
+                  disabled={currentManualPage >= lastManualPage}
+                  onClick={() => setManualPage(currentManualPage + 1)}
+                >
+                  Más zonas manuales
+                </button>
+              </div>
+            </div>
+          )}
         </details>
         <a href={'/form/' + slug} target="_blank" rel="noopener noreferrer" className="text-link">
           Vista previa del formulario guardado

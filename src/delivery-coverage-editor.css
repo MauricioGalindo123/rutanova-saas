@@ -1,0 +1,141 @@
+.rn-delivery-coverage {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.rn-delivery-coverage p {
+  margin: 6px 0 0;
+}
+.rn-delivery-coverage .rn-coverage-selectors {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+}
+.rn-delivery-coverage .field,
+.rn-delivery-coverage select,
+.rn-delivery-coverage input[type='search'] {
+  min-width: 0;
+  max-width: 100%;
+}
+.rn-delivery-coverage select,
+.rn-delivery-coverage input[type='search'] {
+  min-height: 44px;
+}
+.rn-delivery-coverage .rn-coverage-count {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.rn-delivery-coverage .rn-coverage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.rn-delivery-coverage .rn-coverage-actions button {
+  min-height: 44px;
+  white-space: normal;
+}
+.rn-delivery-coverage .rn-coverage-district-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  max-height: 360px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 3px;
+}
+.rn-delivery-coverage .rn-coverage-district-list label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.rn-delivery-coverage .rn-coverage-district-list label.is-selected {
+  border-color: var(--orange);
+  background: var(--orange-soft);
+}
+.rn-delivery-coverage .rn-coverage-district-list label:has(input:disabled) {
+  opacity: 0.65;
+  cursor: default;
+}
+.rn-delivery-coverage .rn-coverage-district-list label:focus-within {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
+}
+.rn-delivery-coverage .rn-coverage-district-list input {
+  flex-shrink: 0;
+}
+.rn-delivery-coverage .rn-coverage-help {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.rn-delivery-coverage .rn-coverage-summary {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.rn-delivery-coverage .rn-coverage-provinces {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 7px;
+}
+.rn-delivery-coverage .rn-coverage-provinces button {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.rn-delivery-coverage .rn-coverage-provinces small {
+  display: block;
+}
+.rn-delivery-coverage .rn-coverage-provinces button > span:last-child {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.rn-delivery-legacy > summary {
+  min-height: 44px;
+  padding: 10px 0;
+}
+.rn-delivery-legacy button {
+  min-height: 44px;
+}
+@media (max-width: 640px) {
+  .rn-delivery-coverage .rn-coverage-selectors,
+  .rn-delivery-coverage .rn-coverage-district-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rn-delivery-coverage select,
+  .rn-delivery-coverage input[type='search'] {
+    font-size: 16px;
+  }
+  .rn-delivery-coverage .rn-coverage-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rn-delivery-legacy .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

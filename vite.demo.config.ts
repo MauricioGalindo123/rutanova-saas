@@ -8,6 +8,9 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 const allowedSourceModules = new Set([
   'src/demo-main.tsx',
   'src/DemoSite.tsx',
+  'src/DemoShowcase.tsx',
+  'src/demo-showcase.css',
+  'src/demo-label.ts',
   'src/PublicForm.tsx',
   'src/PublicAgencyPicker.tsx',
   'src/PublicDeliveryPicker.tsx',
@@ -15,6 +18,8 @@ const allowedSourceModules = new Set([
   'src/public-form.css',
   'shared/public-form.ts',
   'shared/delivery-coverage.ts',
+  'shared/peru-ubigeo-data.json',
+  'shared/peru-ubigeo.ts',
   'shared/shipment-input.ts',
   'src/FulfillmentCalendar.tsx',
   'src/TurnstileChallenge.tsx',

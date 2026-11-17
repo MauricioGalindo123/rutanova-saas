@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Route, Routes, Navigate, useParams } from 'react-router-dom';
+import { BrowserRouter, Route, Routes, Link, useParams } from 'react-router-dom';
+import DemoShowcase from './DemoShowcase';
 import PublicForm from './PublicForm';
 import LegalPage from './LegalPage';
 import { Logo, Notice, Spinner } from './components';
@@ -66,6 +67,9 @@ function DemoForm() {
       <main className="public-page">
         <div className="public-card">
           <Logo />
+          <Link className="button secondary small" to="/">
+            Volver al recorrido de ejemplo
+          </Link>
           <h1>Demostración de RutaNova</h1>
           <Notice>{error}</Notice>
           <p>Acceso por invitación individual, sin credenciales administrativas.</p>
@@ -84,7 +88,7 @@ function DemoForm() {
     <>
       <div className="demo-session-banner" role="status">
         DEMO · Solo datos ficticios · {session.remaining} registros disponibles de cinco. Invitación
-        de hasta24 horas.
+        de hasta 24 horas. <Link to="/">Volver al recorrido de ejemplo</Link>
       </div>
       <PublicForm demoMode onDemoRegistered={() => void refresh()} />
     </>
@@ -105,7 +109,7 @@ export default function DemoSite() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<Navigate to={'/form/' + DEMO_SLUG} replace />} />
+        <Route path="/" element={<DemoShowcase />} />
         <Route path="/form/:slug" element={<DemoRoute />} />
         <Route path="/legal/:document" element={<LegalPage publicMode />} />
         <Route

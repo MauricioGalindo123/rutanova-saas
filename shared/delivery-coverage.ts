@@ -1,4 +1,9 @@
 import type { DeliveryZone } from './fulfillment';
+import { findUbigeo, findUbigeoByNames, PERU_UBIGEO_DISTRICT_COUNT } from './peru-ubigeo.ts';
+
+// The complete official snapshot plus room for the previous maximum of 100 legacy zones.
+// This bound grows only when the reviewed, versioned official catalog is updated.
+export const MAX_DELIVERY_ZONES = PERU_UBIGEO_DISTRICT_COUNT + 100;
 
 // Province of Lima only. Callao is a separate province and is never added by this preset.
 // INEI, Compendio Estadístico Provincia de Lima 2018, Territorio (ubigeo 150101–150143).
@@ -50,7 +55,7 @@ export const LIMA_DISTRICTS = [
   'Villa María del Triunfo',
 ] as const;
 export const foldCoverage = (value: string) =>
-  value.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+  value.normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/gu, ' ').trim().toLowerCase();
 export function coverageKey(zone: Pick<DeliveryZone, 'department' | 'province' | 'district'>) {
   return [zone.department, zone.province, zone.district].map(foldCoverage).join('|');
 }
@@ -83,4 +88,53 @@ export function limaCoverage(
     }
   }
   return retained;
+}
+
+export function coverageUbigeo(
+  zone: Pick<DeliveryZone, 'department' | 'province' | 'district'> & { ubigeo?: string },
+) {
+  const official = findUbigeoByNames(zone);
+  return official && (!zone.ubigeo || zone.ubigeo === official.code) ? official.code : undefined;
+}
+
+/** Adds coverage only; previous identifiers, labels, null/zero fees and other regions survive. */
+export function addUbigeoCoverage(
+  existing: DeliveryZone[],
+  codes: readonly string[],
+): DeliveryZone[] {
+  const retained = [...existing];
+  const enabled = new Set(existing.map(coverageUbigeo).filter(Boolean));
+  const ids = new Set(existing.map((zone) => zone.id));
+  for (const code of new Set(codes)) {
+    const district = findUbigeo(code);
+    if (!district) throw Error('Selecciona un distrito válido del catálogo INEI.');
+    if (enabled.has(code)) continue;
+    if (retained.length >= MAX_DELIVERY_ZONES)
+      throw Error('La cobertura supera el límite permitido.');
+    let id = 'pe-' + code;
+    // A legacy ID is never reassigned to a different place.
+    while (ids.has(id)) id += '-pe';
+    if (id.length > 100) throw Error('No se puede asignar un identificador a esta cobertura.');
+    retained.push({
+      id,
+      ubigeo: code,
+      department: district.department,
+      province: district.province,
+      district: district.district,
+      feeCents: null,
+    });
+    enabled.add(code);
+    ids.add(id);
+  }
+  return retained;
+}
+
+export function removeUbigeoCoverage(
+  existing: DeliveryZone[],
+  codes: readonly string[],
+): DeliveryZone[] {
+  const removed = new Set(codes);
+  for (const code of removed)
+    if (!findUbigeo(code)) throw Error('Selecciona un distrito válido del catálogo INEI.');
+  return existing.filter((zone) => !removed.has(coverageUbigeo(zone) || ''));
 }

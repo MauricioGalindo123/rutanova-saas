@@ -3079,6 +3079,305 @@ test('limitación de solicitudes persiste en D1 y devuelve Retry-After', async (
 });
 
 test(
+  'delivery nacional: guarda el país completo, conserva Lima43, separa Callao7 y mantiene tarifas históricas por empresa',
+  { timeout: 180000 },
+  async (t) => {
+    const { PERU_UBIGEO_DISTRICTS, findUbigeo } = await import('../shared/peru-ubigeo.ts');
+    const { defaultFulfillment } = await import('../shared/fulfillment.ts');
+    const { limaCoverage, coverageKey } = await import('../shared/delivery-coverage.ts');
+    const owner = await register(
+      'national-delivery-a@example.test',
+      'Delivery nacional A',
+      '198.19.10.1',
+    );
+    const other = await register(
+      'national-delivery-b@example.test',
+      'Delivery nacional B',
+      '198.19.10.2',
+    );
+    const bBefore = good(await api('/api/tenant', { cookie: other.cookie })).body.tenant
+      .fulfillment;
+    const config = defaultFulfillment();
+    config.delivery.enabled = true;
+    config.delivery.zones = limaCoverage([]);
+    const miraflores = config.delivery.zones.find((row) => row.district === 'Miraflores');
+    miraflores.feeCents = 1250;
+    const limaSaved = await configure(owner, config, []);
+    assert.equal(limaSaved.fulfillment.delivery.zones.length, 43);
+    assert.deepEqual(
+      good(await api('/api/tenant', { cookie: other.cookie })).body.tenant.fulfillment,
+      bBefore,
+    );
+    const officialZone = (record) => ({
+      id: 'pe-' + record.code,
+      ubigeo: record.code,
+      department: record.department,
+      province: record.province,
+      district: record.district,
+      feeCents: null,
+    });
+    const retained = new Map(config.delivery.zones.map((row) => [coverageKey(row), row]));
+    config.delivery.zones = PERU_UBIGEO_DISTRICTS.map(
+      (record) => retained.get(coverageKey(record)) || officialZone(record),
+    );
+    const callao = config.delivery.zones.find((row) => row.ubigeo === '070101');
+    callao.feeCents = 0;
+    const jsonBytes = Buffer.byteLength(
+      JSON.stringify({ fulfillment: config, enabledCarriers: [] }),
+    );
+    assert.ok(jsonBytes < 3 * 1024 * 1024);
+    const saved = await configure(owner, config, []);
+    assert.ok(saved.fulfillment.delivery.zones.length > 100);
+    assert.equal(saved.fulfillment.delivery.zones.length, PERU_UBIGEO_DISTRICTS.length);
+    assert.deepEqual(
+      saved.fulfillment.delivery.zones.find((row) => row.id === miraflores.id),
+      miraflores,
+    );
+    assert.equal(
+      saved.fulfillment.delivery.zones.filter((row) => row.ubigeo?.startsWith('0701')).length,
+      7,
+    );
+    for (const code of ['040101', '080101', '130101'])
+      assert.ok(saved.fulfillment.delivery.zones.some((row) => row.ubigeo === code));
+    const publicConfig = good(await api('/api/public/' + owner.tenant.slug)).body.tenant.fulfillment
+      .delivery;
+    assert.equal(publicConfig.zones.length, PERU_UBIGEO_DISTRICTS.length);
+    assert.equal(publicConfig.flatRate, undefined);
+    assert.ok(publicConfig.zones.every((row) => !Object.hasOwn(row, 'feeCents')));
+    const buyer = (zone) => ({
+      recipientName: 'Comprador sintético nacional',
+      phone: '999222333',
+      deliveryMethod: 'delivery',
+      scheduledDate: localDate(),
+      deliveryZoneId: zone.id,
+      department: zone.department,
+      province: zone.province,
+      district: zone.district,
+      deliveryAddress: 'Dirección sintética nacional 123',
+      privacyAccepted: true,
+      website: '',
+    });
+    const historical = good(await submit(owner, buyer(miraflores)), 201).body.shipment;
+    const zero = good(await submit(owner, buyer(callao)), 201).body.shipment;
+    assert.equal(
+      good(await api('/api/shipments/' + historical.id, { cookie: owner.cookie })).body.shipment
+        .deliveryFeeCents,
+      1250,
+    );
+    assert.equal(
+      good(await api('/api/shipments/' + zero.id, { cookie: owner.cookie })).body.shipment
+        .deliveryFeeCents,
+      0,
+    );
+    good(await api('/api/shipments/' + historical.id, { cookie: other.cookie }), 404);
+    const regional = officialZone(findUbigeo('080101'));
+    invalid(await submit(other, buyer(regional)));
+    const bConfig = defaultFulfillment();
+    bConfig.delivery.enabled = true;
+    bConfig.delivery.zones = [officialZone(findUbigeo('070101'))];
+    await configure(other, bConfig, []);
+    invalid(await submit(other, buyer(regional)));
+    assert.equal(
+      good(await api('/api/tenant', { cookie: owner.cookie })).body.tenant.fulfillment.delivery
+        .zones.length,
+      PERU_UBIGEO_DISTRICTS.length,
+    );
+    for (const invalidZone of [
+      { ...regional, ubigeo: '999999' },
+      { ...regional, district: 'Distrito ajeno al ubigeo' },
+      {
+        id: 'new-unknown',
+        department: 'Departamento inventado',
+        province: 'Provincia inventada',
+        district: 'Distrito inventado',
+        feeCents: null,
+      },
+    ]) {
+      const bad = structuredClone(config);
+      bad.delivery.zones = [invalidZone];
+      invalid(
+        await api('/api/tenant', {
+          method: 'PATCH',
+          cookie: owner.cookie,
+          data: { fulfillment: bad },
+        }),
+      );
+    }
+    const duplicate = structuredClone(config);
+    duplicate.delivery.zones = [regional, { ...regional, id: 'duplicate-geo' }];
+    invalid(
+      await api('/api/tenant', {
+        method: 'PATCH',
+        cookie: owner.cookie,
+        data: { fulfillment: duplicate },
+      }),
+    );
+    config.delivery.flatRate = { enabled: true, feeCents: 2300 };
+    await configure(owner, config, []);
+    const newOrder = good(await submit(owner, buyer(regional)), 201).body.shipment;
+    assert.equal(Object.hasOwn(newOrder, 'deliveryFeeCents'), false);
+    assert.equal(
+      good(await api('/api/shipments/' + newOrder.id, { cookie: owner.cookie })).body.shipment
+        .deliveryFeeCents,
+      2300,
+    );
+    good(
+      await api('/api/shipments/' + historical.id, {
+        method: 'PATCH',
+        cookie: owner.cookie,
+        data: { status: 'preparacion', notes: 'Edición sin recotizar' },
+      }),
+    );
+    const unchanged = good(await api('/api/shipments/' + historical.id, { cookie: owner.cookie }))
+      .body.shipment;
+    assert.equal(unchanged.deliveryFeeCents, 1250);
+    assert.equal(unchanged.deliveryZoneId, miraflores.id);
+    assert.equal(unchanged.district, miraflores.district);
+    t.diagnostic(
+      PERU_UBIGEO_DISTRICTS.length +
+        ' zonas guardadas en D1 local; JSON UTF8 ' +
+        jsonBytes +
+        ' bytes.',
+    );
+  },
+);
+
+test(
+  'delivery nacional: la ubicación legacy desconocida se puede conservar pero no copiar ni cambiar de geografía',
+  { timeout: 90000 },
+  async () => {
+    const { defaultFulfillment } = await import('../shared/fulfillment.ts');
+    const owner = await register(
+      'national-legacy-a@example.test',
+      'Delivery legacy A',
+      '198.19.10.3',
+    );
+    const other = await register(
+      'national-legacy-b@example.test',
+      'Delivery legacy B',
+      '198.19.10.4',
+    );
+    const legacy = defaultFulfillment();
+    legacy.delivery.enabled = true;
+    legacy.delivery.zones = [
+      {
+        id: 'historical-custom-area',
+        department: 'Departamento heredado',
+        province: 'Provincia heredada',
+        district: 'Zona heredada',
+        feeCents: null,
+      },
+    ];
+    // Existing saved configuration is a synthetic fixture in the isolated test database only.
+    await sql(
+      'UPDATE tenants SET fulfillment_settings=' +
+        quoteSql(JSON.stringify(legacy)) +
+        ' WHERE id=' +
+        quoteSql(owner.tenant.id),
+    );
+    const existing = good(await api('/api/tenant', { cookie: owner.cookie })).body.tenant
+      .fulfillment;
+    assert.deepEqual(existing, legacy, 'La lectura no debe sustituir el legado por defaults.');
+    legacy.delivery.zones[0].feeCents = 0;
+    const saved = await configure(owner, legacy);
+    assert.deepEqual(saved.fulfillment.delivery.zones, legacy.delivery.zones);
+    assert.equal(Object.hasOwn(saved.fulfillment.delivery.zones[0], 'ubigeo'), false);
+    invalid(
+      await api('/api/tenant', {
+        method: 'PATCH',
+        cookie: other.cookie,
+        data: { fulfillment: legacy },
+      }),
+    );
+    for (const changed of [
+      { ...legacy.delivery.zones[0], id: 'new-area-id' },
+      { ...legacy.delivery.zones[0], district: 'Zona modificada' },
+    ]) {
+      const bad = structuredClone(legacy);
+      bad.delivery.zones = [changed];
+      invalid(
+        await api('/api/tenant', {
+          method: 'PATCH',
+          cookie: owner.cookie,
+          data: { fulfillment: bad },
+        }),
+      );
+    }
+    assert.deepEqual(
+      good(await api('/api/tenant', { cookie: owner.cookie })).body.tenant.fulfillment.delivery
+        .zones,
+      legacy.delivery.zones,
+    );
+  },
+);
+
+test(
+  'delivery nacional: alias históricos no rompen lectura ni guardado y no permiten nuevas duplicaciones',
+  { timeout: 90000 },
+  async () => {
+    const { defaultFulfillment } = await import('../shared/fulfillment.ts');
+    const owner = await register(
+      'national-alias-owner@example.test',
+      'Delivery alias heredados',
+      '198.19.10.5',
+    );
+    const config = defaultFulfillment();
+    config.delivery.enabled = true;
+    config.delivery.zones = [
+      {
+        id: 'old-accented',
+        department: 'Lima',
+        province: 'Lima',
+        district: 'Ancón',
+        feeCents: null,
+      },
+      { id: 'old-plain', department: 'Lima', province: 'Lima', district: 'Ancon', feeCents: 0 },
+    ];
+    await sql(
+      'UPDATE tenants SET fulfillment_settings=' +
+        quoteSql(JSON.stringify(config)) +
+        ' WHERE id=' +
+        quoteSql(owner.tenant.id),
+    );
+    assert.deepEqual(
+      good(await api('/api/tenant', { cookie: owner.cookie })).body.tenant.fulfillment,
+      config,
+    );
+    config.delivery.flatRate = { enabled: true, feeCents: 2200 };
+    assert.deepEqual(
+      (await configure(owner, config)).fulfillment.delivery.zones,
+      config.delivery.zones,
+    );
+    const changed = structuredClone(config);
+    changed.delivery.zones.push({
+      ...changed.delivery.zones[0],
+      id: 'new-duplicate',
+      district: 'ANCON',
+    });
+    invalid(
+      await api('/api/tenant', {
+        method: 'PATCH',
+        cookie: owner.cookie,
+        data: { fulfillment: changed },
+      }),
+    );
+    const renamed = structuredClone(config);
+    renamed.delivery.zones[1].id = 'renamed-copy';
+    invalid(
+      await api('/api/tenant', {
+        method: 'PATCH',
+        cookie: owner.cookie,
+        data: { fulfillment: renamed },
+      }),
+    );
+    assert.deepEqual(
+      good(await api('/api/tenant', { cookie: owner.cookie })).body.tenant.fulfillment,
+      config,
+    );
+  },
+);
+
+test(
   'staging restringido conserva verificación y bloquea altas, sesiones, tokens antiguos y formularios de terceros',
   { timeout: 180000 },
   async () => {

@@ -41,6 +41,7 @@
     "landing:check": "node scripts/landing-check.mjs",
     "build:demo": "node scripts/build-demo.mjs",
     "demo:check": "node scripts/demo-check.mjs",
+    "demo:release:check": "node scripts/demo-release-check.mjs",
     "demo:invite:prepare": "node scripts/demo-invites.mjs",
     "test:browser:public": "node scripts/browser-public-check.mjs",
     "test:browser:demo": "node scripts/browser-demo-check.mjs",

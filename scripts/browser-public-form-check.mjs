@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { defaultFulfillment } from '../shared/fulfillment.ts';
+import { PERU_UBIGEO_DISTRICTS } from '../shared/peru-ubigeo.ts';
 
 // This suite never starts a server or reaches a provider: every API request is intercepted.
 const root = resolve(import.meta.dirname, '..');
@@ -58,7 +59,7 @@ function agencyFor(carrierId, page = 1, changes = {}) {
 
 async function fixture(
   viewport,
-  { direct = true, errorFirst = false, deferFirst = false, catalogTestOnly } = {},
+  { direct = true, errorFirst = false, deferFirst = false, catalogTestOnly, deliveryZones } = {},
 ) {
   const context = await browser.newContext({
     viewport,
@@ -94,6 +95,7 @@ async function fixture(
       },
     ],
   };
+  if (deliveryZones) config.delivery.zones = deliveryZones;
   config.whatsapp = { enabled: true, countryCode: '51', number: '999111222' };
   const protection = {
     formToken: 'synthetic-form-only',
@@ -560,6 +562,61 @@ try {
         catalogTestOnly: catalogTestOnly ?? 'absent',
         shownOnlyForAgencyAndExplicitFlag: true,
         noSubmissions: true,
+      });
+    } finally {
+      await f.context.close();
+    }
+  }
+  for (const width of [390, 1440]) {
+    const enabled = PERU_UBIGEO_DISTRICTS.filter((district) => district.departmentCode !== '07');
+    const deliveryZones = enabled.map((district) => ({
+      id: 'pe-' + district.code,
+      ubigeo: district.code,
+      department: district.department,
+      province: district.province,
+      district: district.district,
+      feeCents: 1299,
+    }));
+    const f = await fixture({ width, height: 880 }, { direct: false, deliveryZones });
+    try {
+      const { page } = f;
+      await page.locator('[name=phone]').fill('999222333');
+      await page.locator('[name=recipientName]').fill('Comprador sintético');
+      await page.locator('[name=deliveryMethod][value=delivery]').locator('..').click();
+      const picker = page.getByRole('combobox', { name: 'Distrito de entrega', exact: true });
+      await picker.focus();
+      const options = page
+        .getByRole('listbox', { name: 'Distritos cubiertos' })
+        .getByRole('option');
+      await expect(options).toHaveCount(50);
+      await expect(page.getByText(/Se muestran 50 de/)).toBeVisible();
+      await expect(page.locator('[data-zone-id="pe-120307"]')).toHaveCount(0);
+      await picker.fill('Callao');
+      await expect(options).toHaveCount(0);
+      await expect(
+        page.getByText('Este negocio no cubre ese distrito.', { exact: true }),
+      ).toBeVisible();
+      await picker.fill('Sangani');
+      await expect(options).toHaveCount(1);
+      await page.locator('[data-zone-id="pe-120307"]').click();
+      await expect(page.locator('[name=department]')).toHaveValue('JUNÍN');
+      await expect(page.locator('[name=province]')).toHaveValue('CHANCHAMAYO');
+      await expect(page.locator('[name=district]')).toHaveValue('SANGANI');
+      await expect(page.locator('[name=deliveryAddress]')).toHaveJSProperty('required', true);
+      await expect(page.locator('[name=deliveryReference]')).toHaveJSProperty('required', false);
+      await expect(page.locator('[name=documentNumber]')).toHaveCount(0);
+      await noFeesOrOverflow(page);
+      assert.equal(f.submissions.length, 0);
+      assert.deepEqual(f.errors, []);
+      assert.deepEqual(f.external, []);
+      report.cases.push({
+        name: 'national-delivery-enabled-only-and-bounded-suggestions',
+        width,
+        enabledDistricts: enabled.length,
+        initialSuggestions: 50,
+        searchBeyondFirstPage: true,
+        excludedCallaoHidden: true,
+        noFeesOrDocuments: true,
       });
     } finally {
       await f.context.close();

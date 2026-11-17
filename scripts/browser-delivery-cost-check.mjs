@@ -24,7 +24,13 @@ config.delivery.enabled = true;
 config.delivery.zones = [
   { id: 'unknown', department: 'Lima', province: 'Lima', district: 'Miraflores', feeCents: null },
   { id: 'zero', department: 'Lima', province: 'Lima', district: 'Barranco', feeCents: 0 },
-  { id: 'configured', department: 'Lima', province: 'Lima', district: 'Surco', feeCents: 1250 },
+  {
+    id: 'configured',
+    department: 'Lima',
+    province: 'Lima',
+    district: 'Santiago de Surco',
+    feeCents: 1250,
+  },
 ];
 const report = {
   localOnly: true,

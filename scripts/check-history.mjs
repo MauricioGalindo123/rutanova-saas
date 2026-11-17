@@ -7,7 +7,7 @@ const git = (args) => {
   return r.stdout;
 };
 const privateValues = [];
-for (const file of ['.dev.vars', '.dev.vars.staging']) {
+for (const file of ['.dev.vars', '.dev.vars.staging', '.env.demo.private']) {
   if (!existsSync(file)) continue;
   const values = parseEnv(readFileSync(file, 'utf8'));
   for (const name of [

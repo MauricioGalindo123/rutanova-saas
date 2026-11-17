@@ -77,9 +77,9 @@ export async function demoPreparationReport() {
     readyToDeploy: false,
     remoteResourcesChanged: false,
     pending: [
-      'Owner authorization and verified exclusive RutaNova account, subdomain and empty demo D1',
-      'Dedicated Turnstile Managed widget and independent private demo secrets',
-      'Remote migration and deployment authorization',
+      'Revalidate the exclusive account, existing demo D1 and active Worker before remote changes; do not recreate or remigrate existing resources',
+      'Verify the dedicated Turnstile widget and independent private demo secrets without printing them',
+      'Separate authorization is required for invitations, schema changes or a new release deployment; this preparation config remains disabled',
       'Real positive Turnstile and physical mobile verification after authorized deployment',
     ],
   };
