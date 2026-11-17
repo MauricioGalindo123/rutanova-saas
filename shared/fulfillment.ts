@@ -1,17 +1,13 @@
 import { z } from 'zod';
 import { MAX_DELIVERY_ZONES, foldCoverage } from './delivery-coverage.ts';
 import { findUbigeo, findUbigeoByNames } from './peru-ubigeo.ts';
+import { TIME_ZONE, validDate, formatScheduledDate } from './calendar-date.ts';
+export { TIME_ZONE, validDate, formatScheduledDate } from './calendar-date.ts';
 const coverageKey = (zone: { department: string; province: string; district: string }) =>
   [zone.department, zone.province, zone.district].map(foldCoverage).join('|');
-export const TIME_ZONE = 'America/Lima' as const;
 export const DELIVERY_COST_NOTICE =
   'Costo de delivery por confirmar. El negocio te informará el costo de entrega según tu dirección.';
 export const DELIVERY_COST_PENDING = 'Costo del delivery: pendiente de confirmación por el negocio';
-export function validDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(value + 'T12:00:00Z');
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
 export const calendarDateSchema = z
   .string()
   .refine(validDate, 'Fecha inválida. Usa una fecha real AAAA-MM-DD.');
@@ -321,15 +317,6 @@ export function availability(
   if (!schedule.weekdays.includes(weekday))
     return no('El negocio no realiza despachos este día de la semana.');
   return { available: true, reason: 'Fecha disponible.' };
-}
-export function formatScheduledDate(date: string | null | undefined): string {
-  if (!date || !validDate(date)) return 'Sin fecha programada';
-  return new Intl.DateTimeFormat('es-PE', {
-    timeZone: TIME_ZONE,
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).format(new Date(date + 'T12:00:00Z'));
 }
 export interface SummaryShipment {
   reference: string;

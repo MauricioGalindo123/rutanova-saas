@@ -135,7 +135,7 @@ export const formatDate = (v: string, timeZone: string = 'America/Lima') =>
     timeStyle: 'short',
     timeZone,
   }).format(new Date(v));
-export { formatScheduledDate } from '../../shared/fulfillment';
+export { formatScheduledDate } from '../../shared/calendar-date';
 export interface WhatsAppSummary {
   enabled: boolean;
   url: string | null;

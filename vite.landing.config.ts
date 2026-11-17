@@ -16,7 +16,7 @@ const allowedSourceModules = new Set([
   'src/lib/brand.ts',
   'src/lib/plans.ts',
   'src/lib/accessibility.ts',
-  'shared/fulfillment.ts',
+  'shared/calendar-date.ts',
   'index.html',
   'docs/legal/PRIVACY.md',
   'docs/legal/TERMS.md',
