@@ -5,6 +5,7 @@ Revisión del 17 de noviembre de 2026. Este informe separa el estado remoto comp
 ## Conservación del trabajo
 
 - Rama `develop`; punto de partida `5f0d573a29a60bbddc131e4a24d6afedbf7f102c`.
+- Implementación guardada en el commit local `f45a002`; todavía sin publicación remota. GitHub `develop` seguía en `5f0d573` al consultarlo con el conector.
 - Se preservaron los 19 archivos modificados/no versionados iniciales mediante copias, hashes y un patch en el respaldo privado `resume-20261117-001/source-snapshot`.
 - Se conservaron las modificaciones del propietario en `vite.demo.config.ts`, `wrangler.demo.json` y `wrangler.demo.release.json`. El control `PRIVATE_MODULE_IN_DEMO_BUILD` sigue activo.
 - La configuración de preparación continúa deshabilitada. La configuración de release conserva el destino real existente y puede versionarse: contiene identificadores y variables públicas, sin claves.
@@ -47,7 +48,20 @@ No se borraron ni sustituyeron datos. No se desplegó código, migró el esquema
 
 Los enlaces completos no se incluyen en Git ni en este informe. Están en los archivos privados `INVITACION-PARA-COMPARTIR.txt` e `INVITACION-PRUEBA-OPERADOR.txt`, dentro del respaldo de esta revisión. La primera apertura válida vincula la invitación con ese navegador; no se debe abrir el enlace reservado antes de entregarlo al destinatario. No requiere credenciales del staging.
 
-La comprobación remota de las 16:25 de Lima encontró cuatro invitaciones, las dos utilizables todavía sin canjear y **cero registros ficticios**. La prueba humana del primer registro está pendiente. Este resultado no demuestra todavía un Siteverify positivo real.
+La primera operación conservó intacta la invitación reservada para compartir. La prueba técnica tuvo que repetirse con una autorización independiente, como se detalla a continuación.
+
+### Actualización: primera solicitud HTTPS comprobada
+
+El enlace técnico de una hora venció sin canjearse. El propietario autorizó por separado una quinta invitación técnica de hasta 24 horas; se insertó después de un respaldo fresco restaurado, sin cambiar las cuatro anteriores. Vence el 18/11/2026 a las 16:42 de Lima y está en el archivo privado `INVITACION-PRUEBA-OPERADOR-24H.txt`.
+
+La lectura remota de las **16:48 de Lima** confirmó:
+
+- **`DEMO-9C7931A4`**, perfil fijo `demo-b`, fecha programada `2026-11-17`, guardado en `rutanova-demo-db`.
+- Cinco invitaciones totales; la técnica nueva canjeada y con **un registro de cinco posibles**.
+- Invitación reservada para compartir todavía sin canjear, con cinco cupos y vencimiento original intactos.
+- Integridad correcta, cero violaciones referenciales y la misma versión del Worker.
+
+El propietario completó Turnstile manualmente y proporcionó el código, cotejado con D1. El backend productivo exige su validación antes del INSERT. Queda verificado un registro real HTTPS con datos sintéticos; no se hicieron cinco registros HTTPS ni se afirma esa prueba. Los límites y carreras siguen comprobados en la suite local y en los constraints/triggers del esquema remoto.
 
 ### Turnstile y límites
 
@@ -55,7 +69,7 @@ La comprobación remota de las 16:25 de Lima encontró cuatro invitaciones, las 
 - No se imprimieron las claves ni se utilizaron claves de prueba para el Worker publicado.
 - Se rechazaron por HTTPS los controles de vencimiento/revocación, intercambio desde otro origen y acceso anónimo a sesión/configuración/challenge.
 - Las pruebas locales cubren cinco registros por invitación, veinte diarios, concurrencia, idempotencia, revocación, expiración y verificación del servidor con dobles sintéticos explícitos.
-- No se consumieron las invitaciones válidas automáticamente. La prueba positiva de Turnstile requiere la intervención manual solicitada al propietario; no se declara ejecutada.
+- No se consumieron las invitaciones válidas automáticamente. La prueba positiva fue completada manualmente por el propietario y cotejada con D1 en la actualización anterior.
 
 ## Recorrido demostrativo nuevo, sólo local
 
@@ -99,6 +113,7 @@ Fuente oficial: https://www.gob.pe/institucion/inei/informes-publicaciones/39087
 | Build staging y dry-run | Aprobado; no publica ni migra |
 | Validación release demo | Aprobada; cuenta/D1/bindings/origen exclusivos |
 | Historial Git | 30 commits y 554 blobs examinados, sin coincidencias de secretos locales ni patrones detectados |
+| GitHub Actions de `develop` remoto | `5f0d573`: ejecución 43816143640 completada con success; los cambios locales todavía no tienen CI remoto |
 | Árbol actual revisado | 286 archivos antes de agregar este informe; sin valores privados encontrados |
 | Respaldo local | Hashes válidos, restauración íntegra, propósito exclusivo confirmado |
 
@@ -106,7 +121,9 @@ Las tres nuevas pruebas API se ejecutan antes de la prueba existente que reinici
 
 Incidencias resueltas de las comprobaciones: limitaciones del sandbox al ejecutar Wrangler; un timeout inicial de navegación local; y un selector de prueba que usaba un nombre distinto al botón de descarga QR. Las ejecuciones finales arriba son las satisfactorias. La advertencia de tamaño del bundle es no bloqueante; PDF/QR se cargan mediante imports dinámicos.
 
-Los navegadores usan emulación móvil; queda pendiente la comprobación manual desde un iPhone/Android físico. Las pruebas locales no sustituyen una validación positiva de Turnstile en HTTPS.
+Los navegadores usan emulación móvil; el propietario no confirmó en qué dispositivo físico hizo el registro. La validación positiva HTTPS se documenta por separado de las pruebas locales.
+
+La ejecución remota consultada es https://github.com/MauricioGalindo123/rutanova-saas/actions/runs/43816143640. No se debe confundir con un resultado de CI del nuevo commit local.
 
 ## Staging, agencias y suscripciones
 
@@ -133,7 +150,7 @@ Las credenciales de staging mostradas previamente en una captura se consideran p
 
 ## Siguientes operaciones y autorizaciones
 
-1. Completar manualmente un registro ficticio con Turnstile real; comprobar por lectura el registro y consumo sólo en `DEMO_DB`.
+1. Registro ficticio con Turnstile real completado y comprobado por lectura en `DEMO_DB`; conservar esta evidencia y los cupos restantes.
 2. Autorizar por separado una nueva publicación de `rutanova-demo` para mostrar el recorrido ampliado. Revalidar cuenta y versión activa, exportar y restaurar un respaldo fresco que incluya las invitaciones, preservar los tres secretos existentes, comprobar el paquete y desplegar sin migraciones. Verificar HTTPS y recuperar sólo el Worker anterior si falla, conservando D1. Costo objetivo USD 0 dentro de los límites Free; no contratar ni habilitar servicios de pago.
 3. Confirmar por separado la publicación del código seguro en `develop`, sin force push, y esperar GitHub Actions. Los resultados locales no equivalen a un CI de cambios todavía no publicados.
 4. Restablecer acceso de lectura independiente al staging antiguo para revisar catálogo, migraciones y suscripciones actuales; cualquier actualización o rotación remota requiere autorización específica.
