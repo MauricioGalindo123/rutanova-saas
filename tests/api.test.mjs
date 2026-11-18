@@ -121,10 +121,11 @@ function invalid(result) {
   assert.ok([400, 422].includes(result.status), JSON.stringify(result));
 }
 async function register(email, businessName, clientIp) {
+  const headers = clientIp ? { 'CF-Connecting-IP': clientIp } : {};
   const result = good(
     await api('/api/register', {
       method: 'POST',
-      ...(clientIp ? { headers: { 'CF-Connecting-IP': clientIp } } : {}),
+      headers,
       data: {
         name: 'Responsable de prueba',
         email,
@@ -138,10 +139,13 @@ async function register(email, businessName, clientIp) {
   );
   assert.equal(result.body.requiresVerification, true);
   assert.equal(result.cookie, '', 'El alta no crea una sesión antes de verificar el correo.');
-  good(await api('/api/auth/sign-in/email', { method: 'POST', data: { email, password } }), 401);
-  await verifyEmail(email);
+  good(
+    await api('/api/auth/sign-in/email', { method: 'POST', data: { email, password }, headers }),
+    401,
+  );
+  await verifyEmail(email, headers);
   const login = good(
-    await api('/api/auth/sign-in/email', { method: 'POST', data: { email, password } }),
+    await api('/api/auth/sign-in/email', { method: 'POST', data: { email, password }, headers }),
   );
   assert.ok(login.cookie, 'Solo el correo verificado puede iniciar sesión.');
   assert.match(login.headers.get('set-cookie'), /HttpOnly/i);
@@ -149,14 +153,14 @@ async function register(email, businessName, clientIp) {
   const me = good(await api('/api/me', { cookie: login.cookie })).body;
   return { ...me, cookie: login.cookie };
 }
-async function verifyEmail(email) {
-  const mailbox = good(await api('/api/dev/mail')).body.messages;
+async function verifyEmail(email, headers = {}) {
+  const mailbox = good(await api('/api/dev/mail', { headers })).body.messages;
   const message = mailbox.find(
     (item) => item.recipient === email && new URL(item.url).pathname === '/api/auth/verify-email',
   );
   assert.ok(message, 'Debe existir un enlace de verificación sintético.');
   const url = new URL(message.url);
-  const result = await api(url.pathname + url.search);
+  const result = await api(url.pathname + url.search, { headers });
   assert.ok([200, 302, 303].includes(result.status), JSON.stringify(result.body));
   assert.equal(result.cookie, '', 'Verificar el correo no inicia sesión automáticamente.');
 }
