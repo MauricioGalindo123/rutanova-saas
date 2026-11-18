@@ -4,13 +4,16 @@ import { Field, Notice, PageTitle, Spinner, useLoad } from './components';
 import { api, json, formatDate } from './lib/api';
 import { manualStatusLabels } from '../shared/manual-subscriptions';
 import type { ManualBillingOverview, ManualRequest } from '../shared/manual-subscriptions';
+import ProductionPilotNotice, { type ProductionBillingState } from './ProductionPilotNotice';
 
 const money = (cents: number) =>
   new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' }).format(cents / 100);
 export default function ManualSubscriptionsPage() {
   const { session } = useAuth();
   const allowed = session?.membership.role === 'admin';
-  const billing = useLoad<ManualBillingOverview>(allowed ? '/api/billing' : null);
+  const billing = useLoad<ManualBillingOverview & { production?: ProductionBillingState }>(
+    allowed ? '/api/billing' : null,
+  );
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -23,6 +26,16 @@ export default function ManualSubscriptionsPage() {
     ['requested', 'payment_reported'].includes(r.status),
   );
   async function send(path: string, data: unknown, headers?: HeadersInit) {
+    if (
+      !billing.data ||
+      billing.data.production?.beta ||
+      billing.data.production?.paymentsEnabled === false
+    ) {
+      setError(
+        'Durante la beta gratuita no se reciben pagos. Consulta a RutaNova para revisar tu piloto.',
+      );
+      return;
+    }
     setBusy(true);
     setError('');
     setMessage('');
@@ -42,11 +55,51 @@ export default function ManualSubscriptionsPage() {
     await send('/api/billing/requests', { planId, months }, { 'Idempotency-Key': key });
   }
   const selected = billing.data?.plans.find((p) => p.id === planId);
+  if (billing.data?.production?.beta) {
+    return (
+      <>
+        <PageTitle
+          title="Mi plan"
+          description="Consulta la vigencia y los recursos de tu piloto gratuito."
+        />
+        {billing.error && <Notice kind="error">{billing.error}</Notice>}
+        <section className="panel">
+          <div className="panel-form form-stack">
+            <h2>Piloto gratuito</h2>
+            <ProductionPilotNotice
+              pilot={billing.data.production.pilot}
+              supportEmail={billing.data.production.supportEmail}
+            />
+            {billing.data.production.pilot?.effective && (
+              <p>
+                Funciones de {session?.subscription.name} habilitadas durante el piloto, sin cobro.
+              </p>
+            )}
+            <p>
+              Registros del mes:{' '}
+              <strong>
+                {session?.subscription.used ?? 0} de {session?.subscription.monthlyLimit ?? 0}
+              </strong>
+              . Hasta {session?.subscription.maxUsers ?? 1} usuarios según el acceso habilitado.
+            </p>
+            <p className="footnote">
+              Los precios de los planes se mantienen para una etapa posterior. No necesitas
+              contratar un plan de pago para utilizar este piloto.
+            </p>
+          </div>
+        </section>
+      </>
+    );
+  }
   return (
     <>
       <PageTitle
         title="Mi plan"
-        description="Solicita o renueva tu plan. Los pagos se verifican de forma manual."
+        description={
+          billing.data
+            ? 'Solicita o renueva tu plan. Los pagos se verifican de forma manual.'
+            : 'Consulta los datos de tu plan.'
+        }
       />
       {(error || billing.error) && <Notice kind="error">{error || billing.error}</Notice>}
       {message && <Notice kind="success">{message}</Notice>}
@@ -61,11 +114,13 @@ export default function ManualSubscriptionsPage() {
               {formatDate(billing.data.current.ends_at)}.
             </p>
           )}
-          <Notice>
-            Reportar un pago no activa el plan automáticamente. Confirma con RutaNova los datos de
-            cobro antes de realizar una transferencia. No envíes claves, códigos de seguridad ni
-            datos de tarjetas.
-          </Notice>
+          {billing.data && (
+            <Notice>
+              Reportar un pago no activa el plan automáticamente. Confirma con RutaNova los datos de
+              cobro antes de realizar una transferencia. No envíes claves, códigos de seguridad ni
+              datos de tarjetas.
+            </Notice>
+          )}
           {!pending && billing.data && (
             <form className="form-stack" onSubmit={request}>
               <Field label="Plan">

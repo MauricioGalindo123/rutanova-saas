@@ -1,4 +1,5 @@
 import type { Env } from './types';
+import { production, productionReady, productionEmailAdmitted } from './production-policy.ts';
 import { restrictedStaging, allowedStagingEmail, stagingEmailAllowed } from './staging-access.ts';
 export const loopback = (host: string) => ['localhost', '127.0.0.1', '[::1]'].includes(host);
 export function validateEnvironment(env: Env, requestUrl?: string) {
@@ -73,19 +74,36 @@ export async function sendAuthMail(
   request?: Request,
 ) {
   if (!stagingEmailAllowed(env, recipient)) throw new Error('STAGING_ACCESS_RESTRICTED');
+  if (
+    production(env) &&
+    (!productionReady(env) || !(await productionEmailAdmitted(env, recipient)))
+  )
+    throw new Error('PRODUCTION_EMAIL_NOT_AUTHORIZED');
   if (env.EMAIL_API_URL && env.EMAIL_API_TOKEN && env.EMAIL_FROM) {
     const response = await fetch(env.EMAIL_API_URL, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${env.EMAIL_API_TOKEN}`,
+        ...(env.EMAIL_PROVIDER === 'brevo'
+          ? { 'api-key': env.EMAIL_API_TOKEN }
+          : { Authorization: `Bearer ${env.EMAIL_API_TOKEN}` }),
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        from: env.EMAIL_FROM,
-        to: recipient,
-        subject,
-        text: `${subject}. Este enlace es personal y vence: ${url}`,
-      }),
+      body: JSON.stringify(
+        env.EMAIL_PROVIDER === 'brevo'
+          ? {
+              sender: { name: 'RutaNova', email: env.EMAIL_FROM },
+              to: [{ email: recipient }],
+              subject,
+              textContent: `${subject}. Este enlace es personal y vence: ${url}`,
+              replyTo: { email: 'rutanovasaas@gmail.com', name: 'RutaNova' },
+            }
+          : {
+              from: env.EMAIL_FROM,
+              to: recipient,
+              subject,
+              text: `${subject}. Este enlace es personal y vence: ${url}`,
+            },
+      ),
       signal: AbortSignal.timeout(10000),
     });
     if (!response.ok) throw new Error('EMAIL_DELIVERY_FAILED');

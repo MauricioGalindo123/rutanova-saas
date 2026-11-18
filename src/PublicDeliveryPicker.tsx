@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import type { PublicFulfillmentSettings } from '../shared/fulfillment';
-import { foldCoverage } from '../shared/delivery-coverage';
+import { foldCoverage, deliveryZoneEnabled } from '../shared/delivery-coverage';
 type Zone = PublicFulfillmentSettings['delivery']['zones'][number];
 const zoneLabel = (zone: Zone) => zone.district + ' · ' + zone.province + ' · ' + zone.department;
 export default function PublicDeliveryPicker({
@@ -21,10 +21,14 @@ export default function PublicDeliveryPicker({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const options = useMemo(
-    () => zones.map((zone) => ({ zone, searchable: foldCoverage(zoneLabel(zone)) })),
+    () =>
+      zones
+        .filter(deliveryZoneEnabled)
+        .map((zone) => ({ zone, searchable: foldCoverage(zoneLabel(zone)) })),
     [zones],
   );
   const foldedQuery = foldCoverage(query);
+  const selectedZone = selected && deliveryZoneEnabled(selected) ? selected : undefined;
   const matching = options.filter((item) => item.searchable.includes(foldedQuery));
   // Search the entire enabled coverage; render a bounded set of touch targets on mobile.
   const matches = matching.slice(0, 50).map((item) => item.zone);
@@ -48,7 +52,7 @@ export default function PublicDeliveryPicker({
         aria-describedby={error ? id + '-error' : undefined}
         autoComplete="off"
         placeholder="Busca tu distrito"
-        value={open ? query : selected ? zoneLabel(selected) : query}
+        value={open ? query : selectedZone ? zoneLabel(selectedZone) : query}
         disabled={disabled}
         onFocus={() => {
           setOpen(true);
@@ -93,7 +97,7 @@ export default function PublicDeliveryPicker({
               id={id + '-' + index}
               type="button"
               role="option"
-              aria-selected={zone.id === selected?.id}
+              aria-selected={zone.id === selectedZone?.id}
               data-zone-id={zone.id}
               className={active === index ? 'is-active' : ''}
               onMouseDown={(event) => event.preventDefault()}
@@ -117,9 +121,9 @@ export default function PublicDeliveryPicker({
         </small>
       )}
       <small>Sólo aparecen los distritos habilitados por este negocio.</small>
-      <input type="hidden" name="department" value={selected?.department || ''} />
-      <input type="hidden" name="province" value={selected?.province || ''} />
-      <input type="hidden" name="district" value={selected?.district || ''} />
+      <input type="hidden" name="department" value={selectedZone?.department || ''} />
+      <input type="hidden" name="province" value={selectedZone?.province || ''} />
+      <input type="hidden" name="district" value={selectedZone?.district || ''} />
     </div>
   );
 }

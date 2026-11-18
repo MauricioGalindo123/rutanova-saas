@@ -7,6 +7,7 @@ import {
   coverageUbigeo,
   foldCoverage,
   MAX_DELIVERY_ZONES,
+  deliveryZoneEnabled,
 } from '../shared/delivery-coverage';
 import {
   ubigeoDepartments,
@@ -31,7 +32,13 @@ export default function DeliveryCoverageEditor({
   const provinces = ubigeoProvinces(departmentCode);
   const districts = ubigeoDistricts(provinceCode);
   const selected = useMemo(
-    () => new Set(zones.map(coverageUbigeo).filter((code): code is string => !!code)),
+    () =>
+      new Set(
+        zones
+          .filter(deliveryZoneEnabled)
+          .map(coverageUbigeo)
+          .filter((code): code is string => !!code),
+      ),
     [zones],
   );
   const coveredProvinces = useMemo(() => {
@@ -63,7 +70,10 @@ export default function DeliveryCoverageEditor({
   );
   const missing = districts.filter((district) => !selected.has(district.code));
   const province = provinces.find((item) => item.code === provinceCode);
-  const exceedsLimit = zones.length + missing.length > MAX_DELIVERY_ZONES;
+  const known = new Set(zones.map(coverageUbigeo));
+  const newDistricts = missing.filter((district) => !known.has(district.code));
+  const exceedsLimit = zones.length + newDistricts.length > MAX_DELIVERY_ZONES;
+  const inactiveCount = zones.filter((zone) => !deliveryZoneEnabled(zone)).length;
   const unrecognized = zones.filter((zone) => !coverageUbigeo(zone)).length;
 
   function change(codes: string[], enabled: boolean) {
@@ -185,7 +195,9 @@ export default function DeliveryCoverageEditor({
                   <input
                     type="checkbox"
                     checked={checked}
-                    disabled={!checked && zones.length >= MAX_DELIVERY_ZONES}
+                    disabled={
+                      !checked && !known.has(district.code) && zones.length >= MAX_DELIVERY_ZONES
+                    }
                     onChange={(event) => change([district.code], event.target.checked)}
                   />
                   <span>{district.district}</span>
@@ -209,6 +221,11 @@ export default function DeliveryCoverageEditor({
         <p className="rn-coverage-help">
           {selected.size} distritos seleccionados. Se aplican al guardar la configuración.
         </p>
+        {inactiveCount > 0 && (
+          <p className="rn-coverage-help">
+            {inactiveCount} zonas desactivadas conservan su configuración y pueden reactivarse.
+          </p>
+        )}
         {coveredProvinces.length ? (
           <ul className="rn-coverage-provinces">
             {coveredProvinces.map((item) => (

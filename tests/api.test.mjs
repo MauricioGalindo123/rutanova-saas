@@ -3247,6 +3247,87 @@ test(
 );
 
 test(
+  'delivery: desactivar una zona preserva configuración e historia pero rechaza su ID público',
+  { timeout: 90000 },
+  async () => {
+    const { defaultFulfillment } = await import('../shared/fulfillment.ts');
+    const owner = await register(
+      'disabled-zone@example.test',
+      'Cobertura conservada',
+      '198.19.11.1',
+    );
+    const config = defaultFulfillment();
+    config.delivery.enabled = true;
+    config.delivery.zones = [
+      {
+        id: 'kept-miraflores',
+        ubigeo: '150122',
+        department: 'Lima',
+        province: 'Lima',
+        district: 'Miraflores',
+        feeCents: 1250,
+      },
+      {
+        id: 'active-cercado',
+        ubigeo: '150101',
+        department: 'Lima',
+        province: 'Lima',
+        district: 'Lima',
+        feeCents: null,
+      },
+    ];
+    await configure(owner, config, []);
+    const buyer = (zone) => ({
+      recipientName: 'Destinatario sintético',
+      phone: '999222333',
+      deliveryMethod: 'delivery',
+      deliveryZoneId: zone.id,
+      department: zone.department,
+      province: zone.province,
+      district: zone.district,
+      deliveryAddress: 'Dirección ficticia 123',
+      scheduledDate: localDate(),
+      privacyAccepted: true,
+      website: '',
+    });
+    const historical = good(await submit(owner, buyer(config.delivery.zones[0])), 201).body
+      .shipment;
+    config.delivery.zones[0].enabled = false;
+    const saved = await configure(owner, config, []);
+    assert.deepEqual(saved.fulfillment.delivery.zones[0], config.delivery.zones[0]);
+    const publicZones = good(await api('/api/public/' + owner.tenant.slug)).body.tenant.fulfillment
+      .delivery.zones;
+    assert.deepEqual(
+      publicZones.map((zone) => zone.id),
+      ['active-cercado'],
+    );
+    assert.ok(
+      publicZones.every(
+        (zone) => !Object.hasOwn(zone, 'feeCents') && !Object.hasOwn(zone, 'enabled'),
+      ),
+    );
+    invalid(await submit(owner, buyer(config.delivery.zones[0])));
+    const accepted = good(await submit(owner, buyer(config.delivery.zones[1])), 201).body.shipment;
+    assert.equal(accepted.deliveryFeeCents, undefined);
+    const record = good(await api('/api/shipments/' + accepted.id, { cookie: owner.cookie })).body
+      .shipment;
+    assert.equal(record.documentNumber, null);
+    assert.equal(record.deliveryFeeCents, null);
+    const old = good(await api('/api/shipments/' + historical.id, { cookie: owner.cookie })).body
+      .shipment;
+    assert.equal(old.deliveryFeeCents, 1250);
+    assert.equal(old.deliveryZoneId, 'kept-miraflores');
+    config.delivery.zones[0].enabled = true;
+    await configure(owner, config, []);
+    assert.equal(
+      good(await api('/api/public/' + owner.tenant.slug)).body.tenant.fulfillment.delivery.zones
+        .length,
+      2,
+    );
+  },
+);
+
+test(
   'delivery nacional: la ubicación legacy desconocida se puede conservar pero no copiar ni cambiar de geografía',
   { timeout: 90000 },
   async () => {

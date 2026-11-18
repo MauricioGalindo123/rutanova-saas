@@ -1,0 +1,215 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { productionFetch } from '../server/production-gate.ts';
+const entry = {
+  fetch: (r, e, c) =>
+    productionFetch(r, e, c, async () => {
+      throw Error('unexpected application call');
+    }),
+};
+import {
+  productionReady,
+  betaEmails,
+  productionEmailAdmitted,
+  pilotDays,
+  productionPilot,
+  PRODUCTION_ORIGIN,
+} from '../server/production-policy.ts';
+
+const fixture = () => ({
+  ENVIRONMENT: 'production',
+  APP_ORIGIN: PRODUCTION_ORIGIN,
+  BETTER_AUTH_URL: PRODUCTION_ORIGIN,
+  BETTER_AUTH_SECRET: 'synthetic-only-production-secret-for-unit-tests',
+  PRODUCTION_RELEASE_MODE: 'beta',
+  PRODUCTION_LEGAL_APPROVED: 'true',
+  PRODUCTION_LEGAL_VERSION: '2026-11-beta-v1',
+  LEGAL_OPERATOR_NAME: 'Operador ficticio',
+  LEGAL_OPERATOR_ADDRESS: 'Dirección ficticia para prueba',
+  LEGAL_CONTACT_EMAIL: 'rutanovasaas@gmail.com',
+  PRODUCTION_EMAIL_APPROVED: 'true',
+  EMAIL_PROVIDER: 'resend',
+  EMAIL_FROM: 'auth@example.test',
+  EMAIL_API_URL: 'https://api.resend.com/emails',
+  EMAIL_API_TOKEN: 'synthetic-not-a-real-key',
+  TURNSTILE_SITE_KEY: 'synthetic-site',
+  TURNSTILE_SECRET_KEY: 'synthetic-secret',
+  PRODUCTION_BETA_EMAILS: '["owner@example.test"]',
+  PRODUCTION_LOGO_STORAGE: 'd1',
+  PAID_SUBSCRIPTIONS_ENABLED: 'false',
+  RETENTION_MODE: 'dry-run',
+  REMINDERS_JOB_ENABLED: 'false',
+});
+test('producción cerrada no sirve SPA, documentos ni APIs aunque ASSETS esté disponible', async () => {
+  let reads = 0;
+  const env = {
+    ...fixture(),
+    PRODUCTION_RELEASE_MODE: 'locked',
+    ASSETS: {
+      fetch() {
+        reads++;
+        throw Error('must not serve');
+      },
+    },
+  };
+  for (const path of [
+    '/',
+    '/registro',
+    '/legal/privacidad',
+    '/.env',
+    '/api/register',
+    '/api/auth/sign-in/email',
+  ]) {
+    const r = await entry.fetch(new Request(PRODUCTION_ORIGIN + path), env, {});
+    assert.equal(r.status, 503);
+    assert.match(r.headers.get('cache-control'), /no-store/);
+    assert.doesNotMatch(await r.text(), /synthetic-only-production-secret/);
+  }
+  assert.equal(reads, 0);
+  assert.equal(
+    (await entry.fetch(new Request(PRODUCTION_ORIGIN + '/api/health'), env, {})).status,
+    200,
+  );
+});
+test('beta requiere correo, claves, avisos aprobados y no hereda bindings ni flags de staging', () => {
+  const env = fixture();
+  assert.equal(productionReady(env), true);
+  for (const change of [
+    { PRODUCTION_LEGAL_APPROVED: 'false' },
+    { PRODUCTION_LEGAL_VERSION: 'draft-v1' },
+    { LEGAL_OPERATOR_ADDRESS: '' },
+    { EMAIL_FROM: 'onboarding@resend.dev' },
+    { EMAIL_API_TOKEN: '' },
+    { PRODUCTION_EMAIL_APPROVED: 'false' },
+    { EMAIL_API_URL: 'https://example.test/steal' },
+    { TURNSTILE_SECRET_KEY: '' },
+    { PRODUCTION_BETA_EMAILS: '[]' },
+    { STAGING_RESTRICTED: 'true' },
+    { FILES: {} },
+    { PAID_SUBSCRIPTIONS_ENABLED: 'true' },
+    { TRACKING_DIRECT_MODE: 'live' },
+    { TRACKING_PERU_API_KEY: 'must-not-be-used' },
+    { REMINDERS_JOB_ENABLED: 'true' },
+    { RETENTION_MODE: 'delete' },
+    { PRODUCTION_PILOT_DAYS: '0' },
+  ])
+    assert.equal(productionReady({ ...env, ...change }), false, JSON.stringify(change));
+});
+test('D1 de otra finalidad o sin metadata bloquea producción antes de servir contenido', async () => {
+  const env = {
+    ...fixture(),
+    DB: {
+      prepare() {
+        return {
+          async first() {
+            return { purpose: 'rutanova-invitation-demo-v1' };
+          },
+        };
+      },
+    },
+    ASSETS: {
+      async fetch() {
+        throw Error('must not serve');
+      },
+    },
+  };
+  assert.equal(
+    (await entry.fetch(new Request(PRODUCTION_ORIGIN + '/registro'), env, {})).status,
+    503,
+  );
+});
+test('lista privada normalizada no admite formatos ambiguos y los pilotos tienen vigencia', async () => {
+  assert.deepEqual(betaEmails({ PRODUCTION_BETA_EMAILS: '["OWNER@example.test"]' }), []);
+  assert.deepEqual(betaEmails({ PRODUCTION_BETA_EMAILS: '{"owner@example.test":true}' }), []);
+  assert.equal(pilotDays({}), 14);
+  assert.throws(() => pilotDays({ PRODUCTION_PILOT_DAYS: '91' }));
+  let record = { starts_at: '2026-11-01T00:00:00Z', ends_at: '2026-12-01T00:00:00Z', active: 1 };
+  const env = {
+    ...fixture(),
+    DB: {
+      prepare() {
+        return {
+          bind() {
+            return this;
+          },
+          async first() {
+            return record;
+          },
+        };
+      },
+    },
+  };
+  assert.equal((await productionPilot(env, 'tenant-a', '2026-11-18T00:00:00Z')).effective, true);
+  assert.equal((await productionPilot(env, 'tenant-a', '2026-12-01T00:00:00Z')).effective, false);
+  record = { ...record, active: 0 };
+  assert.equal((await productionPilot(env, 'tenant-a', '2026-11-18T00:00:00Z')).effective, false);
+  assert.equal(await productionEmailAdmitted(env, 'owner@example.test'), true);
+});
+
+test('beta sirve sólo rutas previstas con cabeceras privadas y sin Basic Auth', async () => {
+  const env = {
+    ...fixture(),
+    DB: {
+      prepare() {
+        return {
+          async first() {
+            return { purpose: 'rutanova-production-v1' };
+          },
+        };
+      },
+    },
+  };
+  let calls = 0;
+  const next = async (request) => {
+    calls++;
+    assert.equal(new URL(request.url).pathname, '/index.html');
+    return new Response('SPA sintética', { headers: { 'Content-Type': 'text/html' } });
+  };
+  const response = await productionFetch(
+    new Request(PRODUCTION_ORIGIN + '/form/negocio-sintetico'),
+    env,
+    {},
+    next,
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.has('WWW-Authenticate'), false);
+  assert.match(response.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.match(
+    response.headers.get('content-security-policy'),
+    /https:\/\/challenges.cloudflare.com/,
+  );
+  assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+  assert.match(response.headers.get('permissions-policy'), /geolocation=\(self\)/);
+  assert.match(response.headers.get('cache-control'), /no-store/);
+  assert.equal(
+    (await productionFetch(new Request(PRODUCTION_ORIGIN + '/.env'), env, {}, next)).status,
+    404,
+  );
+  assert.equal(
+    (await productionFetch(new Request('https://other.example.test/registro'), env, {}, next))
+      .status,
+    503,
+  );
+  assert.equal(calls, 1);
+});
+
+test('Resend rechaza remitentes gratuitos; Brevo requiere su endpoint explícito', () => {
+  assert.equal(productionReady({ ...fixture(), EMAIL_FROM: 'rutanovasaas@gmail.com' }), false);
+  assert.equal(
+    productionReady({
+      ...fixture(),
+      EMAIL_PROVIDER: 'brevo',
+      EMAIL_FROM: 'rutanovasaas@gmail.com',
+    }),
+    false,
+  );
+  assert.equal(
+    productionReady({
+      ...fixture(),
+      EMAIL_PROVIDER: 'brevo',
+      EMAIL_FROM: 'rutanovasaas@gmail.com',
+      EMAIL_API_URL: 'https://api.brevo.com/v3/smtp/email',
+    }),
+    true,
+  );
+});

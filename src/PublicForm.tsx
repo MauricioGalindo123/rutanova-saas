@@ -41,6 +41,8 @@ import {
   DELIVERY_COST_PENDING,
   type PublicFulfillmentSettings,
   formatScheduledDate,
+  deliveryZoneEnabled,
+  enabledDeliveryZones,
 } from '../shared/fulfillment';
 import FulfillmentCalendar from './FulfillmentCalendar';
 import { TurnstileChallenge } from './TurnstileChallenge';
@@ -445,6 +447,7 @@ export default function PublicForm({
   }, [data, method, fulfillment.delivery.enabled]);
   const zone = fulfillment.delivery.zones.find(
     (item) =>
+      deliveryZoneEnabled(item) &&
       item.department === location.department &&
       item.province === location.province &&
       item.district === location.district,
@@ -774,7 +777,7 @@ export default function PublicForm({
     ? (directory.data?.catalog?.providerTotal ?? directory.data?.total ?? 0)
     : (directory.data?.total ?? 0);
   const directoryPageSize = directory.data?.pageSize || requestedPageSize;
-  const rows = fulfillment.delivery.zones;
+  const rows = enabledDeliveryZones(fulfillment.delivery.zones);
   return (
     <main className="public-page rn-public-form">
       <div className="public-card">

@@ -19,8 +19,17 @@ import {
   STAGING_WORKBOOK_SHA256,
 } from './staging-workbook.ts';
 import type { StagingWorkbookEnvironment } from './staging-workbook.ts';
+import {
+  assertProductionWorkbook,
+  productionWorkbookCandidate,
+  productionWorkbookMetadata,
+  PRODUCTION_WORKBOOK_SHA256,
+} from './production-workbook.ts';
+import type { ProductionWorkbookEnvironment } from './production-workbook.ts';
 
-type CsvEnv = Pick<Env, 'DB' | 'CSV_CATALOG_LICENSES'> & StagingWorkbookEnvironment;
+type CsvEnv = Pick<Env, 'DB' | 'CSV_CATALOG_LICENSES'> &
+  StagingWorkbookEnvironment &
+  ProductionWorkbookEnvironment;
 interface Grant {
   reference: string;
   commercialUse: true;
@@ -143,6 +152,7 @@ export async function importCatalogCsv(env: CsvEnv, actorId: string, options: Cs
 export interface WorkbookImportOptions extends Omit<CsvImportOptions, 'csv'> {
   quarantine?: boolean;
   stagingTest?: boolean;
+  productionHistory?: boolean;
   requestUrl?: string;
 }
 export function workbookQuarantineAvailable(env: Pick<Env, 'ENVIRONMENT'>, requestUrl?: string) {
@@ -166,6 +176,15 @@ export async function importCatalogWorkbook(
   options: WorkbookImportOptions,
 ) {
   const stagingTest = options.stagingTest === true;
+  const productionHistory = options.productionHistory === true;
+  if (productionHistory) {
+    if (options.isDemo || stagingTest || options.quarantine !== true)
+      throw new CatalogCsvError(
+        'WORKBOOK_PRODUCTION_FORBIDDEN',
+        'La importación histórica exige cuarentena real y no admite excepciones de staging.',
+      );
+    await assertProductionWorkbook(env, actorId, bytes, options.requestUrl);
+  }
   if (stagingTest) {
     if (options.isDemo || options.quarantine)
       throw new CatalogCsvError(
@@ -176,6 +195,7 @@ export async function importCatalogWorkbook(
   }
   if (
     options.quarantine &&
+    !productionHistory &&
     (options.isDemo || !workbookQuarantineAvailable(env, options.requestUrl))
   )
     throw new CatalogCsvError(
@@ -204,6 +224,7 @@ export async function importCatalogWorkbook(
       expectedDigest: options.expectedDigest,
       quarantine: options.quarantine,
       stagingTest,
+      productionHistory,
     },
     analysis,
   );
@@ -214,7 +235,11 @@ type ImportAnalysis = ReturnType<typeof analyzeCatalogCsv> & {
 async function importNormalizedCatalog(
   env: CsvEnv,
   actorId: string,
-  options: CsvImportOptions & { quarantine?: boolean; stagingTest?: boolean },
+  options: CsvImportOptions & {
+    quarantine?: boolean;
+    stagingTest?: boolean;
+    productionHistory?: boolean;
+  },
   analysis: ImportAnalysis,
 ) {
   const today = limaNow().date,
@@ -222,23 +247,28 @@ async function importNormalizedCatalog(
   const grants = csvLicenseGrants(env, today);
   const licenseContext = options.isDemo
     ? 'synthetic'
-    : options.quarantine
-      ? 'LOCAL-QUARANTINE-NO-LICENSE'
-      : options.stagingTest
-        ? 'PRIVATE-STAGING-TEST-NO-LICENSE'
-        : CSV_CARRIERS.filter((carrier) =>
-            analysis.records.some((row) => row.carrierId === carrier),
-          ).map((carrier) => [
-            carrier,
-            grants[carrier]?.reference || null,
-            grants[carrier]?.expiresOn || null,
-          ]);
+    : options.productionHistory
+      ? 'PRODUCTION-HISTORICAL-QUARANTINE-NO-LICENSE'
+      : options.quarantine
+        ? 'LOCAL-QUARANTINE-NO-LICENSE'
+        : options.stagingTest
+          ? 'PRIVATE-STAGING-TEST-NO-LICENSE'
+          : CSV_CARRIERS.filter((carrier) =>
+              analysis.records.some((row) => row.carrierId === carrier),
+            ).map((carrier) => [
+              carrier,
+              grants[carrier]?.reference || null,
+              grants[carrier]?.expiresOn || null,
+            ]);
   const hash = await digest(
     JSON.stringify({
       csv: options.csv,
       isDemo: options.isDemo,
       quarantine: Boolean(options.quarantine),
       ...(options.stagingTest ? { stagingWorkbookSha256: STAGING_WORKBOOK_SHA256 } : {}),
+      ...(options.productionHistory
+        ? { productionHistory: true, productionWorkbookSha256: PRODUCTION_WORKBOOK_SHA256 }
+        : {}),
       licenses: licenseContext,
       workbook: analysis.workbookSummary ? analysis.records : undefined,
     }),
@@ -280,9 +310,11 @@ async function importNormalizedCatalog(
               : eligible(row, today)),
         ),
         sourceMetadata:
-          options.stagingTest && row.sourceMetadata
-            ? stagingWorkbookMetadata(row.sourceMetadata)
-            : row.sourceMetadata || undefined,
+          options.productionHistory && row.sourceMetadata
+            ? productionWorkbookMetadata(row as WorkbookAgency)
+            : options.stagingTest && row.sourceMetadata
+              ? stagingWorkbookMetadata(row.sourceMetadata)
+              : row.sourceMetadata || undefined,
         sourcePublished: row.sourcePublished ?? null,
         destinationSuggested: row.destinationSuggested ?? null,
         requiresReview: row.requiresReview ?? null,
@@ -290,7 +322,10 @@ async function importNormalizedCatalog(
           options.quarantine || options.stagingTest
             ? ('pendiente' as const)
             : row.verificationStatus,
-        operationalStatus: options.stagingTest ? ('desconocido' as const) : row.operationalStatus,
+        operationalStatus:
+          options.stagingTest || options.productionHistory
+            ? ('desconocido' as const)
+            : row.operationalStatus,
         isDemo: Number(options.isDemo),
         licenseReference: options.isDemo
           ? 'SYNTHETIC-TEST-ONLY'
@@ -426,6 +461,19 @@ async function importNormalizedCatalog(
     ...(options.stagingTest
       ? { stagingTest: true, stagingWorkbookSha256: STAGING_WORKBOOK_SHA256 }
       : {}),
+    ...(options.productionHistory
+      ? {
+          productionHistory: true,
+          productionWorkbookSha256: PRODUCTION_WORKBOOK_SHA256,
+          structuralCandidates: analysis.records.filter((row) =>
+            productionWorkbookCandidate(row as WorkbookAgency),
+          ).length,
+          structurallyRestricted: analysis.records.filter(
+            (row) => !productionWorkbookCandidate(row as WorkbookAgency),
+          ).length,
+          publicDisplayApproved: false,
+        }
+      : {}),
     ...(analysis.workbookSummary ? { workbookSummary: analysis.workbookSummary } : {}),
     missingLicenses: [...missing],
     activeRecords: payload.filter((row) => row.active).length,
@@ -520,13 +568,15 @@ async function importNormalizedCatalog(
     .concat([
       "(SELECT id FROM locations WHERE department=json_extract(j.value,'$.department') AND province=json_extract(j.value,'$.province') AND district=json_extract(j.value,'$.district'))",
       "'manual-csv'",
-      options.quarantine
-        ? "'Excel local en cuarentena; sin autorización comercial'"
-        : options.stagingTest
-          ? "'Excel para prueba privada de staging; sin autorización comercial ni verificación operativa'"
-          : analysis.workbookSummary
-            ? "'Excel manual autorizado'"
-            : "'CSV manual verificado'",
+      options.productionHistory
+        ? "'Excel histórico en cuarentena de producción; sin autorización de exhibición comercial ni verificación operativa'"
+        : options.quarantine
+          ? "'Excel local en cuarentena; sin autorización comercial'"
+          : options.stagingTest
+            ? "'Excel para prueba privada de staging; sin autorización comercial ni verificación operativa'"
+            : analysis.workbookSummary
+              ? "'Excel manual autorizado'"
+              : "'CSV manual verificado'",
       '?',
       '?',
     ]);
@@ -568,7 +618,10 @@ async function importNormalizedCatalog(
   try {
     await env.DB.batch([
       env.DB.prepare(
-        'INSERT INTO catalog_csv_imports(id,digest,is_demo,revision,actor_id,record_count,active_count,license_references,created_at) SELECT ?,?,?,revision+1,?,?,?,?,? FROM catalog_csv_state WHERE id=1 AND revision=?',
+        'INSERT INTO catalog_csv_imports(id,digest,is_demo,revision,actor_id,record_count,active_count,license_references,created_at) SELECT ?,?,?,revision+1,?,?,?,?,? FROM catalog_csv_state WHERE id=1 AND revision=?' +
+          (options.productionHistory
+            ? " AND EXISTS(SELECT 1 FROM production_meta WHERE id=1 AND purpose='rutanova-production-v1') AND EXISTS(SELECT 1 FROM user WHERE id=? AND role='superadmin' AND email_verified=1)"
+            : ''),
       ).bind(
         runId,
         hash,
@@ -585,6 +638,7 @@ async function importNormalizedCatalog(
         ),
         now,
         options.revision,
+        ...(options.productionHistory ? [actorId] : []),
       ),
       ...chunks.flatMap((chunk) => [
         env.DB.prepare(locationSql).bind(chunk, runId),
@@ -607,6 +661,9 @@ async function importNormalizedCatalog(
           quarantine: Boolean(options.quarantine),
           ...(options.stagingTest
             ? { stagingTest: true, stagingWorkbookSha256: STAGING_WORKBOOK_SHA256 }
+            : {}),
+          ...(options.productionHistory
+            ? { productionHistory: true, productionWorkbookSha256: PRODUCTION_WORKBOOK_SHA256 }
             : {}),
           digest: hash,
         }),

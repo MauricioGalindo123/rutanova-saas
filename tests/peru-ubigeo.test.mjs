@@ -14,6 +14,7 @@ import {
   removeUbigeoCoverage,
   coverageUbigeo,
   limaCoverage,
+  enabledDeliveryZones,
 } from '../shared/delivery-coverage.ts';
 
 test('snapshot INEI mantiene jerarquía única, códigos de seis dígitos y nombres normalizados', () => {
@@ -93,11 +94,16 @@ test('agregar varias regiones es idempotente y conserva IDs, tarifas y nombres h
     '150135',
   );
   const removed = removeUbigeoCoverage(result, ['070101']);
-  assert.equal(removed.length, 6);
+  assert.equal(removed.length, result.length, 'Desactivar no borra la configuración guardada.');
+  assert.equal(enabledDeliveryZones(removed).length, 6);
   assert.ok(removed.includes(historical) && removed.includes(unknown));
   assert.equal(
-    removed.some((row) => coverageUbigeo(row) === '070101'),
+    enabledDeliveryZones(removed).some((row) => coverageUbigeo(row) === '070101'),
     false,
+  );
+  assert.deepEqual(
+    removed.find((row) => coverageUbigeo(row) === '070101'),
+    { ...result.find((row) => coverageUbigeo(row) === '070101'), enabled: false },
   );
   assert.throws(() => removeUbigeoCoverage(result, ['unknown']));
 });
@@ -118,9 +124,11 @@ test('departamentos con más de100 distritos pueden combinarse sin perder provin
   const original = structuredClone(zones);
   const lima = ubigeoDistricts('1501').map((d) => d.code);
   zones = removeUbigeoCoverage(zones, lima);
-  assert.equal(zones.length, original.length - 43);
+  assert.equal(zones.length, original.length);
+  assert.equal(enabledDeliveryZones(zones).length, original.length - 43);
   assert.deepEqual(
-    zones,
+    enabledDeliveryZones(zones),
     original.filter((zone) => zone.ubigeo.slice(0, 4) !== '1501'),
   );
+  assert.deepEqual(addUbigeoCoverage(zones, lima), original);
 });

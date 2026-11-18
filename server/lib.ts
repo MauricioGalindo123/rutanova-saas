@@ -1,5 +1,6 @@
 import { readReminders } from '../shared/operations.ts';
 import { effectiveManualSubscription } from './manual-subscriptions';
+import { production, productionPilot } from './production-policy.ts';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
@@ -149,8 +150,12 @@ export async function principal(c: AppContext): Promise<Principal> {
       }
     >();
   if (!row) fail(403, 'Tu acceso al negocio está desactivado.');
+  const pilot = await productionPilot(c.env, row.id);
+  if (production(c.env) && !pilot)
+    fail(403, 'Esta empresa no está admitida a la beta.', 'BETA_ACCESS_REQUIRED');
   const effectiveActive =
     Boolean(row.subscription_active) &&
+    (!production(c.env) || !!pilot?.effective) &&
     (await effectiveManualSubscription(c.env.DB, row.id)) !== false;
   if (
     row.membership_role === 'collaborator' &&
@@ -172,11 +177,11 @@ export async function principal(c: AppContext): Promise<Principal> {
     },
     subscription: {
       plan: row.plan,
-      name: row.plan_name,
+      name: pilot ? 'Piloto gratuito' : row.plan_name,
       maxUsers: row.max_users,
       features: JSON.parse(row.plan_features) as string[],
       monthlyLimit: row.monthly_limit,
-      price: row.price,
+      price: pilot ? 0 : row.price,
       used: row.used,
       active: Number(effectiveActive),
     },
@@ -186,6 +191,8 @@ export async function principal(c: AppContext): Promise<Principal> {
 }
 export async function authorize(c: AppContext, permission?: Permission, adminOnly = false) {
   const current = await principal(c);
+  if (production(c.env) && permission === 'shipments:write' && !current.subscription.active)
+    fail(403, 'El piloto ha vencido o está suspendido.', 'BETA_PILOT_INACTIVE');
   if (adminOnly && current.membership.role !== 'admin')
     fail(403, 'Esta acción requiere un administrador.');
   if (permission && !current.membership.permissions.includes(permission))

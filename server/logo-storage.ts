@@ -3,12 +3,33 @@ import type { Env } from './types';
 const CHUNK_BYTES = 128 * 1024;
 const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 const supportedMime = new Set(['image/png', 'image/jpeg', 'image/webp']);
-type LogoEnvironment = Pick<Env, 'DB' | 'FILES' | 'STAGING_RESTRICTED' | 'STAGING_FILES_MODE'>;
+type LogoEnvironment = Pick<
+  Env,
+  | 'DB'
+  | 'FILES'
+  | 'STAGING_RESTRICTED'
+  | 'STAGING_FILES_MODE'
+  | 'PRODUCTION_RELEASE_MODE'
+  | 'PRODUCTION_LOGO_STORAGE'
+  | 'APP_ORIGIN'
+>;
 export interface StoredLogo {
   body: ReadableStream<Uint8Array> | ArrayBuffer;
   httpMetadata?: R2HTTPMetadata;
 }
 function usesD1(env: LogoEnvironment): boolean {
+  if (env.PRODUCTION_LOGO_STORAGE !== undefined || env.PRODUCTION_RELEASE_MODE !== undefined) {
+    if (
+      env.PRODUCTION_LOGO_STORAGE !== 'd1' ||
+      !env.PRODUCTION_RELEASE_MODE ||
+      env.APP_ORIGIN !== 'https://rutanova-app.rutanova-saas.workers.dev' ||
+      env.STAGING_RESTRICTED ||
+      env.STAGING_FILES_MODE ||
+      env.FILES
+    )
+      throw new Error('LOGO_STORAGE_CONFIGURATION_INVALID');
+    return true;
+  }
   if (env.STAGING_FILES_MODE === undefined) return false;
   if (env.STAGING_FILES_MODE !== 'd1' || env.STAGING_RESTRICTED !== 'true')
     throw new Error('LOGO_STORAGE_CONFIGURATION_INVALID');
@@ -120,7 +141,9 @@ export async function replaceLogo(
   try {
     updated = await env.DB.prepare(
       'UPDATE tenants SET logo_key=? WHERE id=? AND logo_key IS ? RETURNING id',
-    ).bind(key, tenantId, previousKey).first<{ id: string }>();
+    )
+      .bind(key, tenantId, previousKey)
+      .first<{ id: string }>();
   } catch (error) {
     await deleteLogo(env, key);
     throw error;

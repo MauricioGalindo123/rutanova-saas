@@ -47,7 +47,12 @@
     "test:browser:demo": "node scripts/browser-demo-check.mjs",
     "catalog:workbook:check": "node scripts/catalog-workbook-check.mjs",
     "test:browser:workbook": "node scripts/browser-workbook-check.mjs",
-    "test:browser:public-form": "node scripts/browser-public-form-check.mjs"
+    "test:browser:public-form": "node scripts/browser-public-form-check.mjs",
+    "production:check": "node scripts/production-check.mjs",
+    "build:production": "npm run typecheck && node scripts/build-production.mjs && wrangler deploy --config wrangler.production.json --dry-run --outdir dist-worker-production",
+    "test:browser:production": "node scripts/browser-production-beta-check.mjs",
+    "production:workbook:plan": "node scripts/production-workbook-plan.mjs",
+    "production:secrets:check": "node scripts/production-secrets-check.mjs"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.14",

@@ -1,0 +1,52 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rutanova-app",
+  "main": "server/production-entry.ts",
+  "compatibility_date": "2026-10-28",
+  "compatibility_flags": ["nodejs_compat"],
+  "account_id": "43eac60afc061c365125e19982232791",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [],
+  "assets": {
+    "directory": "./dist-production",
+    "binding": "ASSETS",
+    "not_found_handling": "none",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "rutanova-prod-db",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations-production"
+    }
+  ],
+  "vars": {
+    "ENVIRONMENT": "production",
+    "APP_ORIGIN": "https://rutanova-app.rutanova-saas.workers.dev",
+    "BETTER_AUTH_URL": "https://rutanova-app.rutanova-saas.workers.dev",
+    "PRODUCTION_RELEASE_MODE": "locked",
+    "PRODUCTION_LEGAL_APPROVED": "false",
+    "PRODUCTION_EMAIL_APPROVED": "false",
+    "PRODUCTION_LOGO_STORAGE": "d1",
+    "PRODUCTION_PILOT_DAYS": "14",
+    "PRODUCTION_HISTORICAL_CATALOG": "false",
+    "PRODUCTION_LEGAL_VERSION": "",
+    "EMAIL_PROVIDER": "brevo",
+    "PAID_SUBSCRIPTIONS_ENABLED": "false",
+    "RETENTION_MODE": "dry-run",
+    "REMINDERS_JOB_ENABLED": "false",
+    "TRACKING_DIRECT_MODE": "off",
+    "LOGISTICS_CATALOG_CACHE_APPROVED": "false",
+    "RUTANOVA_COMMERCIAL_WHATSAPP": "51924868826",
+    "PRODUCTION_SUPPORT_EMAIL": "rutanovasaas@gmail.com",
+    "LEGAL_CONTACT_EMAIL": "rutanovasaas@gmail.com"
+  },
+  "observability": {
+    "enabled": false
+  },
+  "triggers": {
+    "crons": []
+  }
+}

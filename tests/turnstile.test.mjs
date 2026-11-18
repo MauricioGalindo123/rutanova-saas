@@ -18,6 +18,23 @@ const noNetwork = async () => {
   throw Error('No debe realizar una petición.');
 };
 
+test('Turnstile de registro exige action registration y no acepta tokens de envíos', async () => {
+  const registration = { ...context, expectedAction: 'registration' };
+  assert.equal(
+    await verifyTurnstile(
+      env,
+      'synthetic-token',
+      registration,
+      reply({ ...valid, action: 'registration' }),
+    ),
+    null,
+  );
+  assert.equal(
+    (await verifyTurnstile(env, 'synthetic-token', registration, reply(valid))).code,
+    'CHALLENGE_INVALID',
+  );
+});
+
 test('Turnstile usa Siteverify backend con secreto, token, nonce e IP; no devuelve datos privados', async () => {
   let calls = 0;
   const result = await verifyTurnstile(env, 'synthetic-token', context, async (url, options) => {

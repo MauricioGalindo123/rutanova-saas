@@ -31,6 +31,17 @@ export interface Env {
   EMAIL_FROM?: string;
   EMAIL_API_URL?: string;
   EMAIL_API_TOKEN?: string;
+  EMAIL_PROVIDER?: 'resend' | 'brevo';
+  PRODUCTION_RELEASE_MODE?: 'locked' | 'beta';
+  PRODUCTION_BETA_EMAILS?: string;
+  PRODUCTION_LEGAL_APPROVED?: string;
+  PRODUCTION_LEGAL_VERSION?: string;
+  PRODUCTION_EMAIL_APPROVED?: string;
+  PRODUCTION_LOGO_STORAGE?: 'd1';
+  PRODUCTION_PILOT_DAYS?: string;
+  PRODUCTION_HISTORICAL_CATALOG?: string;
+  PRODUCTION_SUPPORT_EMAIL?: string;
+  PAID_SUBSCRIPTIONS_ENABLED?: string;
 }
 
 export type Role = 'admin' | 'collaborator';

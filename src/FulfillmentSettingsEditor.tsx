@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Plus, Trash2, MessageCircle, ExternalLink } from 'lucide-react';
 import { Field } from './components';
 import { buildWhatsAppUrl, type FulfillmentSettings, type Schedule } from '../shared/fulfillment';
-import { limaCoverage, MAX_DELIVERY_ZONES } from '../shared/delivery-coverage';
+import { limaCoverage, MAX_DELIVERY_ZONES, deliveryZoneEnabled } from '../shared/delivery-coverage';
 import DeliveryCoverageEditor from './DeliveryCoverageEditor';
 
 export function ScheduleEditor({
@@ -474,8 +474,8 @@ export default function FulfillmentSettingsEditor({
               Habilitar toda la provincia de Lima
             </button>
             <small>
-              Agrega sus 43 distritos sin incluir Callao ni cambiar las zonas existentes. Puedes
-              ajustar la selección en Cobertura por provincia.
+              Habilita sus 43 distritos sin incluir Callao ni perder las zonas y tarifas guardadas.
+              Puedes ajustar la selección en Cobertura por provincia.
             </small>
           </div>
         </details>
@@ -510,8 +510,8 @@ export default function FulfillmentSettingsEditor({
             Agregar zona
           </button>
         </div>
-        {delivery.enabled && !delivery.zones.length && (
-          <p className="v2-field-error">Agrega al menos una zona antes de guardar.</p>
+        {delivery.enabled && !delivery.zones.some(deliveryZoneEnabled) && (
+          <p className="v2-field-error">Habilita al menos una zona antes de guardar.</p>
         )}
         <details
           className="rn-delivery-legacy"
@@ -524,6 +524,9 @@ export default function FulfillmentSettingsEditor({
             directorio se administran en la selección por provincia.
           </small>
           {visibleManualZones.map((zone) => {
+            const incompleteDraft = [zone.department, zone.province, zone.district].some(
+              (name) => name.trim().length < 2,
+            );
             const patchZone = (fields: Partial<typeof zone>) =>
               onChange({
                 ...value,
@@ -536,6 +539,9 @@ export default function FulfillmentSettingsEditor({
               });
             return (
               <div className="v2-zone" key={zone.id}>
+                {!deliveryZoneEnabled(zone) && (
+                  <small className="muted">Zona desactivada; su configuración se conserva.</small>
+                )}
                 <div className="form-grid">
                   <Field label="Departamento">
                     <input
@@ -590,13 +596,22 @@ export default function FulfillmentSettingsEditor({
                       ...value,
                       delivery: {
                         ...delivery,
-                        zones: delivery.zones.filter((item) => item.id !== zone.id),
+                        zones: incompleteDraft
+                          ? delivery.zones.filter((item) => item.id !== zone.id)
+                          : delivery.zones.map((item) =>
+                              item.id === zone.id
+                                ? { ...item, enabled: !deliveryZoneEnabled(item) }
+                                : item,
+                            ),
                       },
                     })
                   }
                 >
-                  <Trash2 size={14} />
-                  Quitar zona
+                  {incompleteDraft
+                    ? 'Descartar borrador'
+                    : deliveryZoneEnabled(zone)
+                      ? 'Desactivar zona'
+                      : 'Reactivar zona'}
                 </button>
               </div>
             );

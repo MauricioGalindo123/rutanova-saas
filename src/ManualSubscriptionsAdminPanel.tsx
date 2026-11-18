@@ -1,11 +1,191 @@
 import { useState, type FormEvent } from 'react';
 import { useAuth } from './context';
 import { Field, Notice, Spinner, useLoad } from './components';
-import { api, json } from './lib/api';
+import { api, json, formatDate } from './lib/api';
 import { manualStatusLabels } from '../shared/manual-subscriptions';
 import type { ManualRequest } from '../shared/manual-subscriptions';
+import type { ProductionStatus } from './ProductionPilotNotice';
 
 export default function ManualSubscriptionsAdminPanel() {
+  const { session } = useAuth();
+  const allowed = session?.user.role === 'superadmin';
+  const mode = useLoad<ProductionStatus>(allowed ? '/api/production/status' : null);
+  if (!allowed) return <Notice kind="error">Acceso exclusivo de la plataforma.</Notice>;
+  if (mode.loading) return <Spinner />;
+  if (mode.error || !mode.data)
+    return <Notice kind="error">No se pudo comprobar el modo de contratación. {mode.error}</Notice>;
+  return mode.data.beta ? (
+    <ProductionPilotsAdmin pilotDays={mode.data.pilotDays || 14} />
+  ) : (
+    <ManualBillingAdmin />
+  );
+}
+
+interface PilotRow {
+  tenantId: string;
+  tenantName: string;
+  startsAt: string | null;
+  endsAt: string | null;
+  active: number | boolean | null;
+  effective?: boolean;
+  reason?: string | null;
+}
+
+function ProductionPilotsAdmin({ pilotDays }: { pilotDays: number }) {
+  const { refresh } = useAuth();
+  const list = useLoad<{ pilots: PilotRow[] }>('/api/admin/production/pilots');
+  const [selected, setSelected] = useState<PilotRow | null>(null);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected) return;
+    const form = new FormData(event.currentTarget);
+    const action = String(form.get('action'));
+    const reason = String(form.get('reason') || '').trim();
+    const days = Number(form.get('days'));
+    if (
+      !['renew', 'suspend'].includes(action) ||
+      reason.length < 10 ||
+      reason.length > 300 ||
+      (action === 'renew' && (!Number.isInteger(days) || days < 1 || days > 90))
+    ) {
+      setError('Revisa la vigencia y escribe un motivo de 10 a 300 caracteres.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await api(
+        '/api/admin/production/pilots/' + encodeURIComponent(selected.tenantId) + '/' + action,
+        {
+          method: 'POST',
+          body: json({ reason, ...(action === 'renew' ? { days } : {}) }),
+        },
+      );
+      setSelected(null);
+      list.reload();
+      await refresh();
+      setMessage(
+        action === 'renew'
+          ? 'Piloto gratuito habilitado o renovado.'
+          : 'Piloto suspendido. Los registros del negocio se conservan.',
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="panel">
+      <div className="panel-form form-stack">
+        <h2>Pilotos gratuitos</h2>
+        <Notice>
+          Durante la beta no se reciben ni se aprueban pagos. Habilita o revisa la vigencia de cada
+          negocio sin crear comprobantes ficticios.
+        </Notice>
+        {(error || list.error) && <Notice kind="error">{error || list.error}</Notice>}
+        {message && <Notice kind="success">{message}</Notice>}
+        {list.loading && <Spinner />}
+        {!list.loading && !list.error && !list.data?.pilots.length && (
+          <p>No hay negocios para revisar.</p>
+        )}
+        {list.data?.pilots.map((pilot) => (
+          <article className="panel-note" key={pilot.tenantId}>
+            <h3>{pilot.tenantName}</h3>
+            <p>
+              {(pilot.effective ??
+              (Boolean(pilot.active) &&
+                Date.parse(pilot.startsAt || '') <= Date.now() &&
+                Date.parse(pilot.endsAt || '') > Date.now()))
+                ? 'Piloto vigente'
+                : pilot.startsAt
+                  ? 'Piloto sin acceso habilitado'
+                  : 'Pendiente de habilitación'}
+            </p>
+            {pilot.startsAt && pilot.endsAt && (
+              <p>
+                {formatDate(pilot.startsAt)} a {formatDate(pilot.endsAt)}
+              </p>
+            )}
+            {pilot.reason && <p>{pilot.reason}</p>}
+            <button
+              className="button secondary"
+              disabled={busy}
+              aria-label={'Gestionar piloto de ' + pilot.tenantName}
+              onClick={() => {
+                setSelected(pilot);
+                setError('');
+                setMessage('');
+              }}
+            >
+              Gestionar piloto
+            </button>
+          </article>
+        ))}
+        {selected && (
+          <form className="form-stack" key={selected.tenantId} onSubmit={submit}>
+            <h3>Gestionar piloto de {selected.tenantName}</h3>
+            <Field label="Acción">
+              <select name="action" defaultValue="renew" disabled={busy}>
+                <option value="renew">Habilitar o renovar piloto gratuito</option>
+                {Boolean(selected.active) && (
+                  <option value="suspend">Suspender acceso sin borrar datos</option>
+                )}
+              </select>
+            </Field>
+            <Field
+              label="Vigencia del piloto (días)"
+              hint="De 1 a 90 días. Se aplica al habilitar o renovar el piloto."
+            >
+              <input
+                name="days"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={90}
+                defaultValue={pilotDays}
+                required
+                disabled={busy}
+              />
+            </Field>
+            <Field
+              label="Motivo del cambio"
+              hint="Quedará asociado a la revisión del piloto. No incluyas datos bancarios o documentos personales."
+            >
+              <textarea
+                name="reason"
+                minLength={10}
+                maxLength={300}
+                required
+                rows={3}
+                disabled={busy}
+              />
+            </Field>
+            <div className="form-actions">
+              <button className="button" disabled={busy}>
+                {busy ? 'Guardando…' : 'Guardar cambio de piloto'}
+              </button>
+              <button
+                type="button"
+                className="button secondary"
+                disabled={busy}
+                onClick={() => setSelected(null)}
+              >
+                Cancelar
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function ManualBillingAdmin() {
   const { session, refresh } = useAuth();
   const allowed = session?.user.role === 'superadmin';
   const [page, setPage] = useState(1);

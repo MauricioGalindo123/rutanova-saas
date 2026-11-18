@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { MAX_DELIVERY_ZONES, foldCoverage } from './delivery-coverage.ts';
+import { MAX_DELIVERY_ZONES, foldCoverage, deliveryZoneEnabled } from './delivery-coverage.ts';
+export { deliveryZoneEnabled, enabledDeliveryZones } from './delivery-coverage.ts';
 import { findUbigeo, findUbigeoByNames } from './peru-ubigeo.ts';
 import { TIME_ZONE, validDate, formatScheduledDate } from './calendar-date.ts';
 export { TIME_ZONE, validDate, formatScheduledDate } from './calendar-date.ts';
@@ -64,6 +65,7 @@ export const deliveryZoneSchema = z
     department: z.string().trim().min(2).max(100),
     province: z.string().trim().min(2).max(100),
     district: z.string().trim().min(2).max(100),
+    enabled: z.boolean().optional(),
     ubigeo: z
       .string()
       .regex(/^\d{6}$/, 'El ubigeo debe tener seis dígitos.')
@@ -217,8 +219,8 @@ export const fulfillmentSchema = z
       })
       .strict()
       .refine(
-        (v) => !v.enabled || v.zones.length > 0,
-        'Agrega al menos una zona para habilitar delivery.',
+        (v) => !v.enabled || v.zones.some(deliveryZoneEnabled),
+        'Habilita al menos una zona para activar delivery.',
       )
       .refine(
         (v) => !v.flatRate?.enabled || v.flatRate.feeCents !== null,
@@ -230,9 +232,16 @@ export type FulfillmentSettings = z.infer<typeof fulfillmentSchema>;
 // Public coverage never includes the business's internal delivery fees.
 export type PublicFulfillmentSettings = Omit<FulfillmentSettings, 'delivery'> & {
   delivery: Omit<FulfillmentSettings['delivery'], 'zones' | 'flatRate'> & {
-    zones: Omit<DeliveryZone, 'feeCents'>[];
+    zones: Omit<DeliveryZone, 'feeCents' | 'enabled'>[];
   };
 };
+export function publicDeliveryZones(
+  zones: readonly DeliveryZone[],
+): PublicFulfillmentSettings['delivery']['zones'] {
+  return zones
+    .filter(deliveryZoneEnabled)
+    .map(({ feeCents: _feeCents, enabled: _enabled, ...zone }) => zone);
+}
 export function deliveryFee(
   delivery: FulfillmentSettings['delivery'],
   zone: DeliveryZone,

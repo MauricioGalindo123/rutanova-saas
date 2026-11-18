@@ -28,3 +28,5 @@ dist-landing/
 dist-worker-landing/
 dist-demo/
 dist-worker-demo/
+dist-production/
+dist-worker-production/

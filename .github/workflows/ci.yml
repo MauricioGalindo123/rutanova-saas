@@ -19,4 +19,5 @@ jobs:
       - run: npm run build:staging
       - run: npm run build:landing
       - run: npm run build:demo
+      - run: npm run build:production
       - run: npm test

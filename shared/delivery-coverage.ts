@@ -5,6 +5,19 @@ import { findUbigeo, findUbigeoByNames, PERU_UBIGEO_DISTRICT_COUNT } from './per
 // This bound grows only when the reviewed, versioned official catalog is updated.
 export const MAX_DELIVERY_ZONES = PERU_UBIGEO_DISTRICT_COUNT + 100;
 
+// Existing configurations have no flag and remain enabled. Inactive zones retain their history.
+export const deliveryZoneEnabled = (zone: { id: string; enabled?: boolean }) =>
+  zone.enabled !== false;
+export const enabledDeliveryZones = <T extends { id: string; enabled?: boolean }>(
+  zones: readonly T[],
+): T[] => zones.filter(deliveryZoneEnabled);
+
+function reactivateZone(zone: DeliveryZone): DeliveryZone {
+  if (deliveryZoneEnabled(zone)) return zone;
+  const { enabled: _enabled, ...retained } = zone;
+  return retained;
+}
+
 // Province of Lima only. Callao is a separate province and is never added by this preset.
 // INEI, Compendio Estadístico Provincia de Lima 2018, Territorio (ubigeo 150101–150143).
 // https://www.inei.gob.pe/media/MenuRecursivo/publicaciones_digitales/Est/Lib1655/libro.pdf
@@ -63,7 +76,16 @@ export function limaCoverage(
   existing: DeliveryZone[],
   districts: readonly string[] = LIMA_DISTRICTS,
 ): DeliveryZone[] {
-  const retained = [...existing];
+  const selectedKeys = new Set(
+    districts.map((district) => {
+      if (!(LIMA_DISTRICTS as readonly string[]).includes(district))
+        throw Error('Distrito de Lima no válido.');
+      return coverageKey({ department: 'Lima', province: 'Lima', district });
+    }),
+  );
+  const retained = existing.map((zone) =>
+    selectedKeys.has(coverageKey(zone)) ? reactivateZone(zone) : zone,
+  );
   const keys = new Set(existing.map(coverageKey));
   for (const district of districts) {
     if (!(LIMA_DISTRICTS as readonly string[]).includes(district))
@@ -97,18 +119,23 @@ export function coverageUbigeo(
   return official && (!zone.ubigeo || zone.ubigeo === official.code) ? official.code : undefined;
 }
 
-/** Adds coverage only; previous identifiers, labels, null/zero fees and other regions survive. */
+/** Adds/reactivates coverage; previous identifiers, labels, fees and other regions survive. */
 export function addUbigeoCoverage(
   existing: DeliveryZone[],
   codes: readonly string[],
 ): DeliveryZone[] {
-  const retained = [...existing];
-  const enabled = new Set(existing.map(coverageUbigeo).filter(Boolean));
+  const requested = new Set(codes);
+  for (const code of requested)
+    if (!findUbigeo(code)) throw Error('Selecciona un distrito válido del catálogo INEI.');
+  const retained = existing.map((zone) =>
+    requested.has(coverageUbigeo(zone) || '') ? reactivateZone(zone) : zone,
+  );
+  const known = new Set(existing.map(coverageUbigeo).filter(Boolean));
   const ids = new Set(existing.map((zone) => zone.id));
-  for (const code of new Set(codes)) {
+  for (const code of requested) {
     const district = findUbigeo(code);
     if (!district) throw Error('Selecciona un distrito válido del catálogo INEI.');
-    if (enabled.has(code)) continue;
+    if (known.has(code)) continue;
     if (retained.length >= MAX_DELIVERY_ZONES)
       throw Error('La cobertura supera el límite permitido.');
     let id = 'pe-' + code;
@@ -123,7 +150,7 @@ export function addUbigeoCoverage(
       district: district.district,
       feeCents: null,
     });
-    enabled.add(code);
+    known.add(code);
     ids.add(id);
   }
   return retained;
@@ -136,5 +163,9 @@ export function removeUbigeoCoverage(
   const removed = new Set(codes);
   for (const code of removed)
     if (!findUbigeo(code)) throw Error('Selecciona un distrito válido del catálogo INEI.');
-  return existing.filter((zone) => !removed.has(coverageUbigeo(zone) || ''));
+  return existing.map((zone) =>
+    removed.has(coverageUbigeo(zone) || '') && deliveryZoneEnabled(zone)
+      ? { ...zone, enabled: false }
+      : zone,
+  );
 }

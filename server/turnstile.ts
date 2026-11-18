@@ -8,6 +8,7 @@ interface VerificationContext {
   expectedHostname: string;
   idempotencyKey: string;
   remoteIp?: string;
+  expectedAction?: 'shipment' | 'registration';
 }
 interface ChallengeFailure {
   status: 422 | 503;
@@ -70,7 +71,7 @@ export async function verifyTurnstile(
   if (
     challenge.success !== true ||
     challenge.hostname !== context.expectedHostname ||
-    challenge.action !== 'shipment'
+    challenge.action !== (context.expectedAction || 'shipment')
   )
     return invalid;
   return null;

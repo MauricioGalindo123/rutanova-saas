@@ -1,5 +1,15 @@
 import { hashPassword } from 'better-auth/crypto';
 import {
+  production,
+  productionReady,
+  betaEmails,
+  productionEmailAdmitted,
+  productionPilot,
+  pilotProvisioning,
+} from './production-policy.ts';
+import { verifyTurnstile } from './turnstile.ts';
+import { registerProductionRoutes } from './production-routes.ts';
+import {
   reserveAuthMail,
   limitSignInAccount,
   registrationReply,
@@ -54,9 +64,13 @@ import {
   stagingEmailAllowed,
   stagingVerificationAllowed,
 } from './staging-access';
-import { registerPrivacy, CONSENT_VERSION, TERMS_VERSION } from './privacy';
+import { registerPrivacy, consentVersion, TERMS_VERSION } from './privacy';
 import { runMaintenance } from './maintenance';
-import { fulfillmentSchema, deliveryCoverageUpdateError } from '../shared/fulfillment';
+import {
+  fulfillmentSchema,
+  deliveryCoverageUpdateError,
+  enabledDeliveryZones,
+} from '../shared/fulfillment';
 import {
   registerFulfillment,
   shipmentFields,
@@ -107,6 +121,68 @@ app.use('/api/*', async (c, next) => {
   }
   await next();
 });
+app.use('/api/*', async (c, next) => {
+  if (!production(c.env)) return next();
+  if (!productionReady(c.env))
+    return c.json({ error: 'La beta todavía no está habilitada.', code: 'PRODUCTION_CLOSED' }, 503);
+  if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && c.req.method !== 'OPTIONS') {
+    const path = new URL(c.req.url).pathname;
+    if (
+      path.startsWith('/api/billing/requests') ||
+      /^\/api\/admin\/billing\/requests\/.+\/review$/.test(path) ||
+      /^\/api\/admin\/tenants\/.+\/subscription$/.test(path) ||
+      path.startsWith('/api/admin/plans')
+    )
+      return c.json(
+        {
+          error: 'La beta es gratuita. Los cobros todavía no están habilitados.',
+          code: 'PAID_SUBSCRIPTIONS_DISABLED',
+        },
+        403,
+      );
+    if (path === '/api/register' || path === '/api/auth/sign-in/email') {
+      const data = (await c.req.raw
+        .clone()
+        .json()
+        .catch(() => null)) as { email?: unknown } | null;
+      if (
+        typeof data?.email !== 'string' ||
+        (path === '/api/register'
+          ? !betaEmails(c.env).includes(data.email.trim().toLowerCase())
+          : !(await productionEmailAdmitted(c.env, data.email)))
+      )
+        return c.json(
+          { error: 'La beta admite únicamente cuentas autorizadas.', code: 'BETA_ACCESS_REQUIRED' },
+          403,
+        );
+    }
+  }
+  const slug = new URL(c.req.url).pathname.match(/^\/api\/public\/([^/]+)/)?.[1];
+  if (slug) {
+    const tenant = await c.env.DB.prepare('SELECT id FROM tenants WHERE slug=? AND active=1')
+      .bind(slug)
+      .first<{ id: string }>();
+    if (!tenant || !(await productionPilot(c.env, tenant.id))?.effective)
+      return c.json(
+        { error: 'El formulario no está disponible.', code: 'BETA_PILOT_INACTIVE' },
+        403,
+      );
+  }
+  await next();
+});
+app.get('/api/production/status', (c) =>
+  c.json(
+    production(c.env)
+      ? {
+          beta: true,
+          paymentsEnabled: false,
+          supportEmail: 'rutanovasaas@gmail.com',
+          turnstileSiteKey: c.env.TURNSTILE_SITE_KEY,
+          pilotDays: Number(c.env.PRODUCTION_PILOT_DAYS || '14'),
+        }
+      : { beta: false },
+  ),
+);
 const stagingPublicAccess = async (c: AppContext, next: () => Promise<void>) => {
   if (restrictedStaging(c.env)) {
     const current = await principal(c);
@@ -261,11 +337,22 @@ const registerSchema = z
       .union([z.literal(''), z.string().regex(/^\d{11}$/, 'El RUC debe tener 11 dígitos.')])
       .optional(),
     termsAccepted: z.literal(true),
+    turnstileToken: z.string().max(2048).optional(),
   })
   .strict();
 app.post('/api/register', async (c) => {
   await rateLimit(c, 'register', 10, 3600);
   const data = await body(c, registerSchema);
+  if (production(c.env)) {
+    const challenge = await verifyTurnstile(c.env, data.turnstileToken, {
+      expectedHostname: new URL(c.req.url).hostname,
+      idempotencyKey: crypto.randomUUID(),
+      expectedAction: 'registration',
+      remoteIp: c.req.header('CF-Connecting-IP'),
+    });
+    if (challenge)
+      return c.json({ error: challenge.message, code: challenge.code }, challenge.status);
+  }
   if (!stagingEmailAllowed(c.env, data.email))
     fail(403, 'Entorno de pruebas restringido al operador.', 'STAGING_ACCESS_RESTRICTED');
   if (!mailAvailable(c.env))
@@ -302,14 +389,24 @@ app.post('/api/register', async (c) => {
   try {
     await c.env.DB.batch([
       c.env.DB.prepare(
-        'INSERT INTO tenants(id,name,slug,phone,ruc,terms_version,terms_accepted_at) VALUES (?,?,?,?,?,?,?)',
-      ).bind(tenantId, data.businessName, slug, data.phone, data.ruc || null, TERMS_VERSION, now()),
-      c.env.DB.prepare("INSERT INTO subscriptions(tenant_id,plan_id) VALUES (?,'gratis')").bind(
+        'INSERT INTO tenants(id,name,slug,phone,ruc,terms_version,terms_accepted_at,enabled_carriers) VALUES (?,?,?,?,?,?,?,?)',
+      ).bind(
         tenantId,
+        data.businessName,
+        slug,
+        data.phone,
+        data.ruc || null,
+        production(c.env) ? c.env.PRODUCTION_LEGAL_VERSION! : TERMS_VERSION,
+        now(),
+        JSON.stringify(production(c.env) ? ['shalom', 'marvisur'] : ['shalom', 'marvisur', 'olva']),
       ),
+      c.env.DB.prepare(
+        `INSERT INTO subscriptions(tenant_id,plan_id) VALUES (?,'${production(c.env) ? 'empresa' : 'gratis'}')`,
+      ).bind(tenantId),
       c.env.DB.prepare(
         "INSERT INTO memberships(id,tenant_id,user_id,role) VALUES (?,?,?,'admin')",
       ).bind(id(), tenantId, result.response.user.id),
+      ...pilotProvisioning(c.env, tenantId, result.response.user.id),
       c.env.DB.prepare(
         "INSERT INTO audit_events(id,tenant_id,actor_id,action,resource_id,metadata) VALUES (?,?,?,'tenant.register',?,?)",
       ).bind(
@@ -319,8 +416,8 @@ app.post('/api/register', async (c) => {
         tenantId,
         JSON.stringify({
           termsAccepted: true,
-          termsVersion: TERMS_VERSION,
-          privacyVersion: CONSENT_VERSION,
+          termsVersion: production(c.env) ? c.env.PRODUCTION_LEGAL_VERSION : TERMS_VERSION,
+          privacyVersion: consentVersion(c.env),
           acceptedAt: now(),
         }),
       ),
@@ -517,7 +614,8 @@ app.patch('/api/tenant', async (c) => {
     data.enabledCarriers || (JSON.parse(current.tenant.enabled_carriers) as string[]);
   if (
     !mergedCarriers.length &&
-    (!mergedFulfillment.delivery.enabled || !mergedFulfillment.delivery.zones.length)
+    (!mergedFulfillment.delivery.enabled ||
+      !enabledDeliveryZones(mergedFulfillment.delivery.zones).length)
   )
     fail(422, 'Habilita al menos un transportista o delivery con cobertura.');
   const mapping: Record<string, string> = {
@@ -928,6 +1026,7 @@ app.get('/api/exports/shipments.csv', async (c) => {
 });
 
 registerManagement(app);
+registerProductionRoutes(app);
 registerLogistics(app);
 app.notFound((c) => c.json({ error: 'Ruta no encontrada.' }, 404));
 export { app };

@@ -1,0 +1,30 @@
+# Private production environment template. It contains no working credentials.
+# Copy only into a separately Git-ignored private destination approved by the owner.
+# Never copy staging/demo secrets or use any VITE_* variable for backend credentials.
+BETTER_AUTH_SECRET=
+TURNSTILE_SITE_KEY=
+TURNSTILE_SECRET_KEY=
+PRODUCTION_BETA_EMAILS=[]
+
+# Resend or Brevo backend adapter. Provider credentials must be production-exclusive.
+EMAIL_PROVIDER=brevo
+EMAIL_API_URL=https://api.brevo.com/v3/smtp/email
+EMAIL_API_TOKEN=
+EMAIL_FROM=
+
+# Real operator details approved for the production legal notices. No invented RUC.
+LEGAL_OPERATOR_NAME=
+LEGAL_OPERATOR_ADDRESS=
+LEGAL_OPERATOR_RUC=
+LEGAL_CONTACT_EMAIL=rutanovasaas@gmail.com
+PRODUCTION_SUPPORT_EMAIL=rutanovasaas@gmail.com
+PRODUCTION_LEGAL_VERSION=
+
+# Keep production closed until the transactional sender, legal notices, Turnstile,
+# isolation, backups and owner approvals have all been verified.
+PRODUCTION_RELEASE_MODE=locked
+PRODUCTION_LEGAL_APPROVED=false
+PRODUCTION_EMAIL_APPROVED=false
+PRODUCTION_PILOT_DAYS=14
+PRODUCTION_HISTORICAL_CATALOG=false
+PAID_SUBSCRIPTIONS_ENABLED=false

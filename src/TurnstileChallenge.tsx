@@ -50,9 +50,11 @@ function loadTurnstile() {
 export function TurnstileChallenge({
   siteKey,
   onToken,
+  action = 'shipment',
 }: {
   siteKey: string;
   onToken: (token: string) => void;
+  action?: 'shipment' | 'registration';
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [error, setError] = useState('');
@@ -68,7 +70,7 @@ export function TurnstileChallenge({
         widget = window.turnstile.render(container.current, {
           sitekey: siteKey,
           theme: 'light',
-          action: 'shipment',
+          action,
           // The callback supplies turnstileToken; avoid an extra field rejected by the API schema.
           'response-field': false,
           callback: (token) => {
@@ -92,7 +94,7 @@ export function TurnstileChallenge({
       alive = false;
       if (widget) window.turnstile?.remove(widget);
     };
-  }, [siteKey, onToken, retry]);
+  }, [siteKey, onToken, retry, action]);
   return (
     <div>
       <div ref={container} aria-label="Verificación contra registros automatizados" />

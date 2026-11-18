@@ -6,6 +6,9 @@ import type { AppEnvironment, Env } from './types';
 
 export const CONSENT_VERSION = '2026-11-05-draft-v3';
 export const TERMS_VERSION = CONSENT_VERSION;
+export function consentVersion(env: Env) {
+  return env.PRODUCTION_RELEASE_MODE ? env.PRODUCTION_LEGAL_VERSION || '' : CONSENT_VERSION;
+}
 const requestTypes = ['access', 'rectification', 'erasure', 'objection', 'information'] as const;
 const statuses = ['pending_verification', 'in_progress', 'completed', 'rejected'] as const;
 const intakeSchema = z
@@ -47,13 +50,25 @@ export function legalConfiguration(env: Env) {
   if (operator.ruc && !/^\d{11}$/.test(operator.ruc)) operator.ruc = '';
   if (operator.contactUrl && !/^https:\/\//.test(operator.contactUrl)) operator.contactUrl = '';
   const pendingFields = Object.entries(operator)
-    .filter(([key, value]) => key !== 'contactUrl' && !value)
+    .filter(
+      ([key, value]) =>
+        key !== 'contactUrl' && !(env.PRODUCTION_RELEASE_MODE && key === 'ruc') && !value,
+    )
     .map(([key]) => key);
   return {
     operator,
-    configured: pendingFields.length === 0,
+    configured:
+      pendingFields.length === 0 &&
+      (!env.PRODUCTION_RELEASE_MODE || env.PRODUCTION_LEGAL_APPROVED === 'true'),
+    ...(env.PRODUCTION_RELEASE_MODE
+      ? {
+          production: true,
+          emailProvider: env.EMAIL_PROVIDER || 'resend',
+          legalVersion: env.PRODUCTION_LEGAL_VERSION || '',
+        }
+      : {}),
     pendingFields,
-    consentVersion: CONSENT_VERSION,
+    consentVersion: consentVersion(env),
     retention: { mode: env.RETENTION_MODE === 'delete' ? 'delete' : 'dry-run' },
   };
 }
@@ -102,7 +117,7 @@ export function registerPrivacy(app: Hono<AppEnvironment>) {
         data.name,
         data.reference,
         data.details,
-        CONSENT_VERSION,
+        consentVersion(c.env),
         at,
       ),
       c.env.DB.prepare(
@@ -112,7 +127,7 @@ export function registerPrivacy(app: Hono<AppEnvironment>) {
         id(),
         tenant.id,
         requestId,
-        JSON.stringify({ type: data.type, consentVersion: CONSENT_VERSION }),
+        JSON.stringify({ type: data.type, consentVersion: consentVersion(c.env) }),
       ),
     ]);
     return c.json(

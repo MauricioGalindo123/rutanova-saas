@@ -1,4 +1,5 @@
 import { directLogisticsStatus } from './direct-logistics.ts';
+import { productionWorkbookAvailable } from './production-workbook.ts';
 import {
   importCatalogCsv,
   importCatalogWorkbook,
@@ -39,6 +40,7 @@ export function registerLogistics(app: Hono<AppEnvironment>) {
       ...(await csvCatalogStatus(c.env)),
       quarantineAvailable: workbookQuarantineAvailable(c.env, c.req.url),
       quarantineAllowed: workbookQuarantineAvailable(c.env, c.req.url),
+      productionHistoryAvailable: productionWorkbookAvailable(c.env, c.req.url),
     });
   });
   app.post('/api/admin/logistics/import-workbook', async (c) => {
@@ -58,6 +60,7 @@ export function registerLogistics(app: Hono<AppEnvironment>) {
       'dryRun',
       'confirm',
       'quarantine',
+      'productionHistory',
       'revision',
       'expectedDigest',
     ];
@@ -103,6 +106,7 @@ export function registerLogistics(app: Hono<AppEnvironment>) {
           dryRun: flag('dryRun', true),
           confirm: flag('confirm', false),
           quarantine: flag('quarantine', false),
+          productionHistory: flag('productionHistory', false),
           revision: revision === null ? undefined : Number(revision),
           expectedDigest: expectedDigest === null ? undefined : String(expectedDigest),
           requestUrl: c.req.url,
@@ -114,7 +118,12 @@ export function registerLogistics(app: Hono<AppEnvironment>) {
         fail(
           error.code === 'CSV_REVISION_CONFLICT'
             ? 409
-            : ['CSV_LICENSE_REQUIRED', 'WORKBOOK_QUARANTINE_FORBIDDEN'].includes(error.code)
+            : [
+                  'CSV_LICENSE_REQUIRED',
+                  'WORKBOOK_QUARANTINE_FORBIDDEN',
+                  'WORKBOOK_PRODUCTION_FORBIDDEN',
+                  'WORKBOOK_PRODUCTION_CONTEXT_REQUIRED',
+                ].includes(error.code)
               ? 403
               : 422,
           (error.row ? 'Fila ' + error.row + ': ' : '') + error.message,

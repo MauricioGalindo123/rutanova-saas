@@ -12,7 +12,7 @@ import { csvPublicVisibility } from './csv-catalog.ts';
 import { stagingWorkbookAvailable } from './staging-workbook.ts';
 import { agencyPage } from './catalog';
 import { submissionProtection, verifySubmission, protectPublicQuota } from './public-protection';
-import { CONSENT_VERSION } from './privacy';
+import { consentVersion } from './privacy';
 import type { Hono } from 'hono';
 import { z } from 'zod';
 import {
@@ -21,6 +21,8 @@ import {
   buildWhatsAppUrl,
   calendarDateSchema,
   deliveryFee,
+  deliveryZoneEnabled,
+  publicDeliveryZones,
 } from '../shared/fulfillment';
 import {
   recipientDocumentError,
@@ -174,7 +176,9 @@ export async function validateFulfillment(
     if (!settings.delivery.enabled) fail(422, 'El negocio no tiene habilitado delivery propio.');
     if (data.carrierId || data.agencyId)
       fail(422, 'Delivery propio no utiliza transportista ni agencia.');
-    const zone = settings.delivery.zones.find((zone) => zone.id === data.deliveryZoneId);
+    const zone = settings.delivery.zones.find(
+      (zone) => zone.id === data.deliveryZoneId && deliveryZoneEnabled(zone),
+    );
     if (
       !zone ||
       zone.department !== data.department ||
@@ -252,7 +256,7 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
           delivery: {
             enabled: fulfillment.delivery.enabled,
             schedule: fulfillment.delivery.schedule,
-            zones: fulfillment.delivery.zones.map(({ feeCents: _feeCents, ...zone }) => zone),
+            zones: publicDeliveryZones(fulfillment.delivery.zones),
           },
         },
       },
@@ -418,7 +422,7 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
       data.carrierId || null,
       data.agencyId || null,
       data.notes || '',
-      CONSENT_VERSION,
+      consentVersion(c.env),
       key,
       requestHash,
       data.deliveryMethod,

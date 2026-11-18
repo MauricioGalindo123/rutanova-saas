@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useState, useEffect, type FormEvent } from 'react';
+import { TurnstileChallenge } from './TurnstileChallenge';
 import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { ArrowRight, ArrowLeft, Check, ShieldCheck, Eye, EyeOff, Route } from 'lucide-react';
 import { Logo, Field, Notice } from './components';
@@ -10,6 +11,25 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
   const [verificationEmail, setVerificationEmail] = useState('');
+  const [productionStatus, setProductionStatus] = useState<{
+    beta?: boolean;
+    turnstileSiteKey?: string;
+    pilotDays?: number;
+  }>({ beta: import.meta.env.VITE_PRODUCTION_APP === 'true' });
+  const [challenge, setChallenge] = useState('');
+  const [challengeAttempt, setChallengeAttempt] = useState(0);
+  useEffect(() => {
+    if (mode !== 'register') return;
+    let alive = true;
+    api<typeof productionStatus>('/api/production/status')
+      .then((data) => {
+        if (alive) setProductionStatus(data);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [mode]);
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -35,7 +55,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
           emailDelivered?: boolean;
         }>('/api/register', {
           method: 'POST',
-          body: json({ ...d, termsAccepted: d.termsAccepted === 'on' }),
+          body: json({
+            ...d,
+            termsAccepted: d.termsAccepted === 'on',
+            ...(productionStatus.beta ? { turnstileToken: challenge } : {}),
+          }),
         });
         navigate(
           '/verificar-correo?email=' +
@@ -72,6 +96,10 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
       }
     } catch (e) {
       setError((e as Error).message);
+      if (mode === 'register' && productionStatus.beta) {
+        setChallenge('');
+        setChallengeAttempt((value) => value + 1);
+      }
       if (
         e instanceof ApiError &&
         mode === 'login' &&
@@ -135,7 +163,9 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
           <h1>{title}</h1>
           <p>
             {mode === 'register'
-              ? 'Empieza con el plan gratuito, sin tarjeta.'
+              ? productionStatus.beta
+                ? `Piloto gratuito de ${productionStatus.pilotDays || 14} días, disponible por invitación y sin cobros.`
+                : 'Empieza con el plan gratuito, sin tarjeta.'
               : mode === 'login'
                 ? 'Ingresa a tu cuenta y sigue avanzando.'
                 : 'Te ayudamos a volver a tu espacio de trabajo.'}
@@ -264,17 +294,33 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
                       <Link to="/legal/privacidad" target="_blank">
                         política de privacidad
                       </Link>
-                      , identificados como borradores pendientes de revisión legal.
+                      {productionStatus.beta
+                        ? '.'
+                        : ', identificados como borradores pendientes de revisión legal.'}
                     </span>
                   </label>
                 </>
               )}
+              {mode === 'register' &&
+                productionStatus.beta &&
+                productionStatus.turnstileSiteKey && (
+                  <TurnstileChallenge
+                    key={challengeAttempt}
+                    siteKey={productionStatus.turnstileSiteKey}
+                    action="registration"
+                    onToken={setChallenge}
+                  />
+                )}
               {mode === 'login' && (
                 <Link className="forgot-link" to="/recuperar">
                   Olvidé mi contraseña
                 </Link>
               )}
-              <button disabled={busy} className="button full" type="submit">
+              <button
+                disabled={busy || (mode === 'register' && productionStatus.beta && !challenge)}
+                className="button full"
+                type="submit"
+              >
                 {busy
                   ? 'Procesando…'
                   : mode === 'register'

@@ -250,10 +250,17 @@ try {
       await expect
         .poll(
           () =>
-            saved.delivery.zones.filter((zone) => zone.ubigeo?.startsWith(second.provinceCode))
-              .length,
+            saved.delivery.zones.filter(
+              (zone) => zone.enabled !== false && zone.ubigeo?.startsWith(second.provinceCode),
+            ).length,
         )
         .toBe(0);
+      assert.ok(
+        saved.delivery.zones.some(
+          (zone) => zone.enabled === false && zone.ubigeo?.startsWith(second.provinceCode),
+        ),
+        'Las zonas desactivadas conservan su configuración.',
+      );
       assert.deepEqual(
         saved.delivery.zones.find((zone) => zone.id === historical.id),
         historical,

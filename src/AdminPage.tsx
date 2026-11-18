@@ -32,6 +32,8 @@ interface Overview {
 export default function AdminPage() {
   const { session, refresh } = useAuth();
   const allowed = session?.user.role === 'superadmin';
+  const deployment = useLoad<{ beta: boolean }>(allowed ? '/api/production/status' : null);
+  const isBeta = import.meta.env.VITE_PRODUCTION_APP === 'true' || deployment.data?.beta === true;
   const overview = useLoad<Overview>(allowed ? '/api/admin/overview' : null);
   const carriers = useLoad<{ carriers: Carrier[] }>(
     allowed ? '/api/admin/carriers?pageSize=1' : null,
@@ -201,7 +203,7 @@ export default function AdminPage() {
                             <select
                               aria-label={'Plan de ' + t.name}
                               value={t.plan}
-                              disabled={busy}
+                              disabled={busy || isBeta}
                               onChange={(e) =>
                                 mutate('/api/admin/tenants/' + t.id + '/subscription', {
                                   plan: e.target.value,
@@ -253,7 +255,11 @@ export default function AdminPage() {
                     <p className="muted">
                       Capacidades: {p.features.join(', ') || 'Gestión básica'}
                     </p>
-                    <button className="button secondary" onClick={() => setModal(p)}>
+                    <button
+                      className="button secondary"
+                      disabled={isBeta}
+                      onClick={() => setModal(p)}
+                    >
                       Configurar plan
                     </button>
                   </article>

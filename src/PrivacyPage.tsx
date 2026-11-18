@@ -5,6 +5,9 @@ import { useAuth } from './context';
 import { api, json, formatDate } from './lib/api';
 
 export interface LegalConfig {
+  production?: boolean;
+  emailProvider?: 'resend' | 'brevo';
+  legalVersion?: string;
   operator: {
     name?: string;
     ruc?: string;
@@ -344,6 +347,7 @@ export default function PrivacyPage() {
 
 export function PrivacyRequestPage() {
   const { slug } = useParams();
+  const productionBuild = import.meta.env.VITE_PRODUCTION_APP === 'true';
   const business = useLoad<{ tenant: { name: string } }>(
     '/api/public/' + encodeURIComponent(slug || ''),
   );
@@ -353,6 +357,17 @@ export function PrivacyRequestPage() {
   const [result, setResult] = useState<{ reference: string; message: string } | null>(null);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (
+      !legal.data ||
+      legal.error ||
+      ((productionBuild || legal.data.production) &&
+        (!legal.data.production || !legal.data.configured))
+    ) {
+      setError(
+        'El aviso y el canal de atención no están disponibles. Intenta nuevamente antes de enviar tus datos.',
+      );
+      return;
+    }
     setBusy(true);
     setError('');
     const values = Object.fromEntries(new FormData(event.currentTarget));
@@ -384,10 +399,18 @@ export function PrivacyRequestPage() {
       </div>
       <section className="public-card">
         <h1>Solicitud sobre tus datos</h1>
-        {business.loading ? (
+        {business.loading || legal.loading ? (
           <Spinner />
         ) : !business.data ? (
           <Notice kind="error">{business.error || 'El negocio no está disponible.'}</Notice>
+        ) : legal.error ||
+          !legal.data ||
+          ((productionBuild || legal.data.production) &&
+            (!legal.data.production || !legal.data.configured)) ? (
+          <Notice kind="error">
+            El aviso y el canal de atención todavía no están disponibles. No envíes información
+            personal hasta que el negocio confirme el canal habilitado.
+          </Notice>
         ) : (
           <>
             <p className="public-description">

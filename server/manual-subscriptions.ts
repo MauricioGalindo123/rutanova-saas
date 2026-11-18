@@ -9,6 +9,7 @@ import {
   subscriptionNotice,
 } from '../shared/manual-subscriptions.ts';
 import type { ManualRequest, ManualPeriod } from '../shared/manual-subscriptions.ts';
+import { production, productionPilot } from './production-policy.ts';
 
 type Actor = {
   user: { id: string; role: string };
@@ -381,7 +382,18 @@ export function registerManualSubscriptions(app: Hono<AppEnvironment>, guards: G
     };
   app.get(
     '/api/billing',
-    route(false, (s) => s.overview()),
+    route(false, async (s, c) => ({
+      ...(await s.overview()),
+      ...(production(c.env)
+        ? {
+            production: {
+              beta: true,
+              paymentsEnabled: false,
+              pilot: await productionPilot(c.env, c.get('principal').tenant.id),
+            },
+          }
+        : {}),
+    })),
   );
   app.post(
     '/api/billing/requests',
