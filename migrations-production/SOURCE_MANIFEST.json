@@ -30,32 +30,32 @@
     {
       "source": "migrations/0004_fulfillment.sql",
       "production": "migrations-production/0004_fulfillment.sql",
-      "sourceSha256": "b9af1d9d848d8faf65db4f8656bcc86636c115bb608960c69339f319b480677d",
-      "productionSha256": "b9af1d9d848d8faf65db4f8656bcc86636c115bb608960c69339f319b480677d",
+      "sourceSha256": "507e575cad6986a0a8b97824f9fa6c3ef905f2c55cfaf8b5f10ff0ee76cf7496",
+      "productionSha256": "507e575cad6986a0a8b97824f9fa6c3ef905f2c55cfaf8b5f10ff0ee76cf7496",
       "byteIdentical": true,
       "difference": null
     },
     {
       "source": "migrations/0005_hardening.sql",
       "production": "migrations-production/0005_hardening.sql",
-      "sourceSha256": "698d23491e9df4ce5ccc7135702c60ee6781013eef8307c66969b7aa19122b28",
-      "productionSha256": "698d23491e9df4ce5ccc7135702c60ee6781013eef8307c66969b7aa19122b28",
+      "sourceSha256": "d266cf9f61c92623a43ae06c7428b91d447bb6401886164f638705a4e7a35ee7",
+      "productionSha256": "d266cf9f61c92623a43ae06c7428b91d447bb6401886164f638705a4e7a35ee7",
       "byteIdentical": true,
       "difference": null
     },
     {
       "source": "migrations/0006_operations.sql",
       "production": "migrations-production/0006_operations.sql",
-      "sourceSha256": "19e3e527c043519be072e14341b63a947fb83a1a12722871fd1a5eaf186a2013",
-      "productionSha256": "19e3e527c043519be072e14341b63a947fb83a1a12722871fd1a5eaf186a2013",
+      "sourceSha256": "25f734e925ad7d270e96d05d15664622a49c0d638e1aa15a09b08dcbf9651627",
+      "productionSha256": "25f734e925ad7d270e96d05d15664622a49c0d638e1aa15a09b08dcbf9651627",
       "byteIdentical": true,
       "difference": null
     },
     {
       "source": "migrations/0007_logistics_catalog.sql",
       "production": "migrations-production/0007_logistics_catalog.sql",
-      "sourceSha256": "c44a9e74ddbe3fab62116a046285ece416bdcabf7981051cb32308b65049b4ee",
-      "productionSha256": "c44a9e74ddbe3fab62116a046285ece416bdcabf7981051cb32308b65049b4ee",
+      "sourceSha256": "f7e6a245b81e467ee5084b95b0bc087a9baeae9d3f5e6653e9546a4bc8fe62db",
+      "productionSha256": "f7e6a245b81e467ee5084b95b0bc087a9baeae9d3f5e6653e9546a4bc8fe62db",
       "byteIdentical": true,
       "difference": null
     },
@@ -86,16 +86,16 @@
     {
       "source": "migrations/0011_operations.sql",
       "production": "migrations-production/0011_operations.sql",
-      "sourceSha256": "2dcb531581e9e2d053f6538d61fe1f079af9d446b66c67df237f71e6783b164a",
-      "productionSha256": "2dcb531581e9e2d053f6538d61fe1f079af9d446b66c67df237f71e6783b164a",
+      "sourceSha256": "6acf218b390dc08a87c3ea0ab47131c671b1d68438baede364bd722c99d1588a",
+      "productionSha256": "6acf218b390dc08a87c3ea0ab47131c671b1d68438baede364bd722c99d1588a",
       "byteIdentical": true,
       "difference": null
     },
     {
       "source": "migrations/0012_agency_workbook.sql",
       "production": "migrations-production/0012_agency_workbook.sql",
-      "sourceSha256": "a2d4a977f7b71e2342e28f5c5e34d6d131888c8dbdf7d2c15de7c6db4531993f",
-      "productionSha256": "a2d4a977f7b71e2342e28f5c5e34d6d131888c8dbdf7d2c15de7c6db4531993f",
+      "sourceSha256": "f10d1bca0de8b7b00074a3213778a06b1c9fa420b0ccea57338043d4a9a7e917",
+      "productionSha256": "f10d1bca0de8b7b00074a3213778a06b1c9fa420b0ccea57338043d4a9a7e917",
       "byteIdentical": true,
       "difference": null
     },
@@ -123,5 +123,6 @@
       "byteIdentical": false,
       "difference": "Free pilot grants only; no payment, price change, users or imported data"
     }
-  ]
+  ],
+  "hashFormat": "sha256-git-lf-v1"
 }

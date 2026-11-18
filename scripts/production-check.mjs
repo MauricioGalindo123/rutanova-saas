@@ -58,7 +58,9 @@ const variableNames = new Set([
   'LEGAL_OPERATOR_RUC',
   'LEGAL_CONTACT_URL',
 ]);
-const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
+// Git stores these text migrations with LF; pin that representation on Windows and Linux.
+const sqlBytes = (bytes) => Buffer.from(bytes.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
+const sha = (bytes) => createHash('sha256').update(sqlBytes(bytes)).digest('hex');
 const uuid = (value) =>
   typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
 
@@ -176,6 +178,7 @@ export function inspectProductionMigrations({
   const manifest = JSON.parse(readFileSync(join(directory, 'SOURCE_MANIFEST.json'), 'utf8'));
   if (
     manifest.version !== 1 ||
+    manifest.hashFormat !== 'sha256-git-lf-v1' ||
     manifest.purpose !== PRODUCTION_TARGET.purpose ||
     manifest.entries?.length !== 15
   )
@@ -202,7 +205,10 @@ export function inspectProductionMigrations({
         continue;
       }
       const source = readFileSync(join(root, entry.source));
-      if (sha(source) !== entry.sourceSha256 || (entry.byteIdentical && !source.equals(bytes)))
+      if (
+        sha(source) !== entry.sourceSha256 ||
+        (entry.byteIdentical && !sqlBytes(source).equals(sqlBytes(bytes)))
+      )
         errors.push('PRODUCTION_SOURCE_SCHEMA_DRIFT');
       if (!entry.byteIdentical && sourceName !== '0002_demo.sql')
         errors.push('PRODUCTION_UNREVIEWED_SCHEMA_CHANGE');

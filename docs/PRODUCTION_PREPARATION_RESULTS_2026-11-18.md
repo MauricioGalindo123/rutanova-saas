@@ -36,7 +36,7 @@ Las 760 permanecen inactivas históricas, con origen y metadatos; la candidatura
 ## Pruebas y límites de la evidencia
 
 - Suite Node completa: **357 aprobadas, 0 fallos, 0 omitidas**, incluidas 57 integraciones del Worker real con D1 local.
-- Se añadieron después dos regresiones del gate/CSP y configuración de remitente; ambas aprobaron en el grupo de siete pruebas de política/runtime. El árbol actual tiene **359 pruebas verificadas**; el próximo CI debe ejecutar nuevamente todas juntas sobre el commit publicado.
+- Se añadieron después tres regresiones: gate/CSP, remitente y portabilidad Windows/Linux del manifiesto SQL. Las 28 pruebas de producción aprobaron juntas tras esa corrección. El árbol actual tiene **360 pruebas verificadas**; el próximo CI debe ejecutar nuevamente todas juntas sobre el commit publicado.
 - Runtime productivo compilado real y SQLite independiente: dos negocios sintéticos, verificación y recuperación con tokens reales del código y proveedores interceptados, cookies Secure, funciones de Empresa a precio cero, delivery con costo oculto, aislamiento, vencimiento y bloqueo de pagos. Los mensajes no salieron a Internet y Turnstile se simuló en este ensayo.
 - Cinco builds: aplicación, staging, landing, demo y producción; typecheck y empaquetados `--dry-run` aprobados. Se repitió el build final de producción con Brevo seleccionado. Ningún comando de build publica recursos.
 - Diez recorridos existentes de navegador aprobados: general, logística, Turnstile simulado, delivery sin importes, CSV, logística directa sintética, formulario simplificado, cobertura nacional, operaciones y Excel.
@@ -48,7 +48,7 @@ No se han realizado HTTPS, correo ni Turnstile reales de `rutanova-app`: el Work
 
 ## Migraciones y recuperación
 
-Se preparan `0001`–`0015` en `migrations-production` con manifiesto SHA-256. `0001` y `0003`–`0013` conservan el SQL original. `0002` sólo referencia planes/transportistas y omite los datos DEMO. `0014` fija el propósito de la nueva D1. `0015` agrega pilotos y un trigger que bloquea nuevas solicitudes si el piloto no está vigente, incluso ante carreras.
+Se preparan `0001`–`0015` en `migrations-production` con manifiesto SHA-256 de la representación Git LF. La nueva regresión comprueba CRLF de Windows y LF de Linux; cambiar instrucciones SQL sigue invalidando el manifiesto. `0001` y `0003`–`0013` conservan el SQL original. `0002` sólo referencia planes/transportistas y omite los datos DEMO. `0014` fija el propósito de la nueva D1. `0015` agrega pilotos y un trigger que bloquea nuevas solicitudes si el piloto no está vigente, incluso ante carreras.
 
 `0004` reconstruye la tabla de envíos conservando datos; `0011` incorpora triggers y recordatorios. Sólo se aplicarían inicialmente a una D1 nueva, con respaldo previo restaurado y autorización específica. Cron y trabajo automático de recordatorios siguen apagados.
 

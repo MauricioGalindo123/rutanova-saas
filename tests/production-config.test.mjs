@@ -51,6 +51,22 @@ test('producción prepara únicamente rutanova-app y una D1 nueva, con publicaci
   }
 });
 
+test('huellas SQL usan el mismo contenido Git LF en Windows y Linux sin permitir cambios SQL', () => {
+  mkdirSync(join(root, '.test-state'), { recursive: true });
+  const directory = mkdtempSync(join(root, '.test-state', 'production-line-endings-'));
+  cpSync(join(root, 'migrations-production'), directory, { recursive: true });
+  const manifest = JSON.parse(readFileSync(join(directory, 'SOURCE_MANIFEST.json'), 'utf8'));
+  assert.equal(manifest.hashFormat, 'sha256-git-lf-v1');
+  for (const entry of manifest.entries) {
+    const path = join(directory, entry.production.split('/').at(-1));
+    writeFileSync(path, readFileSync(path, 'utf8').replace(/\r?\n/g, '\r\n'));
+  }
+  assert.equal(inspectProductionMigrations({ directory }).safe, true);
+  const path = join(directory, '0015_free_beta_pilots.sql');
+  writeFileSync(path, readFileSync(path, 'utf8').replace('production_pilots', 'altered_pilots'));
+  assert.equal(inspectProductionMigrations({ directory }).safe, false);
+});
+
 test('guard de producción rechaza recursos ajenos, servicios adicionales, secretos públicos y apertura anticipada', () => {
   const changes = [
     (c) => (c.account_id = '55dfd9d16af8272ce9a973331b648c83'),
