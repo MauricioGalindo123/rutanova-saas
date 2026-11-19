@@ -54,7 +54,10 @@
     "production:workbook:plan": "node scripts/production-workbook-plan.mjs",
     "production:secrets:check": "node scripts/production-secrets-check.mjs",
     "production:brevo:check": "node --use-system-ca scripts/brevo-production-check.mjs",
-    "production:brevo:auth-dry": "node scripts/brevo-auth-check.mjs --dry-auth-test"
+    "production:brevo:auth-dry": "node scripts/brevo-auth-check.mjs --dry-auth-test",
+    "production:access:prepare": "node scripts/production-access-prepare.mjs",
+    "production:legal:prepare": "node scripts/production-legal-review.mjs",
+    "test:browser:access": "node scripts/browser-access-verification-check.mjs"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.14",

@@ -37,6 +37,7 @@ const PrivacyRequestPage = lazy(() =>
   import('./PrivacyPage').then((module) => ({ default: module.PrivacyRequestPage })),
 );
 const LegalPage = lazy(() => import('./LegalPage'));
+const AccessCheckPage = lazy(() => import('./AccessCheckPage'));
 export default function App() {
   const location = useLocation();
   useEffect(() => {
@@ -51,6 +52,7 @@ export default function App() {
         <Route path="/recuperar" element={<AuthPage mode="forgot" />} />
         <Route path="/restablecer" element={<AuthPage mode="reset" />} />
         <Route path="/verificar-correo" element={<EmailVerificationPage />} />
+        <Route path="/comprobacion" element={<AccessCheckPage />} />
         <Route path="/form/:slug" element={<PublicForm />} />
         <Route path="/form/:slug/privacidad" element={<PrivacyRequestPage />} />
         <Route path="/legal/:document" element={<LegalPage />} />

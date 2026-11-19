@@ -8,6 +8,12 @@ import {
   pilotProvisioning,
 } from './production-policy.ts';
 import { verifyTurnstile } from './turnstile.ts';
+import {
+  verificationMode,
+  verificationRequestAllowed,
+  verificationEmailAllowed,
+  verificationTokenAllowed,
+} from './production-verification.ts';
 import { registerProductionRoutes } from './production-routes.ts';
 import {
   reserveAuthMail,
@@ -125,6 +131,14 @@ app.use('/api/*', async (c, next) => {
   if (!production(c.env)) return next();
   if (!productionReady(c.env))
     return c.json({ error: 'La beta todavía no está habilitada.', code: 'PRODUCTION_CLOSED' }, 503);
+  if (verificationMode(c.env) && !verificationRequestAllowed(c.req.raw))
+    return c.json(
+      {
+        error: 'Sólo están habilitadas las comprobaciones de acceso.',
+        code: 'PRODUCTION_VERIFICATION_ONLY',
+      },
+      503,
+    );
   if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && c.req.method !== 'OPTIONS') {
     const path = new URL(c.req.url).pathname;
     if (
@@ -174,7 +188,8 @@ app.get('/api/production/status', (c) =>
   c.json(
     production(c.env)
       ? {
-          beta: true,
+          beta: !verificationMode(c.env),
+          verification: verificationMode(c.env),
           paymentsEnabled: false,
           supportEmail: 'rutanovasaas@gmail.com',
           turnstileSiteKey: c.env.TURNSTILE_SITE_KEY,
@@ -461,6 +476,42 @@ app.on(['GET', 'POST'], '/api/auth/*', async (c) => {
   const path = c.req.path.slice('/api/auth'.length);
   if (!authPaths.has(path) && !path.startsWith('/reset-password/'))
     fail(404, 'Ruta de autenticación no disponible.');
+  if (verificationMode(c.env) && path !== '/sign-out') {
+    const reject = () =>
+      fail(
+        403,
+        'Esta cuenta no está autorizada para la comprobación.',
+        'VERIFICATION_ACCESS_REQUIRED',
+      );
+    const raw =
+      c.req.method === 'POST'
+        ? await c.req.raw
+            .clone()
+            .json()
+            .catch(() => null)
+        : null;
+    const data =
+      raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+    if (
+      ['/sign-in/email', '/send-verification-email', '/request-password-reset'].includes(path) &&
+      !verificationEmailAllowed(c.env, data.email)
+    )
+      reject();
+    if (path === '/verify-email' && !verificationTokenAllowed(c.env, c.req.query('token')))
+      reject();
+    if (path === '/reset-password' || path.startsWith('/reset-password/')) {
+      const token = path.startsWith('/reset-password/')
+        ? path.slice('/reset-password/'.length)
+        : data.token || c.req.query('token');
+      if (typeof token !== 'string' || !token || token.length > 512) reject();
+      const target = await c.env.DB.prepare(
+        'SELECT u.email FROM verification v JOIN user u ON u.id=v.value WHERE v.identifier=?',
+      )
+        .bind('reset-password:' + token)
+        .first<{ email: string }>();
+      if (!target || !verificationEmailAllowed(c.env, target.email)) reject();
+    }
+  }
   if (restrictedStaging(c.env) && path !== '/sign-out') {
     const reject = () =>
       fail(403, 'Entorno de pruebas restringido al operador.', 'STAGING_ACCESS_RESTRICTED');

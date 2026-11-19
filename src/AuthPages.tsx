@@ -13,11 +13,13 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
   const [verificationEmail, setVerificationEmail] = useState('');
   const [productionStatus, setProductionStatus] = useState<{
     beta?: boolean;
+    verification?: boolean;
     turnstileSiteKey?: string;
     pilotDays?: number;
   }>({ beta: import.meta.env.VITE_PRODUCTION_APP === 'true' });
   const [challenge, setChallenge] = useState('');
   const [challengeAttempt, setChallengeAttempt] = useState(0);
+  const challengeRequired = Boolean(productionStatus.beta || productionStatus.verification);
   useEffect(() => {
     if (mode !== 'register') return;
     let alive = true;
@@ -58,7 +60,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
           body: json({
             ...d,
             termsAccepted: d.termsAccepted === 'on',
-            ...(productionStatus.beta ? { turnstileToken: challenge } : {}),
+            ...(challengeRequired ? { turnstileToken: challenge } : {}),
           }),
         });
         navigate(
@@ -72,11 +74,20 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
           body: json({ email: d.email, password: d.password }),
         });
         await refresh();
+        const phase = await api<{ verification?: boolean }>('/api/production/status').catch(
+          () => null,
+        );
+        if (!phase && import.meta.env.VITE_PRODUCTION_APP === 'true')
+          throw new Error('No se pudo comprobar el acceso. Intenta iniciar sesión nuevamente.');
         const target = location.state?.returnTo;
         navigate(
-          typeof target === 'string' && /^\/app(?:\/|\?|$)/.test(target) && !target.includes('\\')
-            ? target
-            : '/app',
+          phase?.verification
+            ? '/comprobacion'
+            : typeof target === 'string' &&
+                /^\/app(?:\/|\?|$)/.test(target) &&
+                !target.includes('\\')
+              ? target
+              : '/app',
           { replace: true },
         );
       } else if (mode === 'forgot') {
@@ -96,7 +107,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
       }
     } catch (e) {
       setError((e as Error).message);
-      if (mode === 'register' && productionStatus.beta) {
+      if (mode === 'register' && challengeRequired) {
         setChallenge('');
         setChallengeAttempt((value) => value + 1);
       }
@@ -163,9 +174,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
           <h1>{title}</h1>
           <p>
             {mode === 'register'
-              ? productionStatus.beta
-                ? `Piloto gratuito de ${productionStatus.pilotDays || 14} días, disponible por invitación y sin cobros.`
-                : 'Empieza con el plan gratuito, sin tarjeta.'
+              ? productionStatus.verification
+                ? 'Prueba de acceso disponible sólo para cuentas autorizadas. El registro general permanece cerrado.'
+                : productionStatus.beta
+                  ? `Piloto gratuito de ${productionStatus.pilotDays || 14} días, disponible por invitación y sin cobros.`
+                  : 'Empieza con el plan gratuito, sin tarjeta.'
               : mode === 'login'
                 ? 'Ingresa a tu cuenta y sigue avanzando.'
                 : 'Te ayudamos a volver a tu espacio de trabajo.'}
@@ -294,30 +307,28 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
                       <Link to="/legal/privacidad" target="_blank">
                         política de privacidad
                       </Link>
-                      {productionStatus.beta
+                      {challengeRequired
                         ? '.'
                         : ', identificados como borradores pendientes de revisión legal.'}
                     </span>
                   </label>
                 </>
               )}
-              {mode === 'register' &&
-                productionStatus.beta &&
-                productionStatus.turnstileSiteKey && (
-                  <TurnstileChallenge
-                    key={challengeAttempt}
-                    siteKey={productionStatus.turnstileSiteKey}
-                    action="registration"
-                    onToken={setChallenge}
-                  />
-                )}
+              {mode === 'register' && challengeRequired && productionStatus.turnstileSiteKey && (
+                <TurnstileChallenge
+                  key={challengeAttempt}
+                  siteKey={productionStatus.turnstileSiteKey}
+                  action="registration"
+                  onToken={setChallenge}
+                />
+              )}
               {mode === 'login' && (
                 <Link className="forgot-link" to="/recuperar">
                   Olvidé mi contraseña
                 </Link>
               )}
               <button
-                disabled={busy || (mode === 'register' && productionStatus.beta && !challenge)}
+                disabled={busy || (mode === 'register' && challengeRequired && !challenge)}
                 className="button full"
                 type="submit"
               >

@@ -123,7 +123,7 @@ export function inspectProductionConfig(config, { release = false, expectedDatab
   )
     errors.push('PRODUCTION_ORIGIN');
   if (
-    !['locked', 'beta'].includes(vars.PRODUCTION_RELEASE_MODE) ||
+    !['locked', 'verification', 'beta'].includes(vars.PRODUCTION_RELEASE_MODE) ||
     (!release && vars.PRODUCTION_RELEASE_MODE !== 'locked')
   )
     errors.push('PRODUCTION_RELEASE_GATE');
@@ -135,7 +135,7 @@ export function inspectProductionConfig(config, { release = false, expectedDatab
   )
     errors.push('PRODUCTION_APPROVAL_FLAGS');
   if (
-    vars.PRODUCTION_RELEASE_MODE === 'beta' &&
+    vars.PRODUCTION_RELEASE_MODE !== 'locked' &&
     (vars.PRODUCTION_LEGAL_APPROVED !== 'true' || vars.PRODUCTION_EMAIL_APPROVED !== 'true')
   )
     errors.push('PRODUCTION_BETA_NOT_APPROVED');
@@ -149,7 +149,7 @@ export function inspectProductionConfig(config, { release = false, expectedDatab
   if (
     typeof vars.PRODUCTION_LEGAL_VERSION !== 'string' ||
     (!release && vars.PRODUCTION_LEGAL_VERSION !== '') ||
-    (vars.PRODUCTION_RELEASE_MODE === 'beta' && !vars.PRODUCTION_LEGAL_VERSION.trim())
+    (vars.PRODUCTION_RELEASE_MODE !== 'locked' && !vars.PRODUCTION_LEGAL_VERSION.trim())
   )
     errors.push('PRODUCTION_LEGAL_VERSION');
   if (

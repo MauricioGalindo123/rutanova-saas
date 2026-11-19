@@ -4,6 +4,7 @@ import {
   PRODUCTION_ORIGIN,
 } from './production-policy.ts';
 import type { Env } from './types.ts';
+import { verificationMode, verificationRequestAllowed } from './production-verification.ts';
 
 function locked(request: Request) {
   const api = new URL(request.url).pathname.startsWith('/api/');
@@ -41,6 +42,18 @@ export async function productionFetch(
   )
     return locked(request);
   const url = new URL(request.url);
+  if (verificationMode(env)) {
+    if (url.pathname === '/' && ['GET', 'HEAD'].includes(request.method))
+      return new Response(null, {
+        status: 303,
+        headers: {
+          Location: '/login',
+          'Cache-Control': 'no-store',
+          'X-Robots-Tag': 'noindex, nofollow',
+        },
+      });
+    if (!verificationRequestAllowed(request)) return locked(request);
+  }
   const respond = async (input: Request) => {
     const response = await next(input, env, context);
     const headers = new Headers(response.headers);
@@ -77,7 +90,7 @@ export async function productionFetch(
     !['/favicon.svg', '/rutanova-mapa-integrado.webp'].includes(url.pathname)
   ) {
     if (
-      !/^\/(?:$|login$|registro$|recuperar$|restablecer$|verificar-correo$|app(?:\/[^.]*)?$|form\/[a-z0-9-]+$|legal\/(?:privacidad|terminos|tratamiento)$)/.test(
+      !/^\/(?:$|login$|registro$|recuperar$|restablecer$|verificar-correo$|comprobacion$|app(?:\/[^.]*)?$|form\/[a-z0-9-]+$|legal\/(?:privacidad|terminos|tratamiento)$)/.test(
         url.pathname,
       )
     )

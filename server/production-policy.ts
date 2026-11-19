@@ -28,7 +28,8 @@ export function pilotDays(env: Pick<Env, 'PRODUCTION_PILOT_DAYS'>) {
   return days;
 }
 export function productionReady(env: Env) {
-  if (!production(env) || env.PRODUCTION_RELEASE_MODE !== 'beta') return false;
+  if (!production(env) || !['verification', 'beta'].includes(env.PRODUCTION_RELEASE_MODE || ''))
+    return false;
   try {
     const provider = env.EMAIL_PROVIDER || 'resend';
     const expectedUrl =
@@ -102,6 +103,7 @@ export async function productionEmailAdmitted(env: Env, email: string) {
   if (!production(env)) return true;
   const normalized = email.trim().toLowerCase();
   if (betaEmails(env).includes(normalized)) return true;
+  if (env.PRODUCTION_RELEASE_MODE === 'verification') return false;
   return Boolean(
     await env.DB.prepare(
       'SELECT m.id FROM user u JOIN memberships m ON m.user_id=u.id JOIN production_pilots p ON p.tenant_id=m.tenant_id WHERE u.email=? AND m.active=1 AND p.active=1 AND p.starts_at<=? AND p.ends_at>? LIMIT 1',

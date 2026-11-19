@@ -1,6 +1,7 @@
 import { readReminders } from '../shared/operations.ts';
 import { effectiveManualSubscription } from './manual-subscriptions';
 import { production, productionPilot } from './production-policy.ts';
+import { verificationMode, verificationEmailAllowed } from './production-verification.ts';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
@@ -122,6 +123,12 @@ export async function principal(c: AppContext): Promise<Principal> {
   if (cached) return cached;
   const authSession = await createAuth(c.env).api.getSession({ headers: c.req.raw.headers });
   if (!authSession) fail(401, 'Inicia sesión para continuar.');
+  if (verificationMode(c.env) && !verificationEmailAllowed(c.env, authSession.user.email))
+    fail(
+      403,
+      'Esta cuenta no está autorizada para la comprobación.',
+      'VERIFICATION_ACCESS_REQUIRED',
+    );
   if (!stagingEmailAllowed(c.env, authSession.user.email))
     fail(403, 'Entorno de pruebas restringido al operador.', 'STAGING_ACCESS_RESTRICTED');
   if (!authSession.user.emailVerified)
