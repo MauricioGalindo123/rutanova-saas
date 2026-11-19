@@ -18,7 +18,7 @@
     {
       "binding": "DB",
       "database_name": "rutanova-prod-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "4fac7878-7ac7-4d63-bda7-37118f4188de",
       "migrations_dir": "migrations-production"
     }
   ],

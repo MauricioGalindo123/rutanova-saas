@@ -52,7 +52,9 @@
     "build:production": "npm run typecheck && node scripts/build-production.mjs && wrangler deploy --config wrangler.production.json --dry-run --outdir dist-worker-production",
     "test:browser:production": "node scripts/browser-production-beta-check.mjs",
     "production:workbook:plan": "node scripts/production-workbook-plan.mjs",
-    "production:secrets:check": "node scripts/production-secrets-check.mjs"
+    "production:secrets:check": "node scripts/production-secrets-check.mjs",
+    "production:brevo:check": "node --use-system-ca scripts/brevo-production-check.mjs",
+    "production:brevo:auth-dry": "node scripts/brevo-auth-check.mjs --dry-auth-test"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.14",

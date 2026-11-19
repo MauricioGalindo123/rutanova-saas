@@ -1,6 +1,7 @@
 import type { Env } from './types';
 import { production, productionReady, productionEmailAdmitted } from './production-policy.ts';
 import { restrictedStaging, allowedStagingEmail, stagingEmailAllowed } from './staging-access.ts';
+import { sendAuthMailTransport } from './email-transport.ts';
 export const loopback = (host: string) => ['localhost', '127.0.0.1', '[::1]'].includes(host);
 export function validateEnvironment(env: Env, requestUrl?: string) {
   if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.trim().length < 32)
@@ -80,33 +81,7 @@ export async function sendAuthMail(
   )
     throw new Error('PRODUCTION_EMAIL_NOT_AUTHORIZED');
   if (env.EMAIL_API_URL && env.EMAIL_API_TOKEN && env.EMAIL_FROM) {
-    const response = await fetch(env.EMAIL_API_URL, {
-      method: 'POST',
-      headers: {
-        ...(env.EMAIL_PROVIDER === 'brevo'
-          ? { 'api-key': env.EMAIL_API_TOKEN }
-          : { Authorization: `Bearer ${env.EMAIL_API_TOKEN}` }),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(
-        env.EMAIL_PROVIDER === 'brevo'
-          ? {
-              sender: { name: 'RutaNova', email: env.EMAIL_FROM },
-              to: [{ email: recipient }],
-              subject,
-              textContent: `${subject}. Este enlace es personal y vence: ${url}`,
-              replyTo: { email: 'rutanovasaas@gmail.com', name: 'RutaNova' },
-            }
-          : {
-              from: env.EMAIL_FROM,
-              to: recipient,
-              subject,
-              text: `${subject}. Este enlace es personal y vence: ${url}`,
-            },
-      ),
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!response.ok) throw new Error('EMAIL_DELIVERY_FAILED');
+    await sendAuthMailTransport(env, recipient, url, subject);
     return;
   }
   if (
