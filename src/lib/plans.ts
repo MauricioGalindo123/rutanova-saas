@@ -2,13 +2,14 @@ export interface CommercialPlan {
   id: string;
   name: string;
   price: number;
+  annualPriceCents?: number | null;
   monthlyLimit: number;
   maxUsers: number;
   features: string[];
 }
 const featureNames: Record<string, string> = {
   labels: 'Etiquetas internas PDF',
-  exports: 'Exportación CSV',
+  exports: 'Exportación CSV y Excel',
   statistics: 'Estadísticas de tus envíos',
   collaborators: 'Permisos de colaboradores',
 };

@@ -13,14 +13,19 @@ import {
   manualReviewSchema,
   subscriptionNotice,
 } from '../shared/manual-subscriptions.ts';
+import { addCalendarMonths } from '../shared/commercial-billing.ts';
 
-function fixture() {
+function fixture(commercial = true) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(readFileSync(new URL('../migrations/0001_schema.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0002_demo.sql', import.meta.url), 'utf8'));
   sqlite.exec(
     readFileSync(new URL('../migrations/0013_manual_subscriptions.sql', import.meta.url), 'utf8'),
   );
+  if (commercial)
+    sqlite.exec(
+      readFileSync(new URL('../migrations/0016_commercial_billing.sql', import.meta.url), 'utf8'),
+    );
   for (const [id, role] of [
     ['owner-a', 'user'],
     ['owner-b', 'user'],
@@ -113,14 +118,14 @@ const period = (offset = 0) => {
 };
 async function requestAndReport(f, service = f.owner, reference = 'OPERACION-12345') {
   const request = await service.request({ planId: 'pro', months: 1 }, key());
-  await service.report(request.id, { method: 'yape', reference, amountCents: 3900 });
+  await service.report(request.id, { method: 'yape', reference, amountCents: 4500 });
   return request;
 }
 test('solicitud toma precio del servidor y reporte de Yape nunca activa el plan', async () => {
   const f = fixture();
   try {
     const request = await requestAndReport(f);
-    assert.equal(request.amount_cents, 3900);
+    assert.equal(request.amount_cents, 4500);
     assert.equal(
       f.sqlite.prepare('SELECT plan_id FROM subscriptions WHERE tenant_id=?').get('a').plan_id,
       'gratis',
@@ -141,12 +146,177 @@ test('solicitud toma precio del servidor y reporte de Yape nunca activa el plan'
     f.sqlite.close();
   }
 });
+
+test('cotizaciones anuales usan precio total aprobado, snapshot estable y no habilitan acceso', async () => {
+  const f = fixture();
+  try {
+    const idempotency = key();
+    const pro = await f.owner.request({ planId: 'pro', billingCycle: 'annual' }, idempotency);
+    const empresa = await f.other.request({ planId: 'empresa', billingCycle: 'annual' }, key());
+    assert.equal(pro.amount_cents, 46500);
+    assert.equal(empresa.amount_cents, 79000);
+    assert.equal(empresa.unit_price_cents, 79000);
+    assert.equal(empresa.months, 1);
+    assert.equal(empresa.duration_months, 12);
+    f.sqlite.exec("UPDATE plans SET annual_price_cents=50000 WHERE id='pro'");
+    assert.equal(
+      (await f.owner.request({ planId: 'pro', billingCycle: 'annual' }, idempotency)).amount_cents,
+      46500,
+    );
+    await assert.rejects(f.owner.request({ planId: 'pro', billingCycle: 'monthly' }, idempotency), {
+      status: 409,
+    });
+    assert.equal(
+      f.sqlite.prepare("SELECT plan_id FROM subscriptions WHERE tenant_id='a'").get().plan_id,
+      'gratis',
+    );
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM manual_subscription_periods').get().n, 0);
+    assert.throws(
+      () =>
+        f.sqlite
+          .prepare('UPDATE manual_plan_requests SET duration_months=1 WHERE id=?')
+          .run(empresa.id),
+      /MANUAL_SNAPSHOT_IMMUTABLE/,
+    );
+  } finally {
+    f.sqlite.close();
+  }
+});
+
+test('aprobación comercial calcula vigencia calendario y renovación contigua sin duplicar períodos', async () => {
+  const f = fixture();
+  try {
+    const first = await f.owner.request({ planId: 'pro', billingCycle: 'monthly' }, key());
+    await f.owner.report(first.id, {
+      method: 'yape',
+      reference: 'NUEVO-MENSUAL-1',
+      amountCents: 4500,
+    });
+    const approval = {
+      decision: 'approve',
+      confirmedExternally: true,
+      note: 'Ingreso verificado externamente',
+    };
+    const before = new Date().toISOString();
+    await f.admin.review(first.id, approval);
+    const p1 = f.sqlite
+      .prepare('SELECT * FROM manual_subscription_periods WHERE id=?')
+      .get(first.id);
+    assert.ok(p1.starts_at >= before);
+    assert.equal(p1.ends_at, addCalendarMonths(p1.starts_at, 1));
+    assert.equal((await f.admin.review(first.id, approval)).idempotent, true);
+    const next = await f.owner.request({ planId: 'pro', billingCycle: 'annual' }, key());
+    await f.owner.report(next.id, {
+      method: 'transferencia',
+      reference: 'NUEVO-ANUAL-1',
+      amountCents: 46500,
+    });
+    await f.admin.review(next.id, approval);
+    const p2 = f.sqlite
+      .prepare('SELECT * FROM manual_subscription_periods WHERE id=?')
+      .get(next.id);
+    assert.equal(p2.starts_at, p1.ends_at);
+    assert.equal(p2.ends_at, addCalendarMonths(p2.starts_at, 12));
+    assert.equal(
+      f.sqlite.prepare("SELECT monthly_limit FROM plans WHERE id='pro'").get().monthly_limit,
+      500,
+    );
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM manual_subscription_periods').get().n, 2);
+    assert.equal(await effectiveManualSubscription(f.db, 'b'), null);
+    const audit = f.sqlite
+      .prepare("SELECT metadata FROM audit_events WHERE action='billing.approved'")
+      .all()
+      .map((r) => JSON.parse(r.metadata));
+    assert.deepEqual(
+      audit.map((r) => r.months),
+      [1, 12],
+    );
+  } finally {
+    f.sqlite.close();
+  }
+});
+
+test('anual exige confirmación externa, pago exacto y fin calendario, sin permitir autoservicio de aprobación', async () => {
+  const f = fixture();
+  try {
+    const req = await f.owner.request({ planId: 'empresa', billingCycle: 'annual' }, key());
+    await assert.rejects(
+      f.owner.review(req.id, {
+        decision: 'approve',
+        confirmedExternally: true,
+        note: 'Sin permiso',
+      }),
+      { status: 403 },
+    );
+    await f.owner.report(req.id, {
+      method: 'plin',
+      reference: 'ANUAL-VERIFICAR',
+      amountCents: 79000,
+    });
+    await assert.rejects(f.admin.review(req.id, { decision: 'approve', note: 'Sin confirmar' }), {
+      status: 422,
+    });
+    const start = new Date().toISOString();
+    await assert.rejects(
+      f.admin.review(req.id, {
+        decision: 'approve',
+        confirmedExternally: true,
+        note: 'Fecha incorrecta',
+        startsAt: start,
+        endsAt: new Date(Date.parse(addCalendarMonths(start, 12)) + 86400000).toISOString(),
+      }),
+      { status: 422 },
+    );
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM manual_subscription_periods').get().n, 0);
+    for (const input of [
+      { planId: 'pro', billingCycle: 'weekly' },
+      { planId: 'pro', billingCycle: 'annual', amountCents: 1 },
+      { planId: 'pro', billingCycle: 'annual', months: 12 },
+    ])
+      await assert.rejects(f.other.request(input, key()), { status: 422 });
+  } finally {
+    f.sqlite.close();
+  }
+});
+
+test('0016 conserva solicitudes históricas, restricciones y precios previamente cotizados', () => {
+  const f = fixture(false);
+  try {
+    f.sqlite
+      .prepare(
+        "INSERT INTO manual_plan_requests(id,tenant_id,requested_by,plan_id,plan_name,unit_price_cents,months,amount_cents,idempotency_key) VALUES('legacy','a','owner-a','pro','Pro',3900,2,7800,'legacy-key-123456')",
+      )
+      .run();
+    const original = {
+      ...f.sqlite.prepare("SELECT * FROM manual_plan_requests WHERE id='legacy'").get(),
+    };
+    const triggers = f.sqlite
+      .prepare("SELECT name,sql FROM sqlite_master WHERE type='trigger' AND name LIKE 'manual_%'")
+      .all();
+    f.sqlite.exec(
+      readFileSync(new URL('../migrations/0016_commercial_billing.sql', import.meta.url), 'utf8'),
+    );
+    const row = f.sqlite.prepare("SELECT * FROM manual_plan_requests WHERE id='legacy'").get();
+    for (const [name, value] of Object.entries(original)) assert.equal(row[name], value);
+    assert.equal(row.billing_cycle, 'legacy');
+    assert.equal(row.duration_months, null);
+    for (const trigger of triggers)
+      assert.equal(
+        f.sqlite.prepare('SELECT sql FROM sqlite_master WHERE name=?').get(trigger.name).sql,
+        trigger.sql,
+      );
+    assert.equal(f.sqlite.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+    assert.equal(f.sqlite.prepare('PRAGMA foreign_key_check').all().length, 0);
+  } finally {
+    f.sqlite.close();
+  }
+});
 test('permisos impiden cobros cross-tenant, colaboradores y autoaprobaciones', async () => {
   const f = fixture();
   try {
     const request = await f.owner.request({ planId: 'pro', months: 1 }, key());
     await assert.rejects(
-      f.other.report(request.id, { method: 'plin', reference: 'OTRA-123', amountCents: 3900 }),
+      f.other.report(request.id, { method: 'plin', reference: 'OTRA-123', amountCents: 4500 }),
       { status: 404 },
     );
     await assert.rejects(f.owner.review(request.id, period()), { status: 403 });
@@ -169,7 +339,7 @@ test('activación requiere superadmin, pago verificado, importe exacto y vigenci
     await f.owner.report(request.id, {
       method: 'transferencia',
       reference: 'BCP-123456',
-      amountCents: 3900,
+      amountCents: 4500,
     });
     const approval = period();
     await f.admin.review(request.id, approval);
@@ -203,12 +373,12 @@ test('idempotencia de solicitud, snapshot estable y una operación no puede acre
     const k = key();
     const first = await f.owner.request({ planId: 'pro', months: 2 }, k);
     f.sqlite.prepare("UPDATE plans SET price=49 WHERE id='pro'").run();
-    assert.equal((await f.owner.request({ planId: 'pro', months: 2 }, k)).amount_cents, 7800);
+    assert.equal((await f.owner.request({ planId: 'pro', months: 2 }, k)).amount_cents, 9000);
     await assert.rejects(f.owner.request({ planId: 'empresa', months: 2 }, k), { status: 409 });
     await f.owner.report(first.id, {
       method: 'yape',
       reference: 'YAPE-MISMA-1',
-      amountCents: 7800,
+      amountCents: 9000,
     });
     const second = await f.other.request({ planId: 'pro', months: 1 }, key());
     await assert.rejects(
@@ -276,7 +446,7 @@ test('validaciones rechazan payloads privilegiados, confirmación ausente e impo
     manualPaymentSchema.safeParse({
       method: 'yape',
       reference: 'ABC123',
-      amountCents: 3900,
+      amountCents: 4500,
       status: 'approved',
     }).success,
     false,
@@ -335,6 +505,50 @@ test('rutas HTTP invocan guards, rechazan acceso admin y aíslan lectura de tena
     f.sqlite.close();
   }
 });
+test('rutas de pago en producción permanecen cerradas hasta modo comercial y bandera explícita', async () => {
+  const f = fixture();
+  const app = new Hono();
+  registerManualSubscriptions(app, {
+    authorize: async () => f.actor('a'),
+    superadmin: async () => f.actor('a', 'superadmin'),
+    body: async (c, schema) => schema.parse(await c.req.json()),
+    rateLimit: async () => {},
+  });
+  try {
+    for (const [mode, enabled] of [
+      ['locked', 'false'],
+      ['verification', 'true'],
+      ['beta', 'true'],
+      ['commercial', 'false'],
+    ]) {
+      const res = await app.request(
+        '/api/billing/requests',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key() },
+          body: JSON.stringify({ planId: 'pro', billingCycle: 'annual' }),
+        },
+        { DB: f.db, PRODUCTION_RELEASE_MODE: mode, PAID_SUBSCRIPTIONS_ENABLED: enabled },
+      );
+      assert.equal(res.status, 403);
+      assert.equal((await res.json()).code, 'PAID_SUBSCRIPTIONS_DISABLED');
+    }
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM manual_plan_requests').get().n, 0);
+    const res = await app.request(
+      '/api/billing/requests',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key() },
+        body: JSON.stringify({ planId: 'pro', billingCycle: 'annual' }),
+      },
+      { DB: f.db, PRODUCTION_RELEASE_MODE: 'commercial', PAID_SUBSCRIPTIONS_ENABLED: 'true' },
+    );
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).amount_cents, 46500);
+  } finally {
+    f.sqlite.close();
+  }
+});
 test('guards SQL impiden aprobación sin superadmin y conservan snapshots e historial', async () => {
   const f = fixture();
   try {
@@ -364,7 +578,7 @@ test('guards SQL impiden aprobación sin superadmin y conservan snapshots e hist
           .run('2099-01-01T00:00:00Z', request.id),
       /MANUAL_PERIOD_IMMUTABLE/,
     );
-    assert.equal((await f.owner.overview()).requests[0].amount_cents, 3900);
+    assert.equal((await f.owner.overview()).requests[0].amount_cents, 4500);
   } finally {
     f.sqlite.close();
   }
@@ -462,13 +676,13 @@ test('reporte interpuesto conserva el primer pago y solo una auditoría', async 
       f.owner.report(request.id, {
         method: 'plin',
         reference: 'PRIMERA-OPERACION',
-        amountCents: 3900,
+        amountCents: 4500,
       });
     await assert.rejects(
       f.owner.report(request.id, {
         method: 'yape',
         reference: 'SEGUNDA-OPERACION',
-        amountCents: 3900,
+        amountCents: 4500,
       }),
       { status: 409 },
     );
@@ -519,7 +733,7 @@ test('fila retirada entre SELECT y batch no comunica ni audita una mutación ine
     f.db.beforeBatch = () =>
       f.sqlite.prepare('DELETE FROM manual_plan_requests WHERE id=?').run(request.id);
     await assert.rejects(
-      f.owner.report(request.id, { method: 'yape', reference: 'SIN-REGISTRO', amountCents: 3900 }),
+      f.owner.report(request.id, { method: 'yape', reference: 'SIN-REGISTRO', amountCents: 4500 }),
       { status: 409 },
     );
     assert.equal(

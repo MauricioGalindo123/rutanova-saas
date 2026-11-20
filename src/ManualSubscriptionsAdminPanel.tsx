@@ -5,6 +5,7 @@ import { api, json, formatDate } from './lib/api';
 import { manualStatusLabels } from '../shared/manual-subscriptions';
 import type { ManualRequest } from '../shared/manual-subscriptions';
 import type { ProductionStatus } from './ProductionPilotNotice';
+import { requestCycleLabel } from '../shared/commercial-billing';
 
 export default function ManualSubscriptionsAdminPanel() {
   const { session } = useAuth();
@@ -212,15 +213,22 @@ function ManualBillingAdmin() {
         setError('Verifica el pago fuera de RutaNova antes de aprobarlo.');
         return;
       }
-      if (!form.get('startsAt') || !form.get('endsAt')) {
+      if (
+        (!selected.billing_cycle || selected.billing_cycle === 'legacy') &&
+        (!form.get('startsAt') || !form.get('endsAt'))
+      ) {
         setError('Indica el inicio y fin de la vigencia.');
         return;
       }
       data = {
         ...data,
         confirmedExternally: true,
-        startsAt: new Date(String(form.get('startsAt'))).toISOString(),
-        endsAt: new Date(String(form.get('endsAt'))).toISOString(),
+        ...(!selected.billing_cycle || selected.billing_cycle === 'legacy'
+          ? {
+              startsAt: new Date(String(form.get('startsAt'))).toISOString(),
+              endsAt: new Date(String(form.get('endsAt'))).toISOString(),
+            }
+          : {}),
       };
     }
     setBusy(true);
@@ -254,7 +262,7 @@ function ManualBillingAdmin() {
           <article key={r.id} className="panel-note">
             <p>
               <strong>{r.tenant_name}</strong> · {r.plan_name} · S/{' '}
-              {(r.amount_cents / 100).toFixed(2)} · {r.months} mes(es)
+              {(r.amount_cents / 100).toFixed(2)} · {requestCycleLabel(r)}
             </p>
             <p>
               {manualStatusLabels[r.status]}
@@ -317,12 +325,23 @@ function ManualBillingAdmin() {
             </Field>
             {selected.status === 'payment_reported' && (
               <>
-                <Field label="Inicio de vigencia (hora de este dispositivo)">
-                  <input type="datetime-local" name="startsAt" />
-                </Field>
-                <Field label="Fin de vigencia (hora de este dispositivo)">
-                  <input type="datetime-local" name="endsAt" />
-                </Field>
+                {selected.billing_cycle && selected.billing_cycle !== 'legacy' ? (
+                  <Notice>
+                    El servidor calculará{' '}
+                    {selected.billing_cycle === 'annual' ? 'doce meses' : 'un mes'} calendario desde
+                    la activación efectiva, o desde el fin de la vigencia del mismo plan al renovar.
+                    Las cuotas de pedidos siguen siendo mensuales.
+                  </Notice>
+                ) : (
+                  <>
+                    <Field label="Inicio de vigencia (hora de este dispositivo)">
+                      <input type="datetime-local" name="startsAt" />
+                    </Field>
+                    <Field label="Fin de vigencia (hora de este dispositivo)">
+                      <input type="datetime-local" name="endsAt" />
+                    </Field>
+                  </>
+                )}
                 <label>
                   <input name="confirmed" type="checkbox" /> Verifiqué el ingreso real y que esta
                   operación no se utilizó antes.

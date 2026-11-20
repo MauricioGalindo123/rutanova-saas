@@ -24,7 +24,7 @@ export const brand = {
     {
       id: 'pro',
       name: 'Pro',
-      price: 39,
+      price: 45,
       description: 'Más herramientas para tu día a día.',
       features: [
         'Mayor capacidad de registros',

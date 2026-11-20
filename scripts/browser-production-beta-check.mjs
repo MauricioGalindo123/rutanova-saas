@@ -3,6 +3,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { setTimeout as pause } from 'node:timers/promises';
 import { chromium, expect } from '@playwright/test';
+import { PUBLIC_PLANS } from '../server/public-landing.ts';
+import { APPROVED_LEGAL_VERSION, APPROVED_LEGAL_DOCUMENTS } from '../shared/approved-legal.ts';
 
 // Isolated UI rehearsal. Every API request is mocked; no auth, mail or remote service is used.
 const base = 'http://127.0.0.1:5191';
@@ -45,8 +47,8 @@ const session = {
 };
 const baseBilling = {
   plans: [
-    { id: 'pro', name: 'Pro', price: 39 },
-    { id: 'empresa', name: 'Empresa', price: 79 },
+    { id: 'pro', name: 'Pro', price: 45, annualPriceCents: 46500 },
+    { id: 'empresa', name: 'Empresa', price: 79, annualPriceCents: 79000 },
   ],
   requests: [],
   periods: [],
@@ -59,7 +61,7 @@ const pending = {
   tenant_name: session.tenant.name,
   plan_id: 'pro',
   plan_name: 'Pro',
-  amount_cents: 3900,
+  amount_cents: 4500,
   months: 1,
   status: 'requested',
   payment_method: null,
@@ -71,8 +73,8 @@ const pending = {
 const legal = {
   production: true,
   configured: true,
-  legalVersion: 'beta-2026-11-18',
-  consentVersion: 'beta-2026-11-18',
+  legalVersion: APPROVED_LEGAL_VERSION,
+  consentVersion: APPROVED_LEGAL_VERSION,
   emailProvider: 'resend',
   operator: {
     name: 'Operador sintético de prueba',
@@ -128,6 +130,19 @@ async function fixture(options = {}) {
     serviceWorkers: 'block',
   });
   const beta = options.beta !== false;
+  let billingPending = options.pending ? structuredClone(pending) : null;
+  let adminAnnual = options.adminAnnual
+    ? {
+        ...pending,
+        billing_cycle: 'annual',
+        duration_months: 12,
+        amount_cents: 46500,
+        status: 'payment_reported',
+        payment_method: 'yape',
+        payment_reference: 'SINTETICO-ANUAL',
+        reported_amount_cents: 46500,
+      }
+    : null;
   let pilot = {
     tenantId: session.tenant.id,
     tenantName: session.tenant.name,
@@ -150,6 +165,7 @@ async function fixture(options = {}) {
     const send = (data, status = 200) =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
     if (url.pathname === '/api/me' && method === 'GET') return send(me);
+    if (url.pathname === '/api/plans' && method === 'GET') return send({ plans: PUBLIC_PLANS });
     if (url.pathname === '/api/production/status' && method === 'GET')
       return send(
         beta
@@ -165,7 +181,7 @@ async function fixture(options = {}) {
       if (options.billingFailure) return send({ error: 'Error sintético de carga' }, 503);
       return send({
         ...baseBilling,
-        requests: options.pending ? [pending] : [],
+        requests: billingPending ? [billingPending] : [],
         ...(beta
           ? {
               production: {
@@ -184,6 +200,27 @@ async function fixture(options = {}) {
             }
           : {}),
       });
+    }
+    if (url.pathname === '/api/billing/requests' && method === 'POST' && !beta) {
+      assert.deepEqual(record.body, { planId: 'pro', billingCycle: 'annual' });
+      assert.ok(request.headers()['idempotency-key']);
+      billingPending = {
+        ...pending,
+        amount_cents: 46500,
+        billing_cycle: 'annual',
+        duration_months: 12,
+      };
+      return send(billingPending);
+    }
+    if (
+      url.pathname === '/api/billing/requests/' + pending.id + '/payment' &&
+      method === 'POST' &&
+      !beta
+    ) {
+      assert.equal(record.body.amountCents, 46500);
+      assert.equal(record.body.method, 'yape');
+      billingPending = { ...billingPending, status: 'payment_reported' };
+      return send({ reported: true, activated: false });
     }
     if (url.pathname === '/api/admin/production/pilots' && method === 'GET')
       return send({ pilots: [pilot], paymentsEnabled: false });
@@ -220,12 +257,53 @@ async function fixture(options = {}) {
       });
     if (url.pathname === '/api/admin/carriers' && method === 'GET') return send({ carriers: [] });
     if (url.pathname === '/api/admin/billing/requests' && method === 'GET')
-      return send({ requests: [] });
+      return send({ requests: adminAnnual ? [adminAnnual] : [] });
+    if (
+      url.pathname === '/api/admin/billing/requests/' + pending.id + '/review' &&
+      method === 'POST' &&
+      !beta
+    ) {
+      assert.deepEqual(record.body, {
+        decision: 'approve',
+        note: 'Ingreso sintético verificado externamente',
+        confirmedExternally: true,
+      });
+      adminAnnual = { ...adminAnnual, status: 'approved', review_note: record.body.note };
+      return send({ reviewed: true, activated: true });
+    }
+    if (url.pathname === '/api/legal/documents' && method === 'GET') {
+      if (
+        options.legalFailure ||
+        options.legal?.configured === false ||
+        options.legal?.production === false
+      )
+        return send({ error: 'Información legal no disponible' }, 503);
+      return send({
+        version: APPROVED_LEGAL_VERSION,
+        digest: 'a'.repeat(64),
+        documents: APPROVED_LEGAL_DOCUMENTS.map((document) => ({
+          ...document,
+          sha256: 'b'.repeat(64),
+        })),
+        operator: {
+          name: legal.operator.name,
+          address: legal.operator.address,
+          email: legal.operator.contactEmail,
+          ruc: '',
+        },
+      });
+    }
     if (url.pathname === '/api/legal/config' && method === 'GET') {
       if (options.legalFailure) return send({ error: 'Error sintético legal' }, 503);
       if (options.legalDelay) await pause(700);
       return send({ ...legal, ...(options.legal || {}) });
     }
+    if (url.pathname === '/api/public/synthetic-business/privacy-config' && method === 'GET')
+      return send({
+        tenant: { name: 'Negocio sintético' },
+        requestChannel: 'manual_review',
+        subscriptionRequired: false,
+      });
     if (url.pathname === '/api/public/synthetic-business' && method === 'GET')
       return send({ tenant: { name: session.tenant.name } });
     unexpected.push(record);
@@ -362,6 +440,74 @@ try {
     await context.close();
   }
   report.push('Regresión no beta: solicitud de plan y reporte manual existentes conservados.');
+  for (const mobile of [false, true]) {
+    const { context, page } = await fixture({ beta: false, mobile });
+    await page.goto(base + '/app/pagos-manuales');
+    await page.getByRole('button', { name: 'Anual', exact: true }).click();
+    await expect(page.getByText(/Total de la solicitud:/)).toContainText('465');
+    await expect(page.getByText(/Total de la solicitud:/)).toContainText('75');
+    await page.getByRole('button', { name: 'Solicitar plan o renovación', exact: true }).click();
+    await expect(page.getByRole('heading', { name: /Pro.*465.*Anual/ })).toBeVisible();
+    await expect(page.getByLabel('Importe reportado (S/)', { exact: true })).toHaveValue('465.00');
+    await page.getByLabel('Número de operación', { exact: true }).fill('SINTETICO-YAPE-ANUAL');
+    await page.getByRole('button', { name: 'Reportar pago para revisión', exact: true }).click();
+    await expect(page.getByText('Pago en revisión', { exact: true })).toBeVisible();
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+      false,
+    );
+    await screenshot(
+      page,
+      mobile ? 'commercial-annual-owner-mobile' : 'commercial-annual-owner-desktop',
+    );
+    await context.close();
+  }
+  {
+    const { context, page } = await fixture({ beta: false, adminAnnual: true, mobile: true });
+    await page.goto(base + '/app/admin');
+    await page.getByRole('button', { name: 'Revisar solicitud', exact: true }).click();
+    await page.getByLabel('Decisión', { exact: true }).selectOption('approve');
+    await expect(page.getByText(/El servidor calculará doce meses calendario/)).toBeVisible();
+    await expect(page.locator('[name=startsAt]')).toHaveCount(0);
+    await expect(page.locator('[name=endsAt]')).toHaveCount(0);
+    await page
+      .getByLabel('Motivo o nota visible para el negocio', { exact: true })
+      .fill('Ingreso sintético verificado externamente');
+    await page.getByRole('checkbox', { name: /Verifiqué el ingreso real/ }).check();
+    await page.getByRole('button', { name: 'Confirmar revisión manual', exact: true }).click();
+    await expect(page.getByText('Revisión guardada y auditada.', { exact: true })).toBeVisible();
+    await screenshot(page, 'commercial-annual-admin-mobile');
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+      false,
+    );
+    await context.close();
+  }
+  {
+    const { context, page } = await fixture({ beta: false, mobile: true });
+    await page.goto(base + '/');
+    await page.getByRole('button', { name: 'Anual', exact: true }).click();
+    const pro = page
+      .locator('.plan')
+      .filter({ has: page.getByRole('heading', { name: 'Pro', exact: true }) });
+    const empresa = page
+      .locator('.plan')
+      .filter({ has: page.getByRole('heading', { name: 'Empresa', exact: true }) });
+    await expect(pro.locator('.plan-price')).toContainText('465');
+    await expect(pro.getByText(/Ahorra S\/ 75/)).toBeVisible();
+    await expect(empresa.locator('.plan-price')).toContainText('790');
+    await expect(empresa.getByText(/Ahorra S\/ 158/)).toBeVisible();
+    await expect(page.getByText(/2 meses gratis/i)).toHaveCount(0);
+    await screenshot(page, 'commercial-annual-landing-mobile');
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+      false,
+    );
+    await context.close();
+  }
+  report.push(
+    'Comercial sintético: precio anual/ahorros, solicitud y reporte sin activación; revisión superadmin con vigencia calculada por servidor; landing y móvil360px.',
+  );
   {
     const { context, page } = await fixture({ beta: false });
     await page.goto(base + '/app/admin');
@@ -383,7 +529,7 @@ try {
       page.getByText(
         failed
           ? /No se pudo cargar la información legal aprobada/
-          : /La información legal para la beta todavía no está habilitada/,
+          : /No se pudieron cargar los documentos legales/,
       ),
     ).toBeVisible();
     await expect(
@@ -394,15 +540,17 @@ try {
   for (const document of ['privacidad', 'terminos', 'tratamiento']) {
     const { context, page } = await fixture({ mobile: document === 'privacidad' });
     await page.goto(base + '/legal/' + document);
-    await expect(page.getByText('RUTANOVA · BETA GRATUITA CONTROLADA')).toBeVisible();
+    await expect(page.getByText('RUTANOVA · INFORMACIÓN LEGAL')).toBeVisible();
     await expect(page.getByText('Operador sintético de prueba')).toBeVisible();
-    await expect(page.getByText('Versión: beta-2026-11-18')).toBeVisible();
+    await expect(page.getByText('Versión: ' + APPROVED_LEGAL_VERSION)).toBeVisible();
     await expect(
       page.getByText(/Documento pendiente de revisión legal|INFORMACIÓN LEGAL · MVP|BORRADOR/),
     ).toHaveCount(0);
     if (document === 'privacidad') {
-      await expect(page.getByText(/protección Turnstile/)).toBeVisible();
-      await expect(page.getByText(/correo transaccional utiliza Resend/)).toBeVisible();
+      await expect(page.locator('article')).toContainText('Turnstile');
+      await expect(
+        page.getByText(/^Brevo se utiliza para correos de activación y recuperación:/),
+      ).toBeVisible();
       await screenshot(page, 'legal-production-mobile');
     }
     assert.equal(
@@ -414,9 +562,7 @@ try {
   {
     const { context, page } = await fixture({ legal: { production: false } });
     await page.goto(base + '/legal/privacidad');
-    await expect(
-      page.getByText(/La información legal para la beta todavía no está habilitada/),
-    ).toBeVisible();
+    await expect(page.getByText(/No se pudieron cargar los documentos legales/)).toBeVisible();
     await expect(
       page.getByText(/Documento pendiente de revisión legal|INFORMACIÓN LEGAL · MVP/),
     ).toHaveCount(0);

@@ -16,6 +16,8 @@ Acceso y servicios involucrados
 
 El negocio consulta sus datos según permisos. La administración de plataforma no concede por sí misma acceso transversal a destinatarios. Se utiliza infraestructura Cloudflare D1 y R2 y, cuando se configure, un proveedor de correo. La selección de una transportista no le transmite automáticamente datos ni crea una reserva o guía. Los proveedores, subencargados, ubicaciones y transferencias deben documentarse y revisarse antes de operar.
 
+Las exportaciones CSV y Excel (.xlsx) pueden incluir el tipo y número de documento de identidad registrados para envíos por agencia, incluidos Shalom y Expreso Marvisur. El Excel deja ambos campos vacíos para delivery propio. Sólo pueden descargarlas usuarios de la misma empresa con permiso de exportación y la función habilitada. La auditoría registra la operación sin guardar documentos completos. El negocio debe proteger los archivos descargados, limitar su uso a la gestión de pedidos y controlar sus copias e impresiones. Los documentos no se incluyen en enlaces públicos, QR ni resúmenes de WhatsApp.
+
 Conservación y eliminación
 
 La empresa configura un plazo técnico de 30 a 1825 días para pedidos. No se presenta como plazo legal universal. La programación se entrega en modo de simulación; para eliminar se requieren tanto habilitación del operador del entorno como aprobación expresa de la empresa y su plazo. El panel permite revisar el modo efectivo y simular el alcance. La eliminación no devuelve cupo de uso ni suprime exportaciones o conversaciones de terceros.

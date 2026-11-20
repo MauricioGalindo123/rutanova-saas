@@ -18,6 +18,7 @@ function inspect(rows, zone) {
     ignoreAttributes: false,
     parseTagValue: false,
     parseAttributeValue: false,
+    trimValues: false,
   });
   const sheet = parser.parse(xml['xl/worksheets/sheet1.xml']).worksheet;
   const rowsList = [sheet.sheetData.row].flat();
@@ -40,6 +41,8 @@ const sample = {
   agencyName: 'Punto sintético',
   scheduledDate: '2026-11-11',
   deliveryMethod: 'agency',
+  documentType: 'DNI',
+  documentNumber: '00123456',
   status: 'preparacion',
   notes: 'Nota de prueba',
 };
@@ -57,12 +60,84 @@ test('XLSX es un paquete válido con hoja, estilos, filtros y cabecera fija', ()
       'xl/worksheets/sheet1.xml',
     ].sort(),
   );
-  assert.equal(sheet.dimension['@_ref'], 'A1:N2');
-  assert.equal(sheet.autoFilter['@_ref'], 'A1:N2');
+  assert.equal(sheet.dimension['@_ref'], 'A1:P2');
+  assert.equal(sheet.autoFilter['@_ref'], 'A1:P2');
   assert.equal(sheet.sheetViews.sheetView.pane['@_state'], 'frozen');
   assert.equal(text('A1'), 'Pedido');
   assert.equal(text('C2'), sample.recipientName);
   assert.equal(text('M2'), 'En preparación');
+  assert.equal(text('N1'), 'Observaciones');
+  assert.equal(text('O1'), 'Tipo de documento');
+  assert.equal(text('P1'), 'Número de documento');
+});
+
+test('documentos de Shalom y Marvisur conservan ceros y contenido completo como texto', () => {
+  const records = [
+    { carrierName: 'Shalom', documentType: 'DNI', documentNumber: '00123456' },
+    { carrierName: 'Expreso Marvisur', documentType: 'CE', documentNumber: '000123456' },
+    { carrierName: 'Shalom', documentType: 'PASAPORTE', documentNumber: 'AB0001234567890123456' },
+    { carrierName: 'Expreso Marvisur', documentType: 'RUC', documentNumber: '00123456789' },
+  ];
+  const book = inspect(records.map((record) => ({ ...sample, ...record })));
+  for (const [index, record] of records.entries()) {
+    assert.equal(book.text('O' + (index + 2)), record.documentType);
+    assert.equal(book.text('P' + (index + 2)), record.documentNumber);
+    for (const column of ['O', 'P']) {
+      const cell = book.cells.get(column + (index + 2));
+      assert.equal(cell['@_t'], 'inlineStr');
+      assert.equal(cell['@_s'], '0');
+      assert.equal(cell.v, undefined);
+      assert.equal(cell.f, undefined);
+    }
+  }
+  const styles = new XMLParser({ ignoreAttributes: false }).parse(book.xml['xl/styles.xml']);
+  assert.equal(styles.styleSheet.cellXfs.xf[0]['@_numFmtId'], '49');
+});
+
+test('documentos ausentes quedan vacíos sin sustituirlos por cero', () => {
+  const book = inspect(
+    [null, undefined, ''].map((value) => ({
+      ...sample,
+      documentType: value,
+      documentNumber: value,
+    })),
+  );
+  for (let row = 2; row <= 4; row++) {
+    assert.equal(book.text('O' + row), '');
+    assert.equal(book.text('P' + row), '');
+  }
+});
+
+test('documentos con metacaracteres o apariencia de fórmula se exportan literalmente', () => {
+  const values = ['=1+2', '+SUM(1,2)', '-1+2', '@SUM(A1:A2)', '00<&"001', ' 00123456 '];
+  const book = inspect(
+    values.map((value) => ({ ...sample, documentType: value, documentNumber: value })),
+  );
+  for (const [index, value] of values.entries())
+    for (const column of ['O', 'P']) {
+      assert.equal(book.text(column + (index + 2)), value);
+      assert.equal(book.cells.get(column + (index + 2))['@_t'], 'inlineStr');
+    }
+  assert.doesNotMatch(book.xml['xl/worksheets/sheet1.xml'], /<f(?:\s|>)/);
+  assert.doesNotMatch(book.xml['xl/_rels/workbook.xml.rels'], /external|TargetMode/i);
+});
+
+test('impresión incluye todas las columnas y repite la cabecera sin reducir el texto', () => {
+  const book = inspect([sample, sample]);
+  const workbook = new XMLParser({ ignoreAttributes: false, parseTagValue: false }).parse(
+    book.xml['xl/workbook.xml'],
+  ).workbook;
+  assert.deepEqual(
+    workbook.definedNames.definedName.map((name) => [name['@_name'], name['#text']]),
+    [
+      ['_xlnm.Print_Area', "'Envíos'!$A$1:$P$3"],
+      ['_xlnm.Print_Titles', "'Envíos'!$1:$1,'Envíos'!$A:$A"],
+    ],
+  );
+  assert.equal(book.sheet.pageSetup['@_orientation'], 'landscape');
+  assert.equal(book.sheet.pageSetup['@_paperSize'], '9');
+  assert.equal(book.sheet.pageSetup['@_scale'], undefined);
+  assert.equal(book.sheet.pageSetup['@_fitToWidth'], undefined);
 });
 
 test('fechas son valores numéricos de Excel; registro respeta zona y programada conserva su día', () => {
@@ -126,11 +201,15 @@ test('delivery propio conserva dirección y referencia y no se confunde con una 
   assert.equal(book.text('I2'), 'Delivery propio');
   assert.equal(book.text('K2'), 'Dirección ficticia 123');
   assert.equal(book.text('L2'), 'Referencia sintética');
+  assert.equal(book.text('O2'), '');
+  assert.equal(book.text('P2'), '');
+  assert.doesNotMatch(book.xml['xl/worksheets/sheet1.xml'], /00123456/);
 });
 
 test('exportar cero registros genera un libro válido con las cabeceras', () => {
   const book = inspect([]);
-  assert.equal(book.sheet.dimension['@_ref'], 'A1:N1');
+  assert.equal(book.sheet.dimension['@_ref'], 'A1:P1');
   assert.equal(book.text('N1'), 'Observaciones');
-  assert.equal(book.cells.size, 14);
+  assert.equal(book.text('P1'), 'Número de documento');
+  assert.equal(book.cells.size, 16);
 });

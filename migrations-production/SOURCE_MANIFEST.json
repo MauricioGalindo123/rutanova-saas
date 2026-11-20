@@ -122,6 +122,30 @@
       "productionSha256": "abfe777200c40fc8b382029028b68914e202435ae4d37c008da4ea17928b8f75",
       "byteIdentical": false,
       "difference": "Free pilot grants only; no payment, price change, users or imported data"
+    },
+    {
+      "source": "migrations/0016_commercial_billing.sql",
+      "production": "migrations-production/0016_commercial_billing.sql",
+      "sourceSha256": "cd10469873a983b6ccdf26dfacda79e8df6c90d8c9bbf8c0304ed3908fdc4a49",
+      "productionSha256": "cd10469873a983b6ccdf26dfacda79e8df6c90d8c9bbf8c0304ed3908fdc4a49",
+      "byteIdentical": true,
+      "difference": null
+    },
+    {
+      "source": "migrations/0017_privacy_operations.sql",
+      "production": "migrations-production/0017_privacy_operations.sql",
+      "sourceSha256": "907c73e3d4dcafa2121ee98a2b7d56fffd0fab168f22edba600cd7345ef05f33",
+      "productionSha256": "907c73e3d4dcafa2121ee98a2b7d56fffd0fab168f22edba600cd7345ef05f33",
+      "byteIdentical": true,
+      "difference": null
+    },
+    {
+      "source": "migrations/0018_legal_acceptance.sql",
+      "production": "migrations-production/0018_legal_acceptance.sql",
+      "sourceSha256": "972d99bbd855f923c303deb94295757f4b7f5a6f755e48de928be475a2b5aabe",
+      "productionSha256": "972d99bbd855f923c303deb94295757f4b7f5a6f755e48de928be475a2b5aabe",
+      "byteIdentical": true,
+      "difference": null
     }
   ],
   "hashFormat": "sha256-git-lf-v1"

@@ -45,20 +45,20 @@ test('revisión legal obtiene tres avisos actuales sin aprobarlos y conserva el 
   assert.deepEqual(Object.keys(brevo).sort(), ['privacidad', 'terminos', 'tratamiento']);
   assert.match(JSON.stringify(brevo), /Brevo/);
   assert.doesNotMatch(JSON.stringify(brevo), /Resend|BORRADOR|\{emailProvider\}/);
-  assert.match(JSON.stringify(extractProductionLegalSections(source, 'resend')), /Resend/);
+  assert.throws(() => extractProductionLegalSections(source, 'resend'), /LEGAL_PROVIDER_REQUIRED/);
   assert.throws(() => extractProductionLegalSections(source, 'unknown'), /LEGAL_PROVIDER_REQUIRED/);
   assert.throws(
     () =>
       extractProductionLegalSections(
-        source.replace("name === 'terminos'", "name === 'changed'"),
+        source.replace('<ApprovedLegalDocument name={document} />', '<ChangedLegalDocument />'),
         'brevo',
       ),
-    /LEGAL_DOCUMENTS_INCOMPLETE/,
+    /LEGAL_SOURCE_STRUCTURE_CHANGED/,
   );
   assert.throws(
     () =>
       extractProductionLegalSections(
-        source.replace('Datos y finalidades', '{unexpectedExpression}'),
+        source.replace("import('./ApprovedLegalDocument')", "import('./ChangedLegalDocument')"),
         'brevo',
       ),
     /LEGAL_SOURCE_STRUCTURE_CHANGED/,

@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import { Field, Logo, Notice, PageTitle, Spinner, useLoad } from './components';
 import { useAuth } from './context';
 import { api, json, formatDate } from './lib/api';
+import { PrivacyOperations } from './PrivacyOperations';
+import { LegalAcceptancePanel } from './ApprovedLegalDocument';
 
 export interface LegalConfig {
   production?: boolean;
@@ -44,6 +46,15 @@ interface PrivacyRequest {
   identityVerifiedAt: string | null;
   shipmentReference?: string;
   createdAt: string;
+  updatedAt?: string;
+  assignedTo?: string | null;
+  dueDate?: string | null;
+  deadlineConfirmedAt?: string | null;
+  deadlineNotes?: string;
+  responseAt?: string | null;
+  responseChannel?: string | null;
+  responseReference?: string;
+  notes?: string;
 }
 interface RetentionPolicy {
   retentionDays: number;
@@ -68,6 +79,9 @@ export default function PrivacyPage() {
   );
   const policy = useLoad<RetentionPolicy>(allowed ? '/api/privacy/retention' : null);
   const legal = useLoad<LegalConfig>('/api/legal/config');
+  const responsibles = useLoad<{ users: { id: string; name: string }[] }>(
+    allowed ? '/api/privacy/responsibles' : null,
+  );
   const [days, setDays] = useState(365);
   const [enabled, setEnabled] = useState(false);
   const [acknowledgement, setAcknowledgement] = useState('');
@@ -140,6 +154,23 @@ export default function PrivacyPage() {
           status: values.status,
           identityVerified: values.identityVerified === 'on',
           notes: values.notes || undefined,
+          assignedTo: values.assignedTo || undefined,
+          ...(values.deadlineConfirmed === 'on'
+            ? {
+                dueDate: values.dueDate || undefined,
+                deadlineConfirmed: true,
+                deadlineNotes: values.deadlineNotes || '',
+              }
+            : {}),
+          ...(values.responseAt
+            ? { responseAt: new Date(String(values.responseAt)).toISOString() }
+            : {}),
+          ...(values.responseReference
+            ? {
+                responseChannel: values.responseChannel,
+                responseReference: values.responseReference,
+              }
+            : {}),
         }),
       });
       setMessage('Estado de la solicitud actualizado. Este cambio no elimina ni exporta pedidos.');
@@ -161,6 +192,7 @@ export default function PrivacyPage() {
       />
       {error && <Notice kind="error">{error}</Notice>}
       {message && <Notice kind="success">{message}</Notice>}
+      {legal.data?.production && <LegalAcceptancePanel />}
       <section className="panel">
         <div className="section-heading">
           <h2>Política de retención</h2>
@@ -265,7 +297,7 @@ export default function PrivacyPage() {
           <p className="panel-form">No hay solicitudes con estos filtros.</p>
         ) : (
           requests.data.requests.map((request) => (
-            <article className="privacy-request panel-form" key={request.id}>
+            <article className="privacy-request panel-form" key={request.id + request.updatedAt}>
               <h3>
                 {typeNames[request.type] || request.type} · {request.reference}
               </h3>
@@ -275,7 +307,26 @@ export default function PrivacyPage() {
               </p>
               <small>{formatDate(request.createdAt)}</small>
               <p className="privacy-request-details">{request.details}</p>
+              <p>
+                Vencimiento: {request.dueDate || 'Pendiente de revisar'} ·{' '}
+                {request.deadlineConfirmedAt
+                  ? 'Plazo revisado por el responsable'
+                  : 'Estimación provisional; revisar feriados y circunstancias aplicables'}
+              </p>
               <form className="form-stack" onSubmit={(event) => updateRequest(event, request)}>
+                <Field label="Responsable de atención">
+                  <select name="assignedTo" defaultValue={request.assignedTo || session?.user.id}>
+                    {(
+                      responsibles.data?.users || [
+                        { id: session!.user.id, name: session!.user.name },
+                      ]
+                    ).map((user) => (
+                      <option key={user.id} value={user.id}>
+                        {user.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
                 <Field label="Estado de la solicitud">
                   <select name="status" defaultValue={request.status}>
                     {Object.entries(statusNames).map(([value, label]) => (
@@ -299,12 +350,74 @@ export default function PrivacyPage() {
                   label="Nota de atención (opcional)"
                   hint="No pegues documentos de identidad ni datos innecesarios."
                 >
-                  <textarea name="notes" maxLength={1000} rows={2} />
+                  <textarea
+                    name="notes"
+                    maxLength={1000}
+                    rows={2}
+                    defaultValue={request.notes || ''}
+                  />
                 </Field>
+                <details>
+                  <summary>Revisar plazo y registrar respuesta manual</summary>
+                  <div className="form-stack">
+                    <Notice>
+                      La estimación excluye fines de semana. Revisa feriados y cualquier ampliación
+                      o suspensión legal justificada. RutaNova no envía la respuesta ni adjunta
+                      evidencia automáticamente.
+                    </Notice>
+                    <Field label="Fecha de vencimiento revisada">
+                      <input type="date" name="dueDate" defaultValue={request.dueDate || ''} />
+                    </Field>
+                    <label className="check-label">
+                      <input type="checkbox" name="deadlineConfirmed" />
+                      <span>
+                        He revisado el plazo, los feriados y las circunstancias aplicables.
+                      </span>
+                    </label>
+                    <Field
+                      label="Fundamento del plazo revisado"
+                      hint="Obligatorio al confirmar o cambiar el plazo. No incluyas documentos de identidad."
+                    >
+                      <textarea
+                        name="deadlineNotes"
+                        maxLength={1000}
+                        rows={2}
+                        defaultValue={request.deadlineNotes || ''}
+                      />
+                    </Field>
+                    <Field label="Fecha y hora de la respuesta enviada">
+                      <input type="datetime-local" name="responseAt" />
+                    </Field>
+                    {request.responseAt && (
+                      <small>Respuesta registrada: {formatDate(request.responseAt)}</small>
+                    )}
+                    <Field label="Canal de respuesta">
+                      <select
+                        name="responseChannel"
+                        defaultValue={request.responseChannel || 'email'}
+                      >
+                        <option value="email">Correo</option>
+                        <option value="postal">Postal</option>
+                        <option value="other">Otro canal autorizado</option>
+                      </select>
+                    </Field>
+                    <Field
+                      label="Referencia de la evidencia de respuesta"
+                      hint="Referencia de la comunicación conservada por canal seguro; no pegues DNI, enlaces con tokens ni el contenido de la respuesta."
+                    >
+                      <input
+                        name="responseReference"
+                        maxLength={300}
+                        defaultValue={request.responseReference || ''}
+                      />
+                    </Field>
+                  </div>
+                </details>
                 <button className="button secondary" disabled={busy}>
                   Actualizar solicitud
                 </button>
               </form>
+              <PrivacyActions requestId={request.id} />
             </article>
           ))
         )}
@@ -330,6 +443,7 @@ export default function PrivacyPage() {
           </div>
         </div>
       </section>
+      <PrivacyOperations />
       <p className="footnote">
         Comparte el{' '}
         <Link
@@ -345,11 +459,40 @@ export default function PrivacyPage() {
   );
 }
 
+function PrivacyActions({ requestId }: { requestId: string }) {
+  const [open, setOpen] = useState(false);
+  const actions = useLoad<{
+    actions: { id: string; kind: string; status: string; note: string; createdAt: string }[];
+  }>(open ? '/api/privacy/requests/' + encodeURIComponent(requestId) + '/actions' : null);
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>Historial de actuaciones</summary>
+      {open &&
+        (actions.loading ? (
+          <Spinner />
+        ) : actions.error ? (
+          <Notice kind="error">{actions.error}</Notice>
+        ) : (
+          <ol>
+            {actions.data?.actions.map((action) => (
+              <li key={action.id}>
+                <strong>
+                  {formatDate(action.createdAt)} · {statusNames[action.status] || action.status}
+                </strong>
+                <p>{action.note || 'Revisión registrada sin nota adicional.'}</p>
+              </li>
+            ))}
+          </ol>
+        ))}
+    </details>
+  );
+}
+
 export function PrivacyRequestPage() {
   const { slug } = useParams();
   const productionBuild = import.meta.env.VITE_PRODUCTION_APP === 'true';
   const business = useLoad<{ tenant: { name: string } }>(
-    '/api/public/' + encodeURIComponent(slug || ''),
+    '/api/public/' + encodeURIComponent(slug || '') + '/privacy-config',
   );
   const legal = useLoad<LegalConfig>('/api/legal/config');
   const [busy, setBusy] = useState(false);

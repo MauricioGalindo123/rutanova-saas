@@ -16,7 +16,13 @@ const pages = new Set([
   '/legal/tratamiento',
   '/favicon.svg',
 ]);
-const readApis = new Set(['/api/health', '/api/production/status', '/api/legal/config', '/api/me']);
+const readApis = new Set([
+  '/api/health',
+  '/api/production/status',
+  '/api/legal/config',
+  '/api/legal/documents',
+  '/api/me',
+]);
 const writeApis = new Set([
   '/api/register',
   '/api/auth/sign-in/email',

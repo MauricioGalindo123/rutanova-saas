@@ -6,7 +6,14 @@ import {
   productionEmailAdmitted,
   productionPilot,
   pilotProvisioning,
+  commercialMode,
 } from './production-policy.ts';
+import {
+  registerLegalAcceptance,
+  legalAcceptanceFields,
+  validateLegalRegistration,
+  legalRegistrationStatements,
+} from './legal-acceptance';
 import { verifyTurnstile } from './turnstile.ts';
 import {
   verificationMode,
@@ -142,10 +149,11 @@ app.use('/api/*', async (c, next) => {
   if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && c.req.method !== 'OPTIONS') {
     const path = new URL(c.req.url).pathname;
     if (
-      path.startsWith('/api/billing/requests') ||
-      /^\/api\/admin\/billing\/requests\/.+\/review$/.test(path) ||
-      /^\/api\/admin\/tenants\/.+\/subscription$/.test(path) ||
-      path.startsWith('/api/admin/plans')
+      !(commercialMode(c.env) && c.env.PAID_SUBSCRIPTIONS_ENABLED === 'true') &&
+      (path.startsWith('/api/billing/requests') ||
+        /^\/api\/admin\/billing\/requests\/.+\/review$/.test(path) ||
+        /^\/api\/admin\/tenants\/.+\/subscription$/.test(path) ||
+        path.startsWith('/api/admin/plans'))
     )
       return c.json(
         {
@@ -172,11 +180,17 @@ app.use('/api/*', async (c, next) => {
     }
   }
   const slug = new URL(c.req.url).pathname.match(/^\/api\/public\/([^/]+)/)?.[1];
-  if (slug) {
+  const privacyRoute = /^\/api\/public\/[^/]+\/(?:privacy-config|privacy-requests)$/.test(
+    c.req.path,
+  );
+  if (slug && !privacyRoute) {
     const tenant = await c.env.DB.prepare('SELECT id FROM tenants WHERE slug=? AND active=1')
       .bind(slug)
       .first<{ id: string }>();
-    if (!tenant || !(await productionPilot(c.env, tenant.id))?.effective)
+    if (
+      !tenant ||
+      (!commercialMode(c.env) && !(await productionPilot(c.env, tenant.id))?.effective)
+    )
       return c.json(
         { error: 'El formulario no está disponible.', code: 'BETA_PILOT_INACTIVE' },
         403,
@@ -188,9 +202,10 @@ app.get('/api/production/status', (c) =>
   c.json(
     production(c.env)
       ? {
-          beta: !verificationMode(c.env),
+          beta: c.env.PRODUCTION_RELEASE_MODE === 'beta',
+          commercial: commercialMode(c.env),
           verification: verificationMode(c.env),
-          paymentsEnabled: false,
+          paymentsEnabled: commercialMode(c.env) && c.env.PAID_SUBSCRIPTIONS_ENABLED === 'true',
           supportEmail: 'rutanovasaas@gmail.com',
           turnstileSiteKey: c.env.TURNSTILE_SITE_KEY,
           pilotDays: Number(c.env.PRODUCTION_PILOT_DAYS || '14'),
@@ -321,11 +336,12 @@ app.get('/api/health', (c) => c.json({ status: 'ok', service: 'rutanova-api' }))
 
 app.get('/api/plans', async (c) => {
   const result = await c.env.DB.prepare(
-    'SELECT id,name,price,monthly_limit AS monthlyLimit,max_users AS maxUsers,features FROM plans ORDER BY price,id',
+    'SELECT id,name,price,annual_price_cents AS annualPriceCents,monthly_limit AS monthlyLimit,max_users AS maxUsers,features FROM plans ORDER BY price,id',
   ).all<{
     id: string;
     name: string;
     price: number;
+    annualPriceCents: number;
     monthlyLimit: number;
     maxUsers: number;
     features: string;
@@ -352,6 +368,7 @@ const registerSchema = z
       .union([z.literal(''), z.string().regex(/^\d{11}$/, 'El RUC debe tener 11 dígitos.')])
       .optional(),
     termsAccepted: z.literal(true),
+    ...legalAcceptanceFields,
     turnstileToken: z.string().max(2048).optional(),
   })
   .strict();
@@ -370,6 +387,7 @@ app.post('/api/register', async (c) => {
   }
   if (!stagingEmailAllowed(c.env, data.email))
     fail(403, 'Entorno de pruebas restringido al operador.', 'STAGING_ACCESS_RESTRICTED');
+  await validateLegalRegistration(c.env, data);
   if (!mailAvailable(c.env))
     fail(
       503,
@@ -416,11 +434,12 @@ app.post('/api/register', async (c) => {
         JSON.stringify(production(c.env) ? ['shalom', 'marvisur'] : ['shalom', 'marvisur', 'olva']),
       ),
       c.env.DB.prepare(
-        `INSERT INTO subscriptions(tenant_id,plan_id) VALUES (?,'${production(c.env) ? 'empresa' : 'gratis'}')`,
+        `INSERT INTO subscriptions(tenant_id,plan_id) VALUES (?,'${production(c.env) && !commercialMode(c.env) ? 'empresa' : 'gratis'}')`,
       ).bind(tenantId),
       c.env.DB.prepare(
         "INSERT INTO memberships(id,tenant_id,user_id,role) VALUES (?,?,?,'admin')",
       ).bind(id(), tenantId, result.response.user.id),
+      ...(await legalRegistrationStatements(c.env, tenantId, result.response.user.id, data)),
       ...pilotProvisioning(c.env, tenantId, result.response.user.id),
       c.env.DB.prepare(
         "INSERT INTO audit_events(id,tenant_id,actor_id,action,resource_id,metadata) VALUES (?,?,?,'tenant.register',?,?)",
@@ -434,6 +453,9 @@ app.post('/api/register', async (c) => {
           termsVersion: production(c.env) ? c.env.PRODUCTION_LEGAL_VERSION : TERMS_VERSION,
           privacyVersion: consentVersion(c.env),
           acceptedAt: now(),
+          ...(production(c.env)
+            ? { legalDigest: data.legalDigest, dpaAccepted: true, authorityConfirmed: true }
+            : {}),
         }),
       ),
     ]);
@@ -760,6 +782,7 @@ app.get('/api/catalog', async (c) => {
 registerFulfillment(app);
 registerOperations(app);
 registerManualSubscriptions(app, { authorize, superadmin, body, rateLimit });
+registerLegalAcceptance(app);
 registerPrivacy(app);
 
 app.get('/api/shipments', async (c) => {

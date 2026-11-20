@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { audit, authorize, body, fail, id, now, rateLimit } from './lib';
 import { retentionPreview } from './maintenance';
 import type { AppEnvironment, Env } from './types';
+import { privacyDeadline, validPrivacyDate } from '../shared/privacy-operations';
+import { registerPrivacyOperations } from './privacy-operations';
 
 export const CONSENT_VERSION = '2026-11-05-draft-v3';
 export const TERMS_VERSION = CONSENT_VERSION;
@@ -92,10 +94,22 @@ function policy(
   };
 }
 export function registerPrivacy(app: Hono<AppEnvironment>) {
+  registerPrivacyOperations(app);
   app.get('/api/legal/config', (c) => c.json(legalConfiguration(c.env)));
+  app.get('/api/public/:slug/privacy-config', async (c) => {
+    const tenant = await c.env.DB.prepare('SELECT name FROM tenants WHERE slug=?')
+      .bind(c.req.param('slug'))
+      .first<{ name: string }>();
+    if (!tenant) fail(404, 'El negocio no está disponible para esta solicitud.');
+    return c.json({
+      tenant: { name: tenant.name },
+      requestChannel: 'manual_review',
+      subscriptionRequired: false,
+    });
+  });
   app.post('/api/public/:slug/privacy-requests', async (c) => {
     await rateLimit(c, 'privacy-request-global', 20, 3600);
-    const tenant = await c.env.DB.prepare('SELECT id FROM tenants WHERE slug=? AND active=1')
+    const tenant = await c.env.DB.prepare('SELECT id FROM tenants WHERE slug=?')
       .bind(c.req.param('slug'))
       .first<{ id: string }>();
     if (!tenant) fail(404, 'El formulario no está disponible.');
@@ -107,7 +121,7 @@ export function registerPrivacy(app: Hono<AppEnvironment>) {
     await c.env.DB.batch([
       c.env.DB.prepare(
         `INSERT INTO privacy_requests(id,reference,tenant_id,type,email,name,shipment_reference,
-        details,consent_version,accepted_at) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+        details,consent_version,accepted_at,due_date) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
       ).bind(
         requestId,
         reference,
@@ -119,6 +133,7 @@ export function registerPrivacy(app: Hono<AppEnvironment>) {
         data.details,
         consentVersion(c.env),
         at,
+        privacyDeadline(at, data.type),
       ),
       c.env.DB.prepare(
         `INSERT INTO audit_events(id,tenant_id,action,resource_id,metadata)
@@ -153,7 +168,10 @@ export function registerPrivacy(app: Hono<AppEnvironment>) {
       c.env.DB.prepare(
         `SELECT id,reference,type,email,name,shipment_reference AS shipmentReference,details,
         consent_version AS consentVersion,accepted_at AS acceptedAt,status,identity_verified_at AS identityVerifiedAt,
-        review_notes AS notes,created_at AS createdAt,updated_at AS updatedAt FROM privacy_requests
+        review_notes AS notes,assigned_to AS assignedTo,due_date AS dueDate,
+        deadline_confirmed_at AS deadlineConfirmedAt,deadline_notes AS deadlineNotes,
+        response_at AS responseAt,response_channel AS responseChannel,response_reference AS responseReference,
+        created_at AS createdAt,updated_at AS updatedAt FROM privacy_requests
         WHERE ${where} ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`,
       ).bind(...args, pageSize, (page - 1) * pageSize),
       c.env.DB.prepare(`SELECT COUNT(*) AS total FROM privacy_requests WHERE ${where}`).bind(
@@ -161,7 +179,15 @@ export function registerPrivacy(app: Hono<AppEnvironment>) {
       ),
     ]);
     return c.json({
-      requests: results[0].results,
+      requests: results[0].results.map((row) => {
+        const request = row as Record<string, unknown>;
+        return {
+          ...request,
+          dueDate:
+            request.dueDate || privacyDeadline(String(request.acceptedAt), String(request.type)),
+          deadlineRequiresConfirmation: !request.deadlineConfirmedAt,
+        };
+      }),
       total: Number((results[1].results[0] as { total: number }).total),
       page,
       pageSize,
@@ -169,6 +195,7 @@ export function registerPrivacy(app: Hono<AppEnvironment>) {
   });
   app.patch('/api/privacy/requests/:id', async (c) => {
     const current = await authorize(c, undefined, true);
+    await rateLimit(c, 'privacy-review', 20, 3600, current.user.id);
     const data = await body(
       c,
       z
@@ -176,14 +203,32 @@ export function registerPrivacy(app: Hono<AppEnvironment>) {
           status: z.enum(statuses),
           identityVerified: z.boolean(),
           notes: z.string().trim().max(1000).default(''),
+          assignedTo: z.string().max(100).optional(),
+          dueDate: z.string().refine(validPrivacyDate, 'Fecha de vencimiento inválida.').optional(),
+          deadlineConfirmed: z.boolean().default(false),
+          deadlineNotes: z.string().trim().max(1000).default(''),
+          responseAt: z.iso.datetime({ offset: true }).optional(),
+          responseChannel: z.enum(['email', 'postal', 'other']).optional(),
+          responseReference: z.string().trim().max(300).default(''),
         })
         .strict(),
     );
     const request = await c.env.DB.prepare(
-      'SELECT id,identity_verified_at FROM privacy_requests WHERE tenant_id=? AND id=?',
+      'SELECT id,identity_verified_at,assigned_to,due_date,deadline_confirmed_at,accepted_at,type,response_at,response_channel,response_reference FROM privacy_requests WHERE tenant_id=? AND id=?',
     )
       .bind(current.tenant.id, c.req.param('id'))
-      .first<{ id: string; identity_verified_at: string | null }>();
+      .first<{
+        id: string;
+        identity_verified_at: string | null;
+        assigned_to: string | null;
+        due_date: string | null;
+        deadline_confirmed_at: string | null;
+        accepted_at: string;
+        type: string;
+        response_at: string | null;
+        response_channel: string | null;
+        response_reference: string;
+      }>();
     if (!request) fail(404, 'Solicitud no disponible.');
     if (
       ['in_progress', 'completed'].includes(data.status) &&
@@ -194,10 +239,42 @@ export function registerPrivacy(app: Hono<AppEnvironment>) {
         'Verifica la identidad del titular antes de tramitar o completar la solicitud.',
         'IDENTITY_VERIFICATION_REQUIRED',
       );
+    const assignedTo = data.assignedTo || request.assigned_to || current.user.id;
+    const responsible = await c.env.DB.prepare(
+      'SELECT id FROM memberships WHERE tenant_id=? AND user_id=? AND active=1',
+    )
+      .bind(current.tenant.id, assignedTo)
+      .first();
+    if (!responsible) fail(422, 'Selecciona una persona activa de la misma empresa.');
+    if (data.deadlineConfirmed && data.deadlineNotes.length < 10)
+      fail(422, 'Documenta la revisión del plazo y feriados antes de confirmarlo.');
+    if (data.dueDate && data.dueDate !== request.due_date && !data.deadlineConfirmed)
+      fail(422, 'Confirma y justifica el plazo ajustado.');
+    if (
+      data.responseAt &&
+      (Date.parse(data.responseAt) > Date.now() ||
+        Date.parse(data.responseAt) < Date.parse(request.accepted_at))
+    )
+      fail(422, 'La fecha de respuesta debe estar entre la recepción y el momento actual.');
+    const responseAt = data.responseAt || request.response_at;
+    const responseChannel = data.responseChannel || request.response_channel;
+    const responseReference = data.responseReference || request.response_reference;
+    if (
+      ['completed', 'rejected'].includes(data.status) &&
+      (!responseAt || !responseChannel || responseReference.length < 5)
+    )
+      fail(
+        422,
+        'Registra la fecha, el canal y la referencia de la respuesta manual antes de cerrar.',
+        'RESPONSE_EVIDENCE_REQUIRED',
+      );
+    if (data.status === 'rejected' && data.notes.length < 10)
+      fail(422, 'Documenta el motivo comunicado y la vía de tutela al titular.');
     const at = now();
     await c.env.DB.batch([
       c.env.DB.prepare(
-        `UPDATE privacy_requests SET status=?,identity_verified_at=?,reviewed_by=?,review_notes=?,updated_at=?
+        `UPDATE privacy_requests SET status=?,identity_verified_at=?,reviewed_by=?,review_notes=?,updated_at=?,
+        assigned_to=?,due_date=?,deadline_confirmed_at=?,deadline_notes=?,response_at=?,response_channel=?,response_reference=?
         WHERE tenant_id=? AND id=?`,
       ).bind(
         data.status,
@@ -205,8 +282,38 @@ export function registerPrivacy(app: Hono<AppEnvironment>) {
         current.user.id,
         data.notes,
         at,
+        assignedTo,
+        data.dueDate || request.due_date || privacyDeadline(request.accepted_at, request.type),
+        data.deadlineConfirmed ? at : request.deadline_confirmed_at,
+        data.deadlineNotes,
+        responseAt || null,
+        responseChannel || null,
+        responseReference,
         current.tenant.id,
         request.id,
+      ),
+      c.env.DB.prepare(
+        `INSERT INTO privacy_actions(id,tenant_id,request_id,actor_id,kind,status,note,details,created_at)
+        VALUES(?,?,?,?,?,?,?,?,?)`,
+      ).bind(
+        id(),
+        current.tenant.id,
+        request.id,
+        current.user.id,
+        data.responseAt ? 'response' : 'review',
+        data.status,
+        data.notes,
+        JSON.stringify({
+          assignedTo,
+          dueDate:
+            data.dueDate || request.due_date || privacyDeadline(request.accepted_at, request.type),
+          deadlineConfirmed: data.deadlineConfirmed,
+          deadlineNotes: data.deadlineNotes,
+          responseAt,
+          responseChannel,
+          responseReference,
+        }),
+        at,
       ),
       c.env.DB.prepare(
         `INSERT INTO audit_events(id,tenant_id,actor_id,action,resource_id,metadata)
@@ -219,6 +326,9 @@ export function registerPrivacy(app: Hono<AppEnvironment>) {
         JSON.stringify({
           status: data.status,
           identityVerified: Boolean(request.identity_verified_at || data.identityVerified),
+          assigned: true,
+          deadlineConfirmed: Boolean(request.deadline_confirmed_at || data.deadlineConfirmed),
+          responseRecorded: Boolean(responseAt && responseChannel && responseReference),
         }),
       ),
     ]);

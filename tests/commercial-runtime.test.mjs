@@ -1,0 +1,336 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync, mkdtempSync } from 'node:fs';
+import { resolve, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { build } from 'esbuild';
+import { applyProductionMigrations } from '../scripts/production-check.mjs';
+import { addCalendarMonths } from '../shared/commercial-billing.ts';
+
+const root = resolve(import.meta.dirname, '..');
+const origin = 'https://rutanova-app.rutanova-saas.workers.dev';
+function d1(sqlite) {
+  return {
+    prepare(sql) {
+      const statement = (values = []) => ({
+        bind(...next) {
+          return statement(next);
+        },
+        async first(column) {
+          const row = sqlite.prepare(sql).get(...values);
+          return column ? (row?.[column] ?? null) : (row ?? null);
+        },
+        async all() {
+          const query = sqlite.prepare(sql);
+          const results = query.columns().length
+            ? query.all(...values)
+            : (query.run(...values), []);
+          return {
+            success: true,
+            results,
+            meta: { changes: sqlite.prepare('SELECT changes() n').get().n },
+          };
+        },
+        async run() {
+          const result = sqlite.prepare(sql).run(...values);
+          return {
+            success: true,
+            results: [],
+            meta: { changes: Number(result.changes), last_row_id: Number(result.lastInsertRowid) },
+          };
+        },
+        async raw() {
+          const query = sqlite.prepare(sql);
+          query.setReturnArrays(true);
+          return query.all(...values);
+        },
+      });
+      return statement();
+    },
+    async batch(statements) {
+      sqlite.exec('BEGIN');
+      try {
+        const results = [];
+        for (const statement of statements) results.push(await statement.all());
+        sqlite.exec('COMMIT');
+        return results;
+      } catch (error) {
+        sqlite.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  };
+}
+
+test(
+  'runtime comercial restringido: dos negocios, pagos manuales, ciclos calendario y aislamiento',
+  { timeout: 90000 },
+  async () => {
+    mkdirSync(join(root, '.test-state'), { recursive: true });
+    const folder = mkdtempSync(join(root, '.test-state', 'commercial-runtime-'));
+    const outfile = join(folder, 'worker.mjs');
+    await build({
+      entryPoints: [join(root, 'server/production-entry.ts')],
+      outfile,
+      bundle: true,
+      packages: 'external',
+      platform: 'node',
+      format: 'esm',
+      logLevel: 'silent',
+    });
+    const worker = (await import(pathToFileURL(outfile).href)).default;
+    const sqlite = new DatabaseSync(':memory:');
+    applyProductionMigrations(sqlite);
+    const env = {
+      DB: d1(sqlite),
+      ENVIRONMENT: 'production',
+      APP_ORIGIN: origin,
+      BETTER_AUTH_URL: origin,
+      BETTER_AUTH_SECRET: 'commercial-synthetic-independent-secret-not-used-remotely',
+      PRODUCTION_RELEASE_MODE: 'commercial',
+      PAID_SUBSCRIPTIONS_ENABLED: 'true',
+      PRODUCTION_LEGAL_APPROVED: 'true',
+      PRODUCTION_LEGAL_VERSION: '2026-11-20-controlled-v2',
+      LEGAL_OPERATOR_NAME: 'Operador ficticio',
+      LEGAL_OPERATOR_ADDRESS: 'Dirección ficticia',
+      LEGAL_CONTACT_EMAIL: 'rutanovasaas@gmail.com',
+      PRODUCTION_EMAIL_APPROVED: 'true',
+      EMAIL_PROVIDER: 'brevo',
+      EMAIL_FROM: 'rutanovasaas@gmail.com',
+      EMAIL_API_URL: 'https://api.brevo.com/v3/smtp/email',
+      EMAIL_API_TOKEN: 'synthetic-mail-token',
+      TURNSTILE_SITE_KEY: 'synthetic-site',
+      TURNSTILE_SECRET_KEY: 'synthetic-turnstile-secret',
+      PRODUCTION_BETA_EMAILS: '["commercial-a@example.test","commercial-b@example.test"]',
+      PRODUCTION_LOGO_STORAGE: 'd1',
+      PRODUCTION_PILOT_DAYS: '14',
+      RETENTION_MODE: 'dry-run',
+      REMINDERS_JOB_ENABLED: 'false',
+      ASSETS: {
+        async fetch() {
+          return new Response('synthetic SPA');
+        },
+      },
+    };
+    const originalFetch = globalThis.fetch,
+      mail = [],
+      pending = [];
+    const context = {
+      waitUntil(value) {
+        pending.push(value);
+      },
+      passThroughOnException() {},
+    };
+    globalThis.fetch = async (url, options) => {
+      if (String(url) === 'https://challenges.cloudflare.com/turnstile/v0/siteverify')
+        return Response.json({
+          success: true,
+          hostname: new URL(origin).hostname,
+          action: 'registration',
+        });
+      if (String(url) === 'https://api.brevo.com/v3/smtp/email') {
+        assert.equal(options.headers['api-key'], 'synthetic-mail-token');
+        const body = JSON.parse(options.body);
+        assert.ok(
+          ['commercial-a@example.test', 'commercial-b@example.test'].includes(body.to[0].email),
+        );
+        mail.push(body);
+        return Response.json({ messageId: 'synthetic-only' });
+      }
+      throw Error('UNEXPECTED_EXTERNAL_CALL');
+    };
+    async function api(
+      path,
+      { method = 'GET', data, cookie, key, expected = 200, ip = '198.19.42.1' } = {},
+    ) {
+      const response = await worker.fetch(
+        new Request(origin + path, {
+          method,
+          headers: {
+            Origin: origin,
+            'CF-Connecting-IP': ip,
+            ...(data ? { 'Content-Type': 'application/json' } : {}),
+            ...(cookie ? { Cookie: cookie } : {}),
+            ...(key ? { 'Idempotency-Key': key } : {}),
+          },
+          body: data ? JSON.stringify(data) : undefined,
+        }),
+        env,
+        context,
+      );
+      const text = await response.text();
+      let body;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        body = text;
+      }
+      assert.equal(response.status, expected, method + ' ' + path + ': ' + JSON.stringify(body));
+      return {
+        body,
+        cookie: response.headers
+          .getSetCookie()
+          .map((value) => value.split(';')[0])
+          .join('; '),
+      };
+    }
+    const password = 'Synthetic_Commercial_2026!';
+    async function login(email, ip) {
+      return api('/api/auth/sign-in/email', { method: 'POST', data: { email, password }, ip });
+    }
+    async function register(email, ip) {
+      const packet = (await api('/api/legal/documents')).body;
+      await api('/api/register', {
+        method: 'POST',
+        ip,
+        data: {
+          name: 'Responsable ficticio',
+          businessName: 'Empresa comercial ficticia ' + email[11],
+          email,
+          password,
+          phone: '999111222',
+          termsAccepted: true,
+          dpaAccepted: true,
+          authorityConfirmed: true,
+          legalVersion: packet.version,
+          legalDigest: packet.digest,
+          turnstileToken: 'synthetic-registration',
+        },
+        expected: 201,
+      });
+      const message = mail.find((value) => value.to[0].email === email);
+      assert.ok(message);
+      const link = new URL(message.textContent.match(/https:\/\/\S+$/)[0]);
+      const verified = await worker.fetch(new Request(link), env, context);
+      assert.ok([200, 302, 303].includes(verified.status));
+      const session = await login(email, ip);
+      return {
+        cookie: session.cookie,
+        ip,
+        ...(await api('/api/me', { cookie: session.cookie, ip })).body,
+      };
+    }
+    async function request(owner, planId, billingCycle, reference, amountCents) {
+      const request = (
+        await api('/api/billing/requests', {
+          method: 'POST',
+          cookie: owner.cookie,
+          ip: owner.ip,
+          key: randomUUID(),
+          data: { planId, billingCycle },
+        })
+      ).body;
+      assert.equal(request.amount_cents, amountCents);
+      await api('/api/billing/requests/' + request.id + '/payment', {
+        method: 'POST',
+        cookie: owner.cookie,
+        ip: owner.ip,
+        data: { method: 'yape', reference, amountCents },
+      });
+      return request;
+    }
+    try {
+      const a = await register('commercial-a@example.test', '198.19.42.1');
+      const b = await register('commercial-b@example.test', '198.19.42.2');
+      assert.notEqual(a.tenant.id, b.tenant.id);
+      const aMonthly = await request(a, 'pro', 'monthly', 'SYNTHETIC-A-1', 4500);
+      const bAnnual = await request(b, 'empresa', 'annual', 'SYNTHETIC-B-1', 79000);
+      assert.equal((await api('/api/billing', { cookie: a.cookie })).body.requests.length, 1);
+      assert.equal(
+        (await api('/api/billing', { cookie: b.cookie })).body.requests[0].id,
+        bAnnual.id,
+      );
+      const approval = {
+        decision: 'approve',
+        confirmedExternally: true,
+        note: 'Ingreso ficticio verificado externamente',
+      };
+      await api('/api/admin/billing/requests/' + aMonthly.id + '/review', {
+        method: 'POST',
+        cookie: a.cookie,
+        data: approval,
+        expected: 403,
+      });
+      await api('/api/admin/tenants/' + a.tenant.id + '/subscription', {
+        method: 'PATCH',
+        cookie: a.cookie,
+        data: { plan: 'empresa', active: true },
+        expected: 403,
+      });
+      assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM manual_subscription_periods').get().n, 0);
+      sqlite.prepare("UPDATE user SET role='superadmin' WHERE id=?").run(a.user.id);
+      const operator = await login('commercial-a@example.test', a.ip);
+      await api('/api/admin/tenants/' + a.tenant.id + '/subscription', {
+        method: 'PATCH',
+        cookie: operator.cookie,
+        data: { plan: 'empresa', active: true },
+        expected: 403,
+      });
+      for (const request of [aMonthly, bAnnual])
+        await api('/api/admin/billing/requests/' + request.id + '/review', {
+          method: 'POST',
+          cookie: operator.cookie,
+          data: approval,
+        });
+      const p1 = sqlite
+        .prepare('SELECT * FROM manual_subscription_periods WHERE id=?')
+        .get(aMonthly.id);
+      const py = sqlite
+        .prepare('SELECT * FROM manual_subscription_periods WHERE id=?')
+        .get(bAnnual.id);
+      assert.equal(p1.ends_at, addCalendarMonths(p1.starts_at, 1));
+      assert.equal(py.ends_at, addCalendarMonths(py.starts_at, 12));
+      const again = await api('/api/admin/billing/requests/' + aMonthly.id + '/review', {
+        method: 'POST',
+        cookie: operator.cookie,
+        data: approval,
+      });
+      assert.equal(again.body.idempotent, true);
+      const renewal = await request(
+        { ...a, cookie: operator.cookie },
+        'pro',
+        'annual',
+        'SYNTHETIC-A-2',
+        46500,
+      );
+      await api('/api/admin/billing/requests/' + renewal.id + '/review', {
+        method: 'POST',
+        cookie: operator.cookie,
+        data: approval,
+      });
+      const p2 = sqlite
+        .prepare('SELECT * FROM manual_subscription_periods WHERE id=?')
+        .get(renewal.id);
+      assert.equal(p2.starts_at, p1.ends_at);
+      assert.equal(p2.ends_at, addCalendarMonths(p2.starts_at, 12));
+      const month = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 7);
+      sqlite
+        .prepare('INSERT INTO monthly_usage(tenant_id,month,used) VALUES(?,?,?)')
+        .run(a.tenant.id, month, 7);
+      sqlite
+        .prepare('INSERT INTO monthly_usage(tenant_id,month,used) VALUES(?,?,?)')
+        .run(a.tenant.id, '2020-01', 499);
+      const meA = (await api('/api/me', { cookie: operator.cookie })).body,
+        meB = (await api('/api/me', { cookie: b.cookie })).body;
+      assert.equal(meA.subscription.used, 7);
+      assert.equal(meA.subscription.monthlyLimit, 500);
+      assert.equal(meB.subscription.used, 0);
+      assert.equal(meB.subscription.monthlyLimit, 3000);
+      assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM manual_subscription_periods').get().n, 3);
+      assert.equal(
+        sqlite.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='billing.approved'").get()
+          .n,
+        3,
+      );
+      assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(), []);
+      assert.equal(sqlite.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+      assert.equal(mail.length, 2);
+    } finally {
+      await Promise.allSettled(pending);
+      globalThis.fetch = originalFetch;
+      sqlite.close();
+    }
+  },
+);

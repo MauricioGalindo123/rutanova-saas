@@ -1,10 +1,18 @@
 import { useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from './context';
 import { Field, Notice, PageTitle, Spinner, useLoad } from './components';
 import { api, json, formatDate } from './lib/api';
 import { manualStatusLabels } from '../shared/manual-subscriptions';
 import type { ManualBillingOverview, ManualRequest } from '../shared/manual-subscriptions';
 import ProductionPilotNotice, { type ProductionBillingState } from './ProductionPilotNotice';
+import BillingCyclePicker from './BillingCyclePicker';
+import {
+  annualSavingCents,
+  priceForCycle,
+  requestCycleLabel,
+  type BillingCycle,
+} from '../shared/commercial-billing';
 
 const money = (cents: number) =>
   new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' }).format(cents / 100);
@@ -18,8 +26,11 @@ export default function ManualSubscriptionsPage() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState(() => crypto.randomUUID());
-  const [planId, setPlanId] = useState('pro');
-  const [months, setMonths] = useState(1);
+  const [query] = useSearchParams();
+  const [planId, setPlanId] = useState(() => (query.get('plan') === 'empresa' ? 'empresa' : 'pro'));
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>(() =>
+    query.get('cycle') === 'annual' ? 'annual' : 'monthly',
+  );
   if (!allowed)
     return <Notice kind="error">Solo el administrador del negocio puede gestionar el plan.</Notice>;
   const pending = billing.data?.requests.find((r) =>
@@ -52,7 +63,7 @@ export default function ManualSubscriptionsPage() {
   }
   async function request(e: FormEvent) {
     e.preventDefault();
-    await send('/api/billing/requests', { planId, months }, { 'Idempotency-Key': key });
+    await send('/api/billing/requests', { planId, billingCycle }, { 'Idempotency-Key': key });
   }
   const selected = billing.data?.plans.find((p) => p.id === planId);
   if (billing.data?.production?.beta) {
@@ -86,6 +97,14 @@ export default function ManualSubscriptionsPage() {
               Los precios de los planes se mantienen para una etapa posterior. No necesitas
               contratar un plan de pago para utilizar este piloto.
             </p>
+            <BillingCyclePicker value={billingCycle} onChange={setBillingCycle} />
+            {billing.data.plans.map((p) => (
+              <p key={p.id}>
+                {p.name}: {money(priceForCycle(p, billingCycle))} /{' '}
+                {billingCycle === 'annual' ? 'año' : 'mes'}.
+                {billingCycle === 'annual' && ` Ahorro anual: ${money(annualSavingCents(p))}.`}
+              </p>
+            ))}
           </div>
         </section>
       </>
@@ -133,28 +152,28 @@ export default function ManualSubscriptionsPage() {
                 >
                   {billing.data.plans.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} · {money(p.price * 100)} por mes
+                      {p.name} · {money(priceForCycle(p, billingCycle))} por{' '}
+                      {billingCycle === 'annual' ? 'año' : 'mes'}
                     </option>
                   ))}
                 </select>
               </Field>
-              <Field label="Período en meses">
-                <input
-                  type="number"
-                  min="1"
-                  max="12"
-                  required
-                  value={months}
-                  onChange={(e) => {
-                    setMonths(Number(e.target.value));
-                    setKey(crypto.randomUUID());
-                  }}
-                />
-              </Field>
+              <BillingCyclePicker
+                value={billingCycle}
+                onChange={(cycle) => {
+                  setBillingCycle(cycle);
+                  setKey(crypto.randomUUID());
+                }}
+              />
               {selected && (
                 <p>
-                  Total de la solicitud: <strong>{money(selected.price * 100 * months)}</strong>. La
-                  vigencia se confirma al aprobarla.
+                  Total de la solicitud:{' '}
+                  <strong>{money(priceForCycle(selected, billingCycle))}</strong>.
+                  {billingCycle === 'annual' &&
+                    ` Ahorro anual: ${money(annualSavingCents(selected))}.`}{' '}
+                  La vigencia de{' '}
+                  {billingCycle === 'annual' ? '12 meses calendario' : 'un mes calendario'} comienza
+                  al aprobar el pago. Las cuotas de pedidos siguen siendo mensuales.
                 </p>
               )}
               <button className="button" disabled={busy || !selected}>
@@ -165,9 +184,22 @@ export default function ManualSubscriptionsPage() {
           {pending && (
             <>
               <h3>
-                {pending.plan_name} · {money(pending.amount_cents)} · {pending.months} mes(es)
+                {pending.plan_name} · {money(pending.amount_cents)} · {requestCycleLabel(pending)}
               </h3>
               <p>{manualStatusLabels[pending.status]}</p>
+              <a
+                className="button secondary"
+                target="_blank"
+                rel="noopener noreferrer"
+                href={
+                  'https://wa.me/51924868826?text=' +
+                  encodeURIComponent(
+                    `Hola, solicité el plan ${pending.plan_name} ${requestCycleLabel(pending)} por ${money(pending.amount_cents)} en RutaNova. Mi referencia de solicitud es ${pending.id}. Necesito las instrucciones para el pago manual.`,
+                  )
+                }
+              >
+                Consultar instrucciones por WhatsApp
+              </a>
               {pending.status === 'requested' && (
                 <PaymentReport request={pending} busy={busy} send={send} />
               )}
@@ -186,7 +218,7 @@ export default function ManualSubscriptionsPage() {
                 {manualStatusLabels[r.status]}
               </p>
               <p>
-                {formatDate(r.created_at)} · {r.months} mes(es)
+                {formatDate(r.created_at)} · {requestCycleLabel(r)}
               </p>
               {r.review_note && <p>Revisión: {r.review_note}</p>}
             </article>

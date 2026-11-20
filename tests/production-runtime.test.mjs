@@ -91,7 +91,7 @@ test(
       BETTER_AUTH_SECRET: 'synthetic-independent-runtime-secret-never-used-remotely',
       PRODUCTION_RELEASE_MODE: 'beta',
       PRODUCTION_LEGAL_APPROVED: 'true',
-      PRODUCTION_LEGAL_VERSION: 'synthetic-beta-v1',
+      PRODUCTION_LEGAL_VERSION: '2026-11-20-controlled-v2',
       LEGAL_OPERATOR_NAME: 'Operador ficticio',
       LEGAL_OPERATOR_ADDRESS: 'Dirección ficticia',
       LEGAL_CONTACT_EMAIL: 'rutanovasaas@gmail.com',
@@ -188,6 +188,7 @@ test(
     }
     const password = 'Synthetic_Pilot_2026!';
     async function register(email, ip) {
+      const legal = (await api('/api/legal/documents')).body;
       const data = {
         name: 'Responsable ficticio',
         businessName: 'Piloto ' + email[6],
@@ -195,6 +196,10 @@ test(
         password,
         phone: '999111222',
         termsAccepted: true,
+        legalVersion: legal.version,
+        legalDigest: legal.digest,
+        dpaAccepted: true,
+        authorityConfirmed: true,
         turnstileToken: 'registration-fixture',
       };
       await api('/api/register', {
@@ -251,7 +256,7 @@ test(
       assert.equal(db.prepare('SELECT count(*) AS n FROM manual_plan_requests').get().n, 0);
       assert.equal(
         db.prepare('SELECT terms_version FROM tenants WHERE id=?').get(a.tenant.id).terms_version,
-        'synthetic-beta-v1',
+        '2026-11-20-controlled-v2',
       );
       await api('/api/admin/production/pilots', { cookie: a.cookie, expected: 403 });
       await api('/api/billing/requests', {
@@ -314,7 +319,7 @@ test(
       assert.equal(
         db.prepare('SELECT privacy_version FROM shipments WHERE id=?').get(created.shipment.id)
           .privacy_version,
-        'synthetic-beta-v1',
+        '2026-11-20-controlled-v2',
       );
       await api('/api/shipments/' + created.shipment.id, { cookie: b.cookie, expected: 404 });
       assert.equal(
@@ -359,6 +364,28 @@ test(
         a.tenant.id,
       );
       await api('/api/public/' + a.tenant.slug, { expected: 403 });
+      const rights = await api('/api/public/' + a.tenant.slug + '/privacy-config');
+      assert.deepEqual(rights.body, {
+        tenant: { name: a.tenant.name },
+        requestChannel: 'manual_review',
+        subscriptionRequired: false,
+      });
+      db.prepare('UPDATE tenants SET active=0 WHERE id=?').run(a.tenant.id);
+      await api('/api/public/' + a.tenant.slug, { expected: 403 });
+      await api('/api/public/' + a.tenant.slug + '/privacy-requests', {
+        method: 'POST',
+        expected: 201,
+        data: {
+          type: 'information',
+          email: 'rights@example.test',
+          details: 'Solicitud ficticia de derechos tras suspensión del negocio.',
+          privacyAccepted: true,
+        },
+      });
+      assert.equal(
+        db.prepare('SELECT COUNT(*) n FROM privacy_requests WHERE tenant_id=?').get(a.tenant.id).n,
+        1,
+      );
       assert.ok(turnstileCalls >= 5);
       assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
       assert.equal(db.prepare('SELECT count(*) AS n FROM agencies').get().n, 0);

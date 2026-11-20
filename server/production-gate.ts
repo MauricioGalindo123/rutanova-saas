@@ -2,6 +2,7 @@ import {
   productionReady,
   productionDatabaseReady,
   PRODUCTION_ORIGIN,
+  productionOrigin,
 } from './production-policy.ts';
 import type { Env } from './types.ts';
 import { verificationMode, verificationRequestAllowed } from './production-verification.ts';
@@ -35,8 +36,36 @@ export async function productionFetch(
   context: ExecutionContext,
   next: (request: Request, env: Env, context: ExecutionContext) => Promise<Response>,
 ) {
+  const inputUrl = new URL(request.url),
+    origin = productionOrigin(env);
+  // Prepared cutover only: the active configuration still uses workers.dev.
+  // Never forward old-host request bodies, and never derive the target host from input.
   if (
-    new URL(request.url).origin !== PRODUCTION_ORIGIN ||
+    origin !== PRODUCTION_ORIGIN &&
+    inputUrl.origin === PRODUCTION_ORIGIN &&
+    productionReady(env) &&
+    (await productionDatabaseReady(env))
+  ) {
+    if (!['GET', 'HEAD'].includes(request.method))
+      return new Response(null, {
+        status: 405,
+        headers: { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' },
+      });
+    const target = new URL(origin);
+    target.pathname = inputUrl.pathname;
+    target.search = inputUrl.search;
+    return new Response(null, {
+      status: 303,
+      headers: {
+        Location: target.href,
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+        'X-Robots-Tag': 'noindex, nofollow',
+      },
+    });
+  }
+  if (
+    new URL(request.url).origin !== origin ||
     !productionReady(env) ||
     !(await productionDatabaseReady(env))
   )
@@ -90,7 +119,7 @@ export async function productionFetch(
     !['/favicon.svg', '/rutanova-mapa-integrado.webp'].includes(url.pathname)
   ) {
     if (
-      !/^\/(?:$|login$|registro$|recuperar$|restablecer$|verificar-correo$|comprobacion$|app(?:\/[^.]*)?$|form\/[a-z0-9-]+$|legal\/(?:privacidad|terminos|tratamiento)$)/.test(
+      !/^\/(?:$|login$|registro$|recuperar$|restablecer$|verificar-correo$|comprobacion$|app(?:\/[^.]*)?$|form\/[a-z0-9-]+(?:\/privacidad)?$|legal\/(?:privacidad|terminos|tratamiento)$)/.test(
         url.pathname,
       )
     )

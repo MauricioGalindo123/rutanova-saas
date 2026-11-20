@@ -89,7 +89,7 @@ test('catálogo comercial estático conserva planes aprobados y HEAD no entrega 
     PUBLIC_PLANS.map((plan) => [plan.id, plan.price, plan.monthlyLimit]),
     [
       ['gratis', 0, 30],
-      ['pro', 39, 500],
+      ['pro', 45, 500],
       ['empresa', 79, 3000],
     ],
   );

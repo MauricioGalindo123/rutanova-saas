@@ -71,10 +71,16 @@ function fixture() {
         .join(',')})`,
     ).run(...Object.values(row));
   }
-  shipment('a-1', 'a', { recipient_name: 'Alicia sintética' });
+  shipment('a-1', 'a', {
+    recipient_name: 'Alicia sintética',
+    document_type: 'DNI',
+    document_number: '00123456',
+  });
   shipment('a-2', 'a', {
     carrier_id: 'marvisur',
     agency_id: 'demo-marvisur',
+    document_type: 'CE',
+    document_number: '000123456',
     status: 'empaquetado',
     scheduled_date: '2026-11-11',
     created_at: '2026-11-02T12:00:00.000Z',
@@ -83,6 +89,9 @@ function fixture() {
     carrier_id: null,
     agency_id: null,
     delivery_method: 'delivery',
+    // Deliberately simulate residual identity data on a historical delivery row.
+    document_type: 'DNI',
+    document_number: '00999888',
     delivery_zone_id: 'synthetic-zone',
     delivery_address: 'Dirección ficticia 123',
     department: 'LIMA',
@@ -91,7 +100,11 @@ function fixture() {
     scheduled_date: null,
     created_at: '2026-11-03T12:00:00.000Z',
   });
-  shipment('b-foreign', 'b', { recipient_name: 'Dato reservado empresa B' });
+  shipment('b-foreign', 'b', {
+    recipient_name: 'Dato reservado empresa B',
+    document_type: 'PASAPORTE',
+    document_number: 'B00112233',
+  });
   const prepare = (sql) => {
     let values = [];
     return {
@@ -201,7 +214,15 @@ async function workbook(response) {
   const rows = [parsed.worksheet.sheetData.row].flat().slice(1);
   const text = (cell) =>
     typeof cell.is?.t === 'object' ? cell.is.t['#text'] || '' : cell.is?.t || '';
-  return { xml, references: rows.map((row) => text(row.c[0])) };
+  return {
+    xml,
+    references: rows.map((row) => text(row.c[0])),
+    documents: rows.map((row) => ({
+      reference: text(row.c[0]),
+      type: text(row.c[14]),
+      number: text(row.c[15]),
+    })),
+  };
 }
 
 test('conteos usan todo el conjunto filtrado y nunca incluyen pedidos de otra empresa', async () => {
@@ -250,15 +271,23 @@ test('XLSX exporta todos los resultados filtrados e ignora la paginación visual
     await f.request('/api/exports/shipments.xlsx?scheduledNear=2026-11-10&page=2&pageSize=1'),
   );
   assert.deepEqual(book.references, ['RN-a-1', 'RN-a-2', 'RN-a-3']);
+  assert.deepEqual(book.documents, [
+    { reference: 'RN-a-1', type: 'DNI', number: '00123456' },
+    { reference: 'RN-a-2', type: 'CE', number: '000123456' },
+    { reference: 'RN-a-3', type: '', number: '' },
+  ]);
   assert.doesNotMatch(book.xml, /reserved|reservado|b-foreign/);
+  assert.doesNotMatch(book.xml, /B00112233|00999888/);
   const filtered = await workbook(
     await f.request('/api/exports/shipments.xlsx?status=recibido&carrierId=shalom&q=Alicia'),
   );
   assert.deepEqual(filtered.references, ['RN-a-1']);
+  assert.deepEqual(filtered.documents, [{ reference: 'RN-a-1', type: 'DNI', number: '00123456' }]);
   const delivery = await workbook(
     await f.request('/api/exports/shipments.xlsx?destination=MIRAFLORES&deliveryMethod=delivery'),
   );
   assert.deepEqual(delivery.references, ['RN-a-3']);
+  assert.deepEqual(delivery.documents, [{ reference: 'RN-a-3', type: '', number: '' }]);
   const audit = f.db
     .prepare(
       "SELECT tenant_id,metadata FROM audit_events WHERE action='shipment.export' ORDER BY rowid",
@@ -267,6 +296,9 @@ test('XLSX exporta todos los resultados filtrados e ignora la paginación visual
   assert.equal(audit.length, 3);
   assert.ok(audit.every((row) => row.tenant_id === 'a'));
   assert.deepEqual(JSON.parse(audit[0].metadata), { format: 'xlsx', count: 3, selected: false });
+  assert.deepEqual(JSON.parse(audit[1].metadata), { format: 'xlsx', count: 1, selected: false });
+  assert.deepEqual(JSON.parse(audit[2].metadata), { format: 'xlsx', count: 1, selected: false });
+  assert.doesNotMatch(JSON.stringify(audit), /00123456|000123456|00999888|B00112233/);
 });
 
 test('XLSX selección explícita elimina duplicados y rechaza IDs ajenos o inexistentes', async () => {
@@ -278,17 +310,62 @@ test('XLSX selección explícita elimina duplicados y rechaza IDs ajenos o inexi
     }),
   );
   assert.deepEqual(selected.references, ['RN-a-3', 'RN-a-1']);
+  assert.deepEqual(selected.documents, [
+    { reference: 'RN-a-3', type: '', number: '' },
+    { reference: 'RN-a-1', type: 'DNI', number: '00123456' },
+  ]);
+  assert.doesNotMatch(selected.xml, /000123456|00999888|B00112233/);
   for (const ids of [['b-foreign'], ['a-1', 'b-foreign'], ['missing']]) {
     const response = await f.request('/api/exports/shipments.xlsx', {
       method: 'POST',
       data: { ids },
     });
     assert.equal(response.status, 404);
-    assert.doesNotMatch(await response.text(), /reservado|RN-b-foreign/);
+    assert.doesNotMatch(await response.text(), /reservado|RN-b-foreign|B00112233|00123456/);
   }
   assert.equal(
     f.db.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='shipment.export'").get().n,
     1,
+  );
+  const audit = f.db
+    .prepare("SELECT metadata FROM audit_events WHERE action='shipment.export'")
+    .get();
+  assert.deepEqual(JSON.parse(audit.metadata), { format: 'xlsx', count: 2, selected: true });
+});
+
+test('documentos XLSX están aislados por empresa tanto en filtros como en selección', async () => {
+  const f = fixture();
+  for (const method of ['GET', 'POST']) {
+    const book = await workbook(
+      await f.request('/api/exports/shipments.xlsx', {
+        user: 'admin-b',
+        method,
+        ...(method === 'POST' ? { data: { ids: ['b-foreign'] } } : {}),
+      }),
+    );
+    assert.deepEqual(book.documents, [
+      { reference: 'RN-b-foreign', type: 'PASAPORTE', number: 'B00112233' },
+    ]);
+    assert.doesNotMatch(book.xml, /00123456|000123456|00999888|RN-a-[123]/);
+    const denied = await f.request('/api/exports/shipments.xlsx', {
+      user: 'admin-b',
+      method: 'POST',
+      data: { ids: ['b-foreign', 'a-1'] },
+    });
+    assert.equal(denied.status, 404);
+    assert.doesNotMatch(await denied.text(), /00123456|B00112233/);
+  }
+  const audit = f.db
+    .prepare("SELECT tenant_id,metadata FROM audit_events WHERE action='shipment.export'")
+    .all();
+  assert.equal(audit.length, 2);
+  assert.ok(audit.every((event) => event.tenant_id === 'b'));
+  assert.deepEqual(
+    audit.map((event) => JSON.parse(event.metadata)),
+    [
+      { format: 'xlsx', count: 1, selected: false },
+      { format: 'xlsx', count: 1, selected: true },
+    ],
   );
 });
 
@@ -300,7 +377,9 @@ test('exportación exige permiso explícito y característica activa consultada 
       method,
       ...(method === 'POST' ? { data: { ids: ['a-1'] } } : {}),
     };
-    assert.equal((await f.request('/api/exports/shipments.xlsx', options)).status, 403);
+    const denied = await f.request('/api/exports/shipments.xlsx', options);
+    assert.equal(denied.status, 403);
+    assert.doesNotMatch(await denied.text(), /00123456|000123456|00999888|B00112233/);
   }
   f.db.exec("UPDATE plans SET features='[]' WHERE id='empresa'");
   const response = await f.request('/api/exports/shipments.xlsx');

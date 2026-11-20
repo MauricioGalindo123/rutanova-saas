@@ -22,6 +22,8 @@ Datos y solicitudes
 
 La empresa debe revisar el aviso de privacidad y acuerdo de tratamiento, informar a los titulares y atender solicitudes verificadas. El canal técnico de solicitudes registra recepción y revisión, pero no constituye cumplimiento automático de un derecho. La conservación de pedidos depende del plazo aprobado y del modo efectivo de mantenimiento. La conservación de auditorías, expedientes y copias debe definirse por separado.
 
+Los usuarios de la empresa con permiso y función de exportación habilitados pueden descargar pedidos filtrados o seleccionados en Excel (.xlsx). Tanto CSV como Excel pueden contener el tipo y número de documento registrados para envíos por agencia; el Excel los deja vacíos en delivery propio. Estos archivos contienen datos personales y deben protegerse, también al imprimirlos o compartirlos por un canal autorizado. La auditoría de exportación no almacena documentos completos. No se incorporan a enlaces públicos, QR ni resúmenes de WhatsApp.
+
 WhatsApp y servicios de terceros
 
 El resumen mediante wa.me es opcional y requiere que el cliente lo envíe en WhatsApp. RutaNova no confirma la entrega del mensaje ni ofrece una integración pagada con Meta por este mecanismo. Abrir el enlace no altera el pedido ya guardado. Deben revisarse condiciones, destinatarios y tratamientos de los servicios de terceros utilizados.

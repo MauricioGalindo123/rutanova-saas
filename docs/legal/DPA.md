@@ -14,6 +14,8 @@ Control de acceso y confidencialidad
 
 La plataforma delimita acceso por empresa y permisos; se revisan altas, bajas y exportaciones. Las personas autorizadas deben asumir confidencialidad. Las acciones sensibles se auditan sin incorporar datos de destinatarios innecesarios en logs. Un rol administrativo no constituye autorización para acceso excepcional entre empresas.
 
+Las exportaciones CSV y Excel (.xlsx) pueden incluir tipo y número de documento de identidad cuando se registraron para un envío por agencia. El Excel deja ambos campos vacíos para delivery propio. La descarga requiere pertenecer a la empresa y disponer del permiso y función de exportación habilitados; su auditoría registra formato, cantidad y modalidad de selección, sin documentos completos. El negocio limita el acceso y la conservación de archivos e impresiones a su finalidad autorizada. No deben trasladarse documentos a enlaces públicos, QR ni resúmenes de WhatsApp.
+
 Solicitudes de titulares
 
 Se registra recepción, referencia, estado y revisión por la empresa. Entregar, corregir o eliminar datos exige verificar identidad y alcance, ejecutar la actuación autorizada y responder por un canal seguro. El expediente no debe acumular DNI completo o información excesiva. Las partes acuerdan responsables, cooperación, plazos aplicables, conservación y escalamiento. El estado completado en el panel no sustituye la evidencia de atención.

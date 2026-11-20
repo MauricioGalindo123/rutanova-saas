@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/d1';
 import { user, session, account, verification } from './db/schema';
 import type { Env } from './types';
 import { validateEnvironment, sendAuthMail } from './config';
+import { PLANNED_PRODUCTION_ORIGIN, PRODUCTION_ORIGIN } from './production-policy';
 
 export const isLoopback = (hostname: string) =>
   ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
@@ -12,7 +13,15 @@ export function allowedOrigins(env: Env): string[] {
   const configured = new URL(env.APP_ORIGIN || 'http://localhost:5180').origin;
   const base = new URL(env.BETTER_AUTH_URL || 'http://localhost:8787').origin;
   return env.ENVIRONMENT === 'production'
-    ? [configured, base]
+    ? [
+        ...new Set([
+          configured,
+          base,
+          ...(env.PRODUCTION_RELEASE_MODE && configured === PLANNED_PRODUCTION_ORIGIN
+            ? [PRODUCTION_ORIGIN]
+            : []),
+        ]),
+      ]
     : [
         ...new Set([
           configured,

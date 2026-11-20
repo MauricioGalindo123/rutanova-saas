@@ -14,7 +14,59 @@ import {
   pilotDays,
   productionPilot,
   PRODUCTION_ORIGIN,
+  PLANNED_PRODUCTION_ORIGIN,
 } from '../server/production-policy.ts';
+
+test('dominio previsto sólo se admite al configurar ambos orígenes y nunca redirige cuerpos o a hosts externos', async () => {
+  const env = {
+    ...fixture(),
+    APP_ORIGIN: PLANNED_PRODUCTION_ORIGIN,
+    BETTER_AUTH_URL: PLANNED_PRODUCTION_ORIGIN,
+    DB: {
+      prepare() {
+        return {
+          async first() {
+            return { purpose: 'rutanova-production-v1' };
+          },
+        };
+      },
+    },
+  };
+  assert.equal(productionReady(env), true);
+  assert.equal(productionReady({ ...env, BETTER_AUTH_URL: PRODUCTION_ORIGIN }), false);
+  assert.equal(
+    productionReady({
+      ...env,
+      APP_ORIGIN: 'https://untrusted.example.test',
+      BETTER_AUTH_URL: 'https://untrusted.example.test',
+    }),
+    false,
+  );
+  const response = await productionFetch(
+    new Request(PRODUCTION_ORIGIN + '/api/auth/verify-email?token=synthetic-token'),
+    env,
+    {},
+    async () => {
+      throw Error('must redirect');
+    },
+  );
+  assert.equal(response.status, 303);
+  assert.equal(
+    response.headers.get('location'),
+    PLANNED_PRODUCTION_ORIGIN + '/api/auth/verify-email?token=synthetic-token',
+  );
+  assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+  const post = await productionFetch(
+    new Request(PRODUCTION_ORIGIN + '/api/register', { method: 'POST', body: 'synthetic' }),
+    env,
+    {},
+    async () => {
+      throw Error('must not forward');
+    },
+  );
+  assert.equal(post.status, 405);
+  assert.equal(post.headers.get('location'), null);
+});
 
 const fixture = () => ({
   ENVIRONMENT: 'production',

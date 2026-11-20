@@ -284,7 +284,7 @@ export function registerManagement(app: Hono<AppEnvironment>) {
       FROM tenants t JOIN subscriptions s ON s.tenant_id=t.id JOIN plans p ON p.id=s.plan_id LEFT JOIN monthly_usage u ON u.tenant_id=t.id AND u.month=strftime('%Y-%m','now','-5 hours') ORDER BY t.created_at DESC LIMIT 1000`,
     ).all();
     const plans = await c.env.DB.prepare(
-      'SELECT id,name,monthly_limit AS monthlyLimit,price,max_users AS maxUsers,features FROM plans ORDER BY price',
+      'SELECT id,name,monthly_limit AS monthlyLimit,price,annual_price_cents AS annualPriceCents,max_users AS maxUsers,features FROM plans ORDER BY price',
     ).all<{ features: string }>();
     const counts = await c.env.DB.prepare(
       'SELECT (SELECT COUNT(*) FROM tenants) AS tenants,(SELECT COUNT(*) FROM user) AS users,(SELECT COUNT(*) FROM shipments) AS shipments,(SELECT COUNT(*) FROM agencies WHERE active=1) AS agencies',
@@ -299,7 +299,7 @@ export function registerManagement(app: Hono<AppEnvironment>) {
   app.get('/api/admin/plans', async (c) => {
     await superadmin(c);
     const plans = await c.env.DB.prepare(
-      'SELECT id,name,monthly_limit AS monthlyLimit,price,max_users AS maxUsers,features FROM plans ORDER BY price',
+      'SELECT id,name,monthly_limit AS monthlyLimit,price,annual_price_cents AS annualPriceCents,max_users AS maxUsers,features FROM plans ORDER BY price',
     ).all<{ features: string }>();
     return c.json({
       plans: plans.results.map((plan) => ({ ...plan, features: JSON.parse(plan.features) })),
@@ -314,6 +314,7 @@ export function registerManagement(app: Hono<AppEnvironment>) {
           name: z.string().trim().min(2).max(50).optional(),
           monthlyLimit: z.number().int().min(1).max(1000000).optional(),
           price: z.number().int().min(0).max(100000).optional(),
+          annualPriceCents: z.number().int().min(0).max(120000000).optional(),
           maxUsers: z.number().int().min(1).max(1000).optional(),
           features: z
             .array(z.enum(['labels', 'exports', 'statistics', 'collaborators']))
@@ -331,6 +332,7 @@ export function registerManagement(app: Hono<AppEnvironment>) {
       name: 'name',
       monthlyLimit: 'monthly_limit',
       price: 'price',
+      annualPriceCents: 'annual_price_cents',
       maxUsers: 'max_users',
       features: 'features',
     };
@@ -354,10 +356,18 @@ export function registerManagement(app: Hono<AppEnvironment>) {
         .object({ plan: z.enum(['gratis', 'pro', 'empresa']), active: z.boolean().optional() })
         .strict(),
     );
-    const tenant = await c.env.DB.prepare('SELECT tenant_id FROM subscriptions WHERE tenant_id=?')
+    const tenant = await c.env.DB.prepare(
+      'SELECT tenant_id,plan_id FROM subscriptions WHERE tenant_id=?',
+    )
       .bind(c.req.param('id'))
-      .first();
+      .first<{ tenant_id: string; plan_id: string }>();
     if (!tenant) fail(404, 'Negocio no encontrado.');
+    if (c.env.PRODUCTION_RELEASE_MODE && (data.active !== false || data.plan !== tenant.plan_id))
+      fail(
+        403,
+        'La activación o cambio de plan requiere una solicitud de pago verificada y aprobada.',
+        'MANUAL_APPROVAL_REQUIRED',
+      );
     await c.env.DB.batch([
       c.env.DB.prepare(
         'UPDATE subscriptions SET plan_id=?,active=COALESCE(?,active),updated_at=? WHERE tenant_id=?',

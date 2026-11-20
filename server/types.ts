@@ -32,7 +32,7 @@ export interface Env {
   EMAIL_API_URL?: string;
   EMAIL_API_TOKEN?: string;
   EMAIL_PROVIDER?: 'resend' | 'brevo';
-  PRODUCTION_RELEASE_MODE?: 'locked' | 'verification' | 'beta';
+  PRODUCTION_RELEASE_MODE?: 'locked' | 'verification' | 'beta' | 'commercial';
   PRODUCTION_BETA_EMAILS?: string;
   PRODUCTION_LEGAL_APPROVED?: string;
   PRODUCTION_LEGAL_VERSION?: string;

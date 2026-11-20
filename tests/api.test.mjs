@@ -2232,7 +2232,13 @@ test('privacidad aísla solicitudes y exige verificación de identidad y aprobac
     await api('/api/privacy/requests/' + row.id, {
       method: 'PATCH',
       cookie: a.cookie,
-      data: { status: 'completed', identityVerified: false },
+      data: {
+        status: 'completed',
+        identityVerified: false,
+        responseAt: new Date().toISOString(),
+        responseChannel: 'email',
+        responseReference: 'Respuesta sintética enviada por canal autorizado',
+      },
     }),
     422,
   );
@@ -2252,7 +2258,13 @@ test('privacidad aísla solicitudes y exige verificación de identidad y aprobac
     await api('/api/privacy/requests/' + row.id, {
       method: 'PATCH',
       cookie: a.cookie,
-      data: { status: 'completed', identityVerified: false },
+      data: {
+        status: 'completed',
+        identityVerified: false,
+        responseAt: new Date().toISOString(),
+        responseChannel: 'email',
+        responseReference: 'Respuesta sintética enviada por canal autorizado',
+      },
     }),
   );
   const initial = good(await api('/api/privacy/retention', { cookie: a.cookie })).body;

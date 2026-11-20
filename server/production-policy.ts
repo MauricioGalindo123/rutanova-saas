@@ -1,8 +1,16 @@
 import type { Env } from './types.ts';
 
 export const PRODUCTION_ORIGIN = 'https://rutanova-app.rutanova-saas.workers.dev';
+export const PLANNED_PRODUCTION_ORIGIN = 'https://app.rutanova.org.pe';
+export function productionOrigin(env: Pick<Env, 'APP_ORIGIN'>) {
+  return env.APP_ORIGIN === PLANNED_PRODUCTION_ORIGIN
+    ? PLANNED_PRODUCTION_ORIGIN
+    : PRODUCTION_ORIGIN;
+}
 export const production = (env: Pick<Env, 'PRODUCTION_RELEASE_MODE'>) =>
   env.PRODUCTION_RELEASE_MODE !== undefined;
+export const commercialMode = (env: Pick<Env, 'PRODUCTION_RELEASE_MODE'>) =>
+  env.PRODUCTION_RELEASE_MODE === 'commercial';
 export function betaEmails(env: Pick<Env, 'PRODUCTION_BETA_EMAILS'>): string[] {
   try {
     const rows: unknown = JSON.parse(env.PRODUCTION_BETA_EMAILS || '[]');
@@ -28,7 +36,10 @@ export function pilotDays(env: Pick<Env, 'PRODUCTION_PILOT_DAYS'>) {
   return days;
 }
 export function productionReady(env: Env) {
-  if (!production(env) || !['verification', 'beta'].includes(env.PRODUCTION_RELEASE_MODE || ''))
+  if (
+    !production(env) ||
+    !['verification', 'beta', 'commercial'].includes(env.PRODUCTION_RELEASE_MODE || '')
+  )
     return false;
   try {
     const provider = env.EMAIL_PROVIDER || 'resend';
@@ -39,8 +50,8 @@ export function productionReady(env: Env) {
     const from = (env.EMAIL_FROM || '').trim();
     return (
       env.ENVIRONMENT === 'production' &&
-      env.APP_ORIGIN === PRODUCTION_ORIGIN &&
-      env.BETTER_AUTH_URL === PRODUCTION_ORIGIN &&
+      env.APP_ORIGIN === productionOrigin(env) &&
+      env.BETTER_AUTH_URL === productionOrigin(env) &&
       !env.STAGING_RESTRICTED &&
       !env.STAGING_HTTP_GATE &&
       !env.STAGING_FILES_MODE &&
@@ -67,7 +78,8 @@ export function productionReady(env: Env) {
       (env.BETTER_AUTH_SECRET || '').length >= 32 &&
       betaEmails(env).length > 0 &&
       pilotDays(env) > 0 &&
-      env.PAID_SUBSCRIPTIONS_ENABLED === 'false' &&
+      (env.PAID_SUBSCRIPTIONS_ENABLED === 'false' ||
+        (commercialMode(env) && env.PAID_SUBSCRIPTIONS_ENABLED === 'true')) &&
       env.TRACKING_DIRECT_MODE !== 'live' &&
       !env.TRACKING_PERU_API_KEY &&
       env.LOGISTICS_CATALOG_CACHE_APPROVED !== 'true' &&
@@ -104,6 +116,14 @@ export async function productionEmailAdmitted(env: Env, email: string) {
   const normalized = email.trim().toLowerCase();
   if (betaEmails(env).includes(normalized)) return true;
   if (env.PRODUCTION_RELEASE_MODE === 'verification') return false;
+  if (commercialMode(env))
+    return Boolean(
+      await env.DB.prepare(
+        'SELECT m.id FROM user u JOIN memberships m ON m.user_id=u.id JOIN tenants t ON t.id=m.tenant_id WHERE u.email=? AND m.active=1 AND t.active=1 LIMIT 1',
+      )
+        .bind(normalized)
+        .first(),
+    );
   return Boolean(
     await env.DB.prepare(
       'SELECT m.id FROM user u JOIN memberships m ON m.user_id=u.id JOIN production_pilots p ON p.tenant_id=m.tenant_id WHERE u.email=? AND m.active=1 AND p.active=1 AND p.starts_at<=? AND p.ends_at>? LIMIT 1',
@@ -113,7 +133,7 @@ export async function productionEmailAdmitted(env: Env, email: string) {
   );
 }
 export function pilotProvisioning(env: Env, tenantId: string, actorId: string) {
-  if (!production(env)) return [];
+  if (!production(env) || commercialMode(env)) return [];
   const starts = new Date().toISOString(),
     ends = new Date(Date.now() + pilotDays(env) * 86400000).toISOString();
   return [

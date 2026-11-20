@@ -2,7 +2,8 @@ import { useState, useEffect, type FormEvent } from 'react';
 import { TurnstileChallenge } from './TurnstileChallenge';
 import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { ArrowRight, ArrowLeft, Check, ShieldCheck, Eye, EyeOff, Route } from 'lucide-react';
-import { Logo, Field, Notice } from './components';
+import { Logo, Field, Notice, useLoad } from './components';
+import type { LegalPacket } from './ApprovedLegalDocument';
 import { api, json, ApiError } from './lib/api';
 import { useAuth } from './context';
 export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 'reset' }) {
@@ -14,12 +15,18 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
   const [productionStatus, setProductionStatus] = useState<{
     beta?: boolean;
     verification?: boolean;
+    commercial?: boolean;
     turnstileSiteKey?: string;
     pilotDays?: number;
   }>({ beta: import.meta.env.VITE_PRODUCTION_APP === 'true' });
   const [challenge, setChallenge] = useState('');
   const [challengeAttempt, setChallengeAttempt] = useState(0);
-  const challengeRequired = Boolean(productionStatus.beta || productionStatus.verification);
+  const challengeRequired = Boolean(
+    productionStatus.beta || productionStatus.verification || productionStatus.commercial,
+  );
+  const legal = useLoad<LegalPacket>(
+    mode === 'register' && challengeRequired ? '/api/legal/documents' : null,
+  );
   useEffect(() => {
     if (mode !== 'register') return;
     let alive = true;
@@ -60,6 +67,14 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
           body: json({
             ...d,
             termsAccepted: d.termsAccepted === 'on',
+            ...(challengeRequired && legal.data
+              ? {
+                  legalVersion: legal.data.version,
+                  legalDigest: legal.data.digest,
+                  dpaAccepted: d.dpaAccepted === 'on',
+                  authorityConfirmed: d.dpaAccepted === 'on',
+                }
+              : {}),
             ...(challengeRequired ? { turnstileToken: challenge } : {}),
           }),
         });
@@ -312,6 +327,28 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
                         : ', identificados como borradores pendientes de revisión legal.'}
                     </span>
                   </label>
+                  {challengeRequired && (
+                    <>
+                      {legal.error && (
+                        <Notice kind="error">
+                          No se pudieron cargar los documentos. Reintenta antes de crear la cuenta.
+                        </Notice>
+                      )}
+                      <label className="check-label">
+                        <input type="checkbox" name="dpaAccepted" required disabled={!legal.data} />
+                        <span>
+                          Declaro que represento al negocio y acepto específicamente el{' '}
+                          <Link to="/legal/tratamiento" target="_blank">
+                            acuerdo de tratamiento de datos
+                          </Link>
+                          .{' '}
+                          {legal.data
+                            ? 'Versión: ' + legal.data.version + '.'
+                            : 'Cargando documentos…'}
+                        </span>
+                      </label>
+                    </>
+                  )}
                 </>
               )}
               {mode === 'register' && challengeRequired && productionStatus.turnstileSiteKey && (
@@ -328,7 +365,9 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
                 </Link>
               )}
               <button
-                disabled={busy || (mode === 'register' && challengeRequired && !challenge)}
+                disabled={
+                  busy || (mode === 'register' && challengeRequired && (!challenge || !legal.data))
+                }
                 className="button full"
                 type="submit"
               >

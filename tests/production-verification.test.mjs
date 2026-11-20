@@ -108,7 +108,7 @@ test(
       BETTER_AUTH_SECRET: 'synthetic-verification-secret-never-loaded-to-cloudflare',
       PRODUCTION_RELEASE_MODE: 'verification',
       PRODUCTION_LEGAL_APPROVED: 'true',
-      PRODUCTION_LEGAL_VERSION: 'synthetic-unit-test-v1',
+      PRODUCTION_LEGAL_VERSION: '2026-11-20-controlled-v2',
       LEGAL_OPERATOR_NAME: 'Operador ficticio',
       LEGAL_OPERATOR_ADDRESS: 'Dirección ficticia',
       LEGAL_CONTACT_EMAIL: 'rutanovasaas@gmail.com',
@@ -175,6 +175,7 @@ test(
         env,
         ctx,
       );
+    const packet = await (await request('/api/legal/documents')).json();
     const input = {
       name: 'Responsable ficticio',
       businessName: 'Negocio ficticio',
@@ -182,6 +183,10 @@ test(
       password: 'Synthetic_Password_2026!',
       phone: '999111222',
       termsAccepted: true,
+      legalVersion: packet.version,
+      legalDigest: packet.digest,
+      dpaAccepted: true,
+      authorityConfirmed: true,
       turnstileToken: 'synthetic',
     };
     const cookies = (response) =>

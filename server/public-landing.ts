@@ -6,13 +6,22 @@ export const PUBLIC_LEGAL_PATHS = [
   '/legal/terminos',
   '/legal/tratamiento',
 ] as const;
-// Existing approved catalogue (0002_demo.sql). Informational; no subscriptions/payments are created.
+// Approved commercial prices. Informational; no subscriptions/payments are created here.
 export const PUBLIC_PLANS = [
-  { id: 'gratis', name: 'Gratis', price: 0, monthlyLimit: 30, maxUsers: 1, features: [] },
+  {
+    id: 'gratis',
+    name: 'Gratis',
+    price: 0,
+    annualPriceCents: 0,
+    monthlyLimit: 30,
+    maxUsers: 1,
+    features: [],
+  },
   {
     id: 'pro',
     name: 'Pro',
-    price: 39,
+    price: 45,
+    annualPriceCents: 46500,
     monthlyLimit: 500,
     maxUsers: 1,
     features: ['labels', 'exports', 'statistics'],
@@ -21,6 +30,7 @@ export const PUBLIC_PLANS = [
     id: 'empresa',
     name: 'Empresa',
     price: 79,
+    annualPriceCents: 79000,
     monthlyLimit: 3000,
     maxUsers: 10,
     features: ['labels', 'exports', 'statistics', 'collaborators'],

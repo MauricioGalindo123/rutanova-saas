@@ -1,11 +1,14 @@
 import { z } from 'zod';
 
-export const manualPlanRequestSchema = z
-  .object({
-    planId: z.enum(['pro', 'empresa']),
-    months: z.number().int().min(1).max(12),
-  })
-  .strict();
+export const manualPlanRequestSchema = z.union([
+  z
+    .object({ planId: z.enum(['pro', 'empresa']), billingCycle: z.enum(['monthly', 'annual']) })
+    .strict(),
+  // Preserve retries and integrations for requests created with the previous contract.
+  z
+    .object({ planId: z.enum(['pro', 'empresa']), months: z.number().int().min(1).max(12) })
+    .strict(),
+]);
 export const manualPaymentSchema = z
   .object({
     method: z.enum(['yape', 'plin', 'transferencia']),
@@ -26,12 +29,16 @@ export const manualReviewSchema = z.discriminatedUnion('decision', [
   z
     .object({
       decision: z.literal('approve'),
-      startsAt: instant,
-      endsAt: instant,
+      startsAt: instant.optional(),
+      endsAt: instant.optional(),
       note: z.string().trim().min(4).max(500),
       confirmedExternally: z.literal(true),
     })
-    .strict(),
+    .strict()
+    .refine(
+      (value) => Boolean(value.startsAt) === Boolean(value.endsAt),
+      'Indica inicio y fin juntos.',
+    ),
   z.object({ decision: z.literal('reject'), note: z.string().trim().min(4).max(500) }).strict(),
 ]);
 export const manualSuspensionSchema = z
@@ -74,6 +81,7 @@ export interface ManualPlan {
   id: string;
   name: string;
   price: number;
+  annualPriceCents: number | null;
 }
 export interface ManualRequest {
   id: string;
@@ -83,6 +91,8 @@ export interface ManualRequest {
   plan_name: string;
   amount_cents: number;
   months: number;
+  billing_cycle?: 'legacy' | 'monthly' | 'annual';
+  duration_months?: number | null;
   status: string;
   payment_method: string | null;
   payment_reference: string | null;

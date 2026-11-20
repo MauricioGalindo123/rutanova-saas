@@ -24,6 +24,8 @@ import {
 } from './lib/api';
 import { type CommercialPlan, planFeatures } from './lib/plans';
 import type { ShipmentList } from './ShipmentsPage';
+import BillingCyclePicker from './BillingCyclePicker';
+import { annualSavingCents, type BillingCycle } from '../shared/plan-pricing';
 export function PlanGate({ feature }: { feature: string }) {
   return (
     <div className="panel plan-gate">
@@ -425,6 +427,7 @@ export function SubscriptionPage() {
   const { session } = useAuth();
   const s = session!.subscription;
   const plans = useLoad<{ plans: CommercialPlan[] }>('/api/plans');
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
   return (
     <>
       <PageTitle
@@ -433,7 +436,7 @@ export function SubscriptionPage() {
         description="Capacidad para tu operación, con control desde el servidor."
       />
       {session!.membership.role === 'admin' && (
-        <Link to="/app/pagos-manuales" className="button secondary">
+        <Link to={'/app/pagos-manuales?cycle=' + billingCycle} className="button secondary">
           Solicitar plan o reportar pago manual
         </Link>
       )}
@@ -445,24 +448,32 @@ export function SubscriptionPage() {
           <span>PLAN ACTUAL</span>
           <h2>{s.name}</h2>
           <p>
-            {s.used} de {s.monthlyLimit} registros usados este mes · S/ {s.price} al mes
-            (provisional)
+            {s.used} de {s.monthlyLimit} registros usados este mes. La cuota de pedidos sigue siendo
+            mensual, también con contratación anual.
           </p>
           <progress value={s.used} max={s.monthlyLimit} />
         </div>
-        <span className="demo-tag">Sin cobros activos</span>
+        <span className="demo-tag">Activación manual</span>
       </section>
       {plans.error && <Notice kind="error">No se pudieron cargar los planes: {plans.error}</Notice>}
       {plans.loading && <Spinner />}
+      <BillingCyclePicker value={billingCycle} onChange={setBillingCycle} />
       <div className="plans-grid app-plans">
         {plans.data?.plans.map((p) => (
           <article className={'plan ' + (p.id === s.plan ? 'current-plan' : '')} key={p.id}>
             <h3>{p.name}</h3>
             <div className="plan-price">
               <small>S/</small>
-              {p.price}
-              <span>/ mes</span>
+              {billingCycle === 'annual'
+                ? p.annualPriceCents == null
+                  ? '—'
+                  : p.annualPriceCents / 100
+                : p.price}
+              <span>{billingCycle === 'annual' ? '/ año' : '/ mes'}</span>
             </div>
+            {billingCycle === 'annual' && p.id !== 'gratis' && p.annualPriceCents != null && (
+              <p>Ahorro anual: S/ {annualSavingCents(p) / 100} frente a 12 mensualidades.</p>
+            )}
             <ul>
               {planFeatures(p).map((f) => (
                 <li key={f}>
@@ -474,13 +485,22 @@ export function SubscriptionPage() {
             <strong className="plan-state">
               {p.id === s.plan ? 'Tu plan actual' : 'Habilitación por RutaNova'}
             </strong>
+            {session!.membership.role === 'admin' && p.id !== 'gratis' && (
+              <Link
+                className="button secondary"
+                to={'/app/pagos-manuales?plan=' + p.id + '&cycle=' + billingCycle}
+              >
+                Consultar {p.name} {billingCycle === 'annual' ? 'anual' : 'mensual'}
+              </Link>
+            )}
           </article>
         ))}
       </div>
       <Notice>
-        Los precios y capacidades comerciales son provisionales. No se procesan pagos ni se activan
-        cobros. Los cambios de plan los realiza el superadministrador; el panel muestra el límite
-        efectivo de tu empresa.
+        Contratación por WhatsApp y pago manual por Yape, Plin o transferencia según las
+        instrucciones del operador. La activación requiere verificación externa del ingreso y
+        aprobación del superadministrador; no hay cobros automáticos. Durante la beta gratuita no se
+        reciben pagos.
       </Notice>
     </>
   );

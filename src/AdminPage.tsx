@@ -5,6 +5,8 @@ import { Save, Plus, Upload } from 'lucide-react';
 import { Field, Modal, Notice, PageTitle, Spinner, useLoad, useDebouncedValue } from './components';
 import { api, json, type Carrier, type Agency, formatDate } from './lib/api';
 import { useAuth } from './context';
+import BillingCyclePicker from './BillingCyclePicker';
+import { type BillingCycle } from '../shared/plan-pricing';
 interface PlatformTenant {
   id: string;
   name: string;
@@ -20,6 +22,7 @@ interface Plan {
   id: string;
   name: string;
   price: number;
+  annualPriceCents: number | null;
   monthlyLimit: number;
   maxUsers: number;
   features: string[];
@@ -32,8 +35,15 @@ interface Overview {
 export default function AdminPage() {
   const { session, refresh } = useAuth();
   const allowed = session?.user.role === 'superadmin';
-  const deployment = useLoad<{ beta: boolean }>(allowed ? '/api/production/status' : null);
-  const isBeta = import.meta.env.VITE_PRODUCTION_APP === 'true' || deployment.data?.beta === true;
+  const deployment = useLoad<{ beta: boolean; commercial?: boolean; verification?: boolean }>(
+    allowed ? '/api/production/status' : null,
+  );
+  const isBeta = deployment.data?.beta !== false;
+  const directPlanAssignmentBlocked =
+    import.meta.env.VITE_PRODUCTION_APP === 'true' ||
+    deployment.data?.commercial ||
+    deployment.data?.verification;
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
   const overview = useLoad<Overview>(allowed ? '/api/admin/overview' : null);
   const carriers = useLoad<{ carriers: Carrier[] }>(
     allowed ? '/api/admin/carriers?pageSize=1' : null,
@@ -126,6 +136,7 @@ export default function AdminPage() {
       ok = await mutate('/api/admin/plans/' + modal.id, {
         name: fields.name,
         price: Number(fields.price),
+        annualPriceCents: Math.round(Number(fields.annualPrice) * 100),
         monthlyLimit: Number(fields.monthlyLimit),
         maxUsers: Number(fields.maxUsers),
       });
@@ -203,7 +214,7 @@ export default function AdminPage() {
                             <select
                               aria-label={'Plan de ' + t.name}
                               value={t.plan}
-                              disabled={busy || isBeta}
+                              disabled={busy || isBeta || directPlanAssignmentBlocked}
                               onChange={(e) =>
                                 mutate('/api/admin/tenants/' + t.id + '/subscription', {
                                   plan: e.target.value,
@@ -235,36 +246,46 @@ export default function AdminPage() {
                   </table>
                 </div>
                 <div className="panel-note">
-                  Cambiar de plan no procesa un pago. El propio negocio del operador no se desactiva
-                  desde esta pantalla.
+                  {directPlanAssignmentBlocked
+                    ? 'Para activar o cambiar un plan, utiliza Planes y pagos manuales: requiere verificar el ingreso y aprobar la solicitud. '
+                    : 'Cambiar de plan no procesa un pago. '}
+                  El propio negocio del operador no se desactiva desde esta pantalla.
                 </div>
               </section>
             )}
             {tab === 'planes' && (
-              <div className="plans-grid">
-                {overview.data.plans.map((p) => (
-                  <article className="plan" key={p.id}>
-                    <h3>{p.name}</h3>
-                    <div className="plan-price">
-                      <small>S/</small>
-                      {p.price}
-                    </div>
-                    <p>
-                      {p.monthlyLimit} registros mensuales · {p.maxUsers} usuarios
-                    </p>
-                    <p className="muted">
-                      Capacidades: {p.features.join(', ') || 'Gestión básica'}
-                    </p>
-                    <button
-                      className="button secondary"
-                      disabled={isBeta}
-                      onClick={() => setModal(p)}
-                    >
-                      Configurar plan
-                    </button>
-                  </article>
-                ))}
-              </div>
+              <>
+                <BillingCyclePicker value={billingCycle} onChange={setBillingCycle} />
+                <div className="plans-grid">
+                  {overview.data.plans.map((p) => (
+                    <article className="plan" key={p.id}>
+                      <h3>{p.name}</h3>
+                      <div className="plan-price">
+                        <small>S/</small>
+                        {billingCycle === 'annual'
+                          ? p.annualPriceCents == null
+                            ? '—'
+                            : p.annualPriceCents / 100
+                          : p.price}
+                        <span>{billingCycle === 'annual' ? '/ año' : '/ mes'}</span>
+                      </div>
+                      <p>
+                        {p.monthlyLimit} registros mensuales · {p.maxUsers} usuarios
+                      </p>
+                      <p className="muted">
+                        Capacidades: {p.features.join(', ') || 'Gestión básica'}
+                      </p>
+                      <button
+                        className="button secondary"
+                        disabled={isBeta}
+                        onClick={() => setModal(p)}
+                      >
+                        Configurar plan
+                      </button>
+                    </article>
+                  ))}
+                </div>
+              </>
             )}
             {tab === 'transportistas' && (
               <section className="panel">
@@ -454,7 +475,7 @@ export default function AdminPage() {
                   <input name="name" required minLength={2} defaultValue={modal.name} />
                 </Field>
                 <div className="form-grid">
-                  <Field label="Precio provisional S/">
+                  <Field label="Precio mensual S/">
                     <input
                       name="price"
                       type="number"
@@ -462,6 +483,19 @@ export default function AdminPage() {
                       max={100000}
                       required
                       defaultValue={modal.price}
+                    />
+                  </Field>
+                  <Field label="Precio anual S/">
+                    <input
+                      name="annualPrice"
+                      type="number"
+                      min={0}
+                      max={1200000}
+                      step="0.01"
+                      required
+                      defaultValue={
+                        modal.annualPriceCents == null ? '' : modal.annualPriceCents / 100
+                      }
                     />
                   </Field>
                   <Field label="Límite mensual">

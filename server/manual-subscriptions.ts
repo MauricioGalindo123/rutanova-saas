@@ -10,6 +10,7 @@ import {
 } from '../shared/manual-subscriptions.ts';
 import type { ManualRequest, ManualPeriod } from '../shared/manual-subscriptions.ts';
 import { production, productionPilot } from './production-policy.ts';
+import { addCalendarMonths, priceForCycle, requestDuration } from '../shared/commercial-billing.ts';
 
 type Actor = {
   user: { id: string; role: string };
@@ -96,7 +97,7 @@ export class ManualBillingService {
     const tenant = this.actor.tenant.id;
     const [plans, requests, periods] = await this.db.batch([
       this.db.prepare(
-        "SELECT id,name,price FROM plans WHERE id IN ('pro','empresa') ORDER BY price",
+        "SELECT id,name,price,annual_price_cents AS annualPriceCents FROM plans WHERE id IN ('pro','empresa') ORDER BY price",
       ),
       this.db
         .prepare(
@@ -123,6 +124,9 @@ export class ManualBillingService {
   async request(input: unknown, key: string) {
     owner(this.actor);
     const data = validate(manualPlanRequestSchema, input);
+    const cycle = 'billingCycle' in data ? data.billingCycle : 'legacy';
+    const months = 'months' in data ? data.months : 1;
+    const durationMonths = cycle === 'annual' ? 12 : cycle === 'monthly' ? 1 : null;
     if (!/^[A-Za-z0-9_-]{16,100}$/.test(key))
       reject(422, 'Se requiere una clave de idempotencia válida.');
     const tenant = this.actor.tenant.id;
@@ -131,20 +135,31 @@ export class ManualBillingService {
       .bind(tenant, key)
       .first<ManualRequest>();
     if (previous) {
-      if (previous.plan_id !== data.planId || previous.months !== data.months)
+      if (
+        previous.plan_id !== data.planId ||
+        previous.months !== months ||
+        (previous.billing_cycle || 'legacy') !== cycle
+      )
         reject(409, 'La clave ya pertenece a otra solicitud.');
       return previous;
     }
     const plan = await this.db
-      .prepare('SELECT name,price FROM plans WHERE id=?')
+      .prepare('SELECT name,price,annual_price_cents AS annualPriceCents FROM plans WHERE id=?')
       .bind(data.planId)
-      .first<{ name: string; price: number }>();
+      .first<{ name: string; price: number; annualPriceCents: number | null }>();
     if (!plan || plan.price <= 0) reject(422, 'El plan requiere revisión por RutaNova.');
+    let unitPrice: number;
+    try {
+      unitPrice = priceForCycle(plan!, cycle === 'annual' ? 'annual' : 'monthly');
+    } catch {
+      return reject(422, 'El precio del plan no está disponible.');
+    }
+    if (unitPrice <= 0) return reject(422, 'El precio del plan requiere revisión.');
     const id = crypto.randomUUID();
     await atomic(this.db, [
       this.db
         .prepare(
-          'INSERT INTO manual_plan_requests(id,tenant_id,requested_by,plan_id,plan_name,unit_price_cents,months,amount_cents,idempotency_key) VALUES (?,?,?,?,?,?,?,?,?)',
+          'INSERT INTO manual_plan_requests(id,tenant_id,requested_by,plan_id,plan_name,unit_price_cents,months,amount_cents,idempotency_key,billing_cycle,duration_months) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
         )
         .bind(
           id,
@@ -152,14 +167,17 @@ export class ManualBillingService {
           this.actor.user.id,
           data.planId,
           plan!.name,
-          plan!.price * 100,
-          data.months,
-          plan!.price * 100 * data.months,
+          unitPrice,
+          months,
+          unitPrice * months,
           key,
+          cycle,
+          durationMonths,
         ),
       recordAudit(this.db, this.actor, tenant, 'billing.requested', id, {
         planId: data.planId,
-        months: data.months,
+        months: durationMonths || months,
+        billingCycle: cycle,
       }),
     ]);
     return this.db
@@ -246,35 +264,57 @@ export class ManualBillingService {
           row.review_note === data.note) ||
         (data.decision === 'approve' &&
           row.status === 'approved' &&
-          prior?.starts_at === data.startsAt &&
-          prior.ends_at === data.endsAt &&
+          prior &&
+          ((!data.startsAt && row.billing_cycle !== 'legacy') ||
+            (prior.starts_at === data.startsAt && prior.ends_at === data.endsAt)) &&
           row.review_note === data.note)
       )
         return { reviewed: true, idempotent: true };
       reject(409, 'Esta solicitud ya fue resuelta.');
     }
     const timestamp = new Date().toISOString();
+    let startsAt = data.decision === 'approve' ? data.startsAt : undefined;
+    let endsAt = data.decision === 'approve' ? data.endsAt : undefined;
     const statements: D1PreparedStatement[] = [];
     if (data.decision === 'approve') {
       if (row.status !== 'payment_reported' || row.reported_amount_cents !== row.amount_cents)
         reject(422, 'Revisa el pago y el importe antes de activar el plan.');
-      const duration = Date.parse(data.endsAt) - Date.parse(data.startsAt);
-      if (
-        duration < 86400000 ||
-        duration > (row.months * 31 + 1) * 86400000 ||
-        duration < (row.months * 28 - 1) * 86400000 ||
-        data.endsAt <= timestamp
-      )
-        reject(422, 'La vigencia debe corresponder al período solicitado y no estar vencida.');
+      const months = requestDuration(row);
       const existing = await this.db
         .prepare('SELECT plan_id FROM subscriptions WHERE tenant_id=?')
         .bind(row.tenant_id)
         .first<{ plan_id: string }>();
+      const currentActive = await effectiveManualSubscription(this.db, row.tenant_id, timestamp);
+      if (!startsAt || !endsAt) {
+        if (!row.billing_cycle || row.billing_cycle === 'legacy')
+          return reject(422, 'Indica la vigencia de la solicitud anterior.');
+        const latest =
+          existing?.plan_id === row.plan_id && currentActive === true
+            ? await this.db
+                .prepare(
+                  "SELECT MAX(ends_at) ends FROM manual_subscription_periods WHERE tenant_id=? AND plan_id=? AND status='active'",
+                )
+                .bind(row.tenant_id, row.plan_id)
+                .first<{ ends: string | null }>()
+            : null;
+        startsAt = latest?.ends && latest.ends > timestamp ? latest.ends : timestamp;
+        endsAt = addCalendarMonths(startsAt, months);
+      }
+      const duration = Date.parse(endsAt) - Date.parse(startsAt);
       if (
-        data.startsAt > timestamp &&
-        (existing?.plan_id !== row.plan_id ||
-          (await effectiveManualSubscription(this.db, row.tenant_id, timestamp)) !== true)
+        duration < 86400000 ||
+        duration > (months * 31 + 1) * 86400000 ||
+        duration < (months * 28 - 1) * 86400000 ||
+        (row.billing_cycle !== 'legacy' &&
+          row.billing_cycle != null &&
+          endsAt !== addCalendarMonths(startsAt, months)) ||
+        (row.billing_cycle !== 'legacy' &&
+          row.billing_cycle != null &&
+          startsAt < new Date(Date.parse(timestamp) - 300000).toISOString()) ||
+        endsAt <= timestamp
       )
+        reject(422, 'La vigencia debe corresponder al período solicitado y no estar vencida.');
+      if (startsAt > timestamp && (existing?.plan_id !== row.plan_id || currentActive !== true))
         reject(
           422,
           'Una vigencia inicial debe comenzar ahora. Solo un período manual vigente permite renovar el mismo plan a futuro.',
@@ -299,7 +339,7 @@ export class ManualBillingService {
           .prepare(
             "INSERT INTO manual_subscription_periods(id,tenant_id,plan_id,starts_at,ends_at,activated_by) SELECT id,tenant_id,plan_id,?,?,? FROM manual_plan_requests WHERE id=? AND status='approved' AND reviewed_at=?",
           )
-          .bind(data.startsAt, data.endsAt, this.actor.user.id, requestId, timestamp),
+          .bind(startsAt!, endsAt!, this.actor.user.id, requestId, timestamp),
       );
       statements.push(
         this.db
@@ -321,7 +361,13 @@ export class ManualBillingService {
         `billing.${data.decision === 'approve' ? 'approved' : 'rejected'}`,
         requestId,
         data.decision === 'approve'
-          ? { startsAt: data.startsAt, endsAt: data.endsAt, verifiedExternally: true }
+          ? {
+              startsAt,
+              endsAt,
+              verifiedExternally: true,
+              billingCycle: row.billing_cycle || 'legacy',
+              months: requestDuration(row),
+            }
           : {},
         true,
       ),
@@ -371,6 +417,19 @@ export function registerManualSubscriptions(app: Hono<AppEnvironment>, guards: G
     (admin: boolean, action: (service: ManualBillingService, c: C) => Promise<unknown>) =>
     async (c: C) => {
       const p = admin ? await guards.superadmin(c) : await guards.authorize(c, undefined, true);
+      if (
+        c.req.method !== 'GET' &&
+        production(c.env) &&
+        (c.env.PRODUCTION_RELEASE_MODE !== 'commercial' ||
+          c.env.PAID_SUBSCRIPTIONS_ENABLED !== 'true')
+      )
+        return c.json(
+          {
+            error: 'La contratación pagada aún no está habilitada en este entorno.',
+            code: 'PAID_SUBSCRIPTIONS_DISABLED',
+          },
+          403,
+        );
       if (c.req.method !== 'GET') await guards.rateLimit(c, 'manual-billing', 20, 3600, p.user.id);
       try {
         return c.json(await action(new ManualBillingService(c.env.DB, p), c));
@@ -387,8 +446,11 @@ export function registerManualSubscriptions(app: Hono<AppEnvironment>, guards: G
       ...(production(c.env)
         ? {
             production: {
-              beta: true,
-              paymentsEnabled: false,
+              beta: c.env.PRODUCTION_RELEASE_MODE === 'beta',
+              commercial: c.env.PRODUCTION_RELEASE_MODE === 'commercial',
+              paymentsEnabled:
+                c.env.PRODUCTION_RELEASE_MODE === 'commercial' &&
+                c.env.PAID_SUBSCRIPTIONS_ENABLED === 'true',
               pilot: await productionPilot(c.env, c.get('principal').tenant.id),
             },
           }

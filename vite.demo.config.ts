@@ -36,6 +36,8 @@ const allowedSourceModules = new Set([
   'src/lib/accessibility.ts',
   'shared/fulfillment.ts',
   'shared/calendar-date.ts',
+  'shared/plan-pricing.ts',
+  'src/BillingCyclePicker.tsx',
   'index.html',
   'docs/legal/PRIVACY.md',
   'docs/legal/TERMS.md',

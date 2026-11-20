@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { setTimeout as pause } from 'node:timers/promises';
 import { chromium, expect } from '@playwright/test';
+import { APPROVED_LEGAL_VERSION, APPROVED_LEGAL_DOCUMENTS } from '../shared/approved-legal.ts';
 
 // Local UI only. No real account, challenge, credential or external request is used.
 const root = new URL('../', import.meta.url),
@@ -90,8 +91,23 @@ try {
         assert.equal(data.turnstileToken, 'synthetic-token');
         assert.equal(data.email, 'owner@example.test');
         assert.equal(data.termsAccepted, true);
+        assert.equal(data.dpaAccepted, true);
+        assert.equal(data.authorityConfirmed, true);
+        assert.equal(data.legalVersion, APPROVED_LEGAL_VERSION);
+        assert.equal(data.legalDigest, 'a'.repeat(64));
         return send({ requiresVerification: true, email: data.email }, 201);
       }
+      if (url.pathname === '/api/legal/documents')
+        return send({
+          version: APPROVED_LEGAL_VERSION,
+          digest: 'a'.repeat(64),
+          documents: APPROVED_LEGAL_DOCUMENTS.map((doc) => ({ ...doc, sha256: 'b'.repeat(64) })),
+          operator: {
+            name: 'Operador ficticio',
+            address: 'Dirección ficticia',
+            email: 'owner@example.test',
+          },
+        });
       if (url.pathname === '/api/auth/sign-in/email') {
         signedIn = true;
         return send({ user: session.user });
@@ -119,6 +135,7 @@ try {
     await page.locator('[name="password"]').fill('Synthetic_Password_2026!');
     await page.locator('[name="phone"]').fill('999111222');
     await page.locator('[name="termsAccepted"]').check();
+    await page.locator('[name="dpaAccepted"]').check();
     await expect(page.locator('button[type="submit"]')).toBeEnabled();
     await page.locator('button[type="submit"]').click();
     await expect(page).toHaveURL(/\/verificar-correo\?/);

@@ -21,6 +21,8 @@ import { useState } from 'react';
 import { Logo, useLoad } from './components';
 import { planFeatures, type CommercialPlan } from './lib/plans';
 import { brand } from './lib/brand';
+import BillingCyclePicker from './BillingCyclePicker';
+import { annualSavingCents, type BillingCycle } from '../shared/plan-pricing';
 function AccessLink({
   publicMode,
   to,
@@ -49,6 +51,7 @@ function AccessLink({
 }
 export default function Landing({ publicMode = false }: { publicMode?: boolean } = {}) {
   const [menu, setMenu] = useState(false);
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
   const plans = useLoad<{ plans: CommercialPlan[] }>('/api/plans');
   return (
     <div className="landing">
@@ -293,6 +296,7 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
           <span className="eyebrow orange-text">CRECE A TU RITMO</span>
           <h2>Un plan para cada etapa.</h2>
           <p>Empieza gratis. Encuentra más capacidad cuando tu negocio la necesite.</p>
+          <BillingCyclePicker value={billingCycle} onChange={setBillingCycle} />
         </div>
         {plans.error && (
           <p role="status">Los planes no están disponibles temporalmente. Inténtalo más tarde.</p>
@@ -305,21 +309,40 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
               <p>{brand.plans.find((plan) => plan.id === p.id)?.description}</p>
               <div className="plan-price">
                 <small>S/</small>
-                {p.price}
-                <span>/ mes</span>
+                {billingCycle === 'annual'
+                  ? p.annualPriceCents == null
+                    ? '—'
+                    : p.annualPriceCents / 100
+                  : p.price}
+                <span>{billingCycle === 'annual' ? '/ año' : '/ mes'}</span>
               </div>
-              <AccessLink
-                publicMode={publicMode}
-                to="/registro"
-                className={'button ' + (p.id === 'pro' ? '' : 'secondary')}
-              >
-                {publicMode
-                  ? 'Consultar este plan'
-                  : p.id === 'gratis'
-                    ? 'Comenzar gratis'
-                    : 'Crear cuenta gratis'}
-                <ArrowUpRight size={16} />
-              </AccessLink>
+              {billingCycle === 'annual' && p.id !== 'gratis' && p.annualPriceCents != null && (
+                <p>Ahorra S/ {annualSavingCents(p) / 100} al año frente a 12 mensualidades.</p>
+              )}
+              {p.id === 'gratis' ? (
+                <AccessLink publicMode={publicMode} to="/registro" className="button secondary">
+                  {publicMode
+                    ? 'Consultar este plan'
+                    : p.id === 'gratis'
+                      ? 'Comenzar gratis'
+                      : 'Crear cuenta gratis'}
+                  <ArrowUpRight size={16} />
+                </AccessLink>
+              ) : (
+                <a
+                  className={'button ' + (p.id === 'pro' ? '' : 'secondary')}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  href={
+                    'https://wa.me/51924868826?text=' +
+                    encodeURIComponent(
+                      `Hola, quiero consultar el plan ${p.name} ${billingCycle === 'annual' ? 'anual' : 'mensual'} de RutaNova. Solicito las condiciones e instrucciones antes de pagar.`,
+                    )
+                  }
+                >
+                  Consultar por WhatsApp <ArrowUpRight size={16} />
+                </a>
+              )}
               <ul>
                 {planFeatures(p).map((f) => (
                   <li key={f}>
@@ -332,8 +355,9 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
           ))}
         </div>
         <p className="plans-note">
-          Precios provisionales. No se realizan cobros. Los planes de pago requieren habilitación
-          del administrador de RutaNova.
+          Contratación por WhatsApp. Yape, Plin o transferencia según las instrucciones del
+          operador. El plan se activa sólo tras verificar el pago y aprobarlo manualmente. No hay
+          cobro automático.
         </p>
       </section>
       <section className="faq-section wrap">

@@ -1,6 +1,6 @@
 import { readReminders } from '../shared/operations.ts';
 import { effectiveManualSubscription } from './manual-subscriptions';
-import { production, productionPilot } from './production-policy.ts';
+import { production, productionPilot, commercialMode } from './production-policy.ts';
 import { verificationMode, verificationEmailAllowed } from './production-verification.ts';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
@@ -158,11 +158,11 @@ export async function principal(c: AppContext): Promise<Principal> {
     >();
   if (!row) fail(403, 'Tu acceso al negocio está desactivado.');
   const pilot = await productionPilot(c.env, row.id);
-  if (production(c.env) && !pilot)
+  if (production(c.env) && !commercialMode(c.env) && !pilot)
     fail(403, 'Esta empresa no está admitida a la beta.', 'BETA_ACCESS_REQUIRED');
   const effectiveActive =
     Boolean(row.subscription_active) &&
-    (!production(c.env) || !!pilot?.effective) &&
+    (!production(c.env) || commercialMode(c.env) || !!pilot?.effective) &&
     (await effectiveManualSubscription(c.env.DB, row.id)) !== false;
   if (
     row.membership_role === 'collaborator' &&
@@ -184,11 +184,11 @@ export async function principal(c: AppContext): Promise<Principal> {
     },
     subscription: {
       plan: row.plan,
-      name: pilot ? 'Piloto gratuito' : row.plan_name,
+      name: pilot && !commercialMode(c.env) ? 'Piloto gratuito' : row.plan_name,
       maxUsers: row.max_users,
       features: JSON.parse(row.plan_features) as string[],
       monthlyLimit: row.monthly_limit,
-      price: pilot ? 0 : row.price,
+      price: pilot && !commercialMode(c.env) ? 0 : row.price,
       used: row.used,
       active: Number(effectiveActive),
     },
