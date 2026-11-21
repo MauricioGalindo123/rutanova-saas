@@ -41,7 +41,8 @@ export async function sendAuthMailTransport(
             }
           : { from: env.EMAIL_FROM, to: recipient, subject, text },
       ),
-      redirect: 'error',
+      // Never forward provider credentials to a redirect target.
+      redirect: 'manual',
       signal: AbortSignal.timeout(10000),
     });
     if (!response.ok) throw new Error('EMAIL_DELIVERY_FAILED');

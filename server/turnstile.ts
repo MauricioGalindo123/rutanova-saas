@@ -54,7 +54,8 @@ export async function verifyTurnstile(
     const response = await request('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
       method: 'POST',
       body: payload,
-      redirect: 'error',
+      // Workers supports manual/follow; non-2xx responses below fail closed.
+      redirect: 'manual',
       signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) throw new Error('challenge');

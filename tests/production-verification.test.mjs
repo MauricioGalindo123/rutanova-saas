@@ -141,7 +141,7 @@ for (const runtimeOrigin of [origin, PLANNED_PRODUCTION_ORIGIN])
       globalThis.fetch = async (url, options) => {
         if (String(url) === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') {
           challenges++;
-          assert.equal(options.redirect, 'error');
+          assert.equal(options.redirect, 'manual');
           return Response.json({
             success: options.body.get('response') !== 'invalid',
             hostname: new URL(origin).hostname,

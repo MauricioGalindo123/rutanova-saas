@@ -30,7 +30,7 @@ test('Brevo usa api-key backend, un destinatario, replyTo y el payload existente
     assert.equal(options.headers['api-key'], brevo.EMAIL_API_TOKEN);
     assert.equal(options.headers.Authorization, undefined);
     assert.equal(options.headers['Content-Type'], 'application/json');
-    assert.equal(options.redirect, 'error');
+    assert.equal(options.redirect, 'manual');
     assert.ok(options.signal instanceof AbortSignal);
     assert.deepEqual(JSON.parse(options.body), {
       sender: { name: 'RutaNova', email: brevo.EMAIL_FROM },
@@ -145,15 +145,16 @@ test('timeout conserva diez segundos y sanitiza AbortSignal sin reintentar', asy
   assert.equal(calls, 1);
 });
 
-test('redirección denegada por fetch se convierte en error genérico y no se sigue', async () => {
+test('redirección manual se rechaza sin reenviar credenciales ni seguir Location', async () => {
   let calls = 0;
   await assert.rejects(
     sendAuthMailTransport(brevo, recipient, url, subject, async (_endpoint, options) => {
       calls++;
-      assert.equal(options.redirect, 'error');
-      throw new TypeError(
-        'PRIVATE_PROVIDER_DETAIL unexpected redirect with ' + brevo.EMAIL_API_TOKEN,
-      );
+      assert.equal(options.redirect, 'manual');
+      return new Response('PRIVATE_PROVIDER_DETAIL', {
+        status: 307,
+        headers: { Location: 'https://external.example.test/private' },
+      });
     }),
     genericFailure,
   );
@@ -174,7 +175,7 @@ for (const provider of [undefined, 'resend']) {
       assert.equal(endpoint, resend.EMAIL_API_URL);
       assert.equal(options.headers.Authorization, 'Bearer ' + resend.EMAIL_API_TOKEN);
       assert.equal(options.headers['api-key'], undefined);
-      assert.equal(options.redirect, 'error');
+      assert.equal(options.redirect, 'manual');
       assert.ok(options.signal instanceof AbortSignal);
       assert.deepEqual(JSON.parse(options.body), {
         from: resend.EMAIL_FROM,

@@ -97,7 +97,7 @@ export async function runBrevoAuthTest({ live = false } = {}) {
         headers.get('api-key') === local.token && !headers.has('Authorization'),
         'BREVO_AUTH_HEADER_DENIED',
       );
-      ensure(options.redirect === 'error', 'BREVO_REDIRECT_POLICY_REQUIRED');
+      ensure(options.redirect === 'manual', 'BREVO_REDIRECT_POLICY_REQUIRED');
       ensure(
         message.sender?.email === local.from && message.replyTo?.email === recipient,
         'BREVO_SENDER_DENIED',

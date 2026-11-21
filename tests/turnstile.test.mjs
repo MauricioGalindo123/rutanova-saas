@@ -41,6 +41,7 @@ test('Turnstile usa Siteverify backend con secreto, token, nonce e IP; no devuel
     calls++;
     assert.equal(url, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
     assert.equal(options.method, 'POST');
+    assert.equal(options.redirect, 'manual');
     assert.ok(options.signal instanceof AbortSignal);
     assert.deepEqual(Object.fromEntries(options.body), {
       secret: env.TURNSTILE_SECRET_KEY,
@@ -130,6 +131,11 @@ test('solo success booleano true, hostname exacto y action shipment autorizan el
 
 test('fallos HTTP, timeout, red y JSON ilegible bloquean el envío sin filtrar el error del proveedor', async () => {
   for (const request of [
+    async () =>
+      new Response(JSON.stringify(valid), {
+        status: 302,
+        headers: { Location: 'https://untrusted.example.test/' },
+      }),
     async () => new Response('provider private detail', { status: 500 }),
     async () => new Response('not-json'),
     async () => {
