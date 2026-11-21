@@ -132,6 +132,29 @@ test('release requiere UUID aprobado explícitamente y no permite beta sin corre
   c.vars.PRODUCTION_LEGAL_VERSION = '2026-11-21-commercial-v1';
   c.vars.PRODUCTION_LEGAL_EFFECTIVE_AT = '2026-11-20T17:00:00.000Z';
   assert.equal(inspectProductionConfig(c, { release: true, expectedDatabaseId: newId }).safe, true);
+  c.vars.PRODUCTION_RELEASE_MODE = 'commercial';
+  c.vars.PRODUCTION_PUBLIC_REGISTRATION = 'true';
+  assert.equal(
+    inspectProductionConfig(c, { release: true, expectedDatabaseId: newId }).safe,
+    false,
+  );
+  assert.equal(
+    inspectProductionConfig(c, {
+      release: true,
+      expectedDatabaseId: newId,
+      publicRegistration: true,
+    }).safe,
+    true,
+  );
+  c.vars.PAID_SUBSCRIPTIONS_ENABLED = 'true';
+  assert.equal(
+    inspectProductionConfig(c, {
+      release: true,
+      expectedDatabaseId: newId,
+      publicRegistration: true,
+    }).safe,
+    false,
+  );
 });
 
 test('esquema productivo completo se instala limpio sin agencias DEMO, cuentas ni pagos y conserva planes', () => {

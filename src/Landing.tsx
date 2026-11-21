@@ -28,19 +28,27 @@ function AccessLink({
   to,
   className,
   children,
+  enabled,
 }: {
   publicMode: boolean;
-  to: string;
+  to: '/login' | '/registro';
+  enabled: boolean;
   className?: string;
   children: ReactNode;
 }) {
+  if (publicMode && !enabled)
+    return (
+      <span
+        className={className}
+        role="link"
+        aria-disabled="true"
+        title="Disponible cuando se abra la aplicación"
+      >
+        {children}
+      </span>
+    );
   return publicMode ? (
-    <a
-      className={className}
-      href="https://wa.me/51924868826?text=Quiero%20conocer%20RutaNova%20y%20solicitar%20una%20demostraci%C3%B3n"
-      target="_blank"
-      rel="noopener noreferrer"
-    >
+    <a className={className} href={'https://app.rutanova.org.pe' + to}>
       {children}
     </a>
   ) : (
@@ -53,6 +61,8 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
   const [menu, setMenu] = useState(false);
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
   const plans = useLoad<{ plans: CommercialPlan[] }>('/api/plans');
+  const site = useLoad<{ appAccessEnabled: boolean }>(publicMode ? '/api/site-config' : null);
+  const accessEnabled = !publicMode || site.data?.appAccessEnabled === true;
   return (
     <div className="landing">
       <header className="marketing-nav wrap">
@@ -69,11 +79,21 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
           </a>
         </nav>
         <div className="nav-actions">
-          <AccessLink publicMode={publicMode} className="login-link" to="/login">
-            {publicMode ? 'Contacto comercial' : 'Iniciar sesión'} <ArrowUpRight size={15} />
+          <AccessLink
+            publicMode={publicMode}
+            enabled={accessEnabled}
+            className="login-link"
+            to="/login"
+          >
+            Iniciar sesión <ArrowUpRight size={15} />
           </AccessLink>
-          <AccessLink publicMode={publicMode} className="button small" to="/registro">
-            {publicMode ? 'Solicitar demo' : 'Comenzar gratis'} <ArrowRight size={16} />
+          <AccessLink
+            publicMode={publicMode}
+            enabled={accessEnabled}
+            className="button small"
+            to="/registro"
+          >
+            {publicMode ? 'Registrarse' : 'Comenzar gratis'} <ArrowRight size={16} />
           </AccessLink>
           <button
             className="menu-toggle"
@@ -101,14 +121,23 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
             tus despachos con una plataforma hecha para negocios peruanos.
           </p>
           <div className="hero-actions">
-            <AccessLink publicMode={publicMode} className="button large" to="/registro">
-              {publicMode ? 'Solicitar demostración' : 'Empieza con tu negocio'}{' '}
-              <ArrowRight size={19} />
+            <AccessLink
+              publicMode={publicMode}
+              enabled={accessEnabled}
+              className="button large"
+              to="/registro"
+            >
+              {publicMode ? 'Comenzar ahora' : 'Empieza con tu negocio'} <ArrowRight size={19} />
             </AccessLink>
             <a className="button ghost large" href="#como-funciona">
               Ver cómo funciona <Route size={18} />
             </a>
           </div>
+          {publicMode && !accessEnabled && (
+            <small role="status">
+              El registro y el acceso se habilitarán al abrir la aplicación.
+            </small>
+          )}
           <div className="hero-reassurance">
             <span>
               <Check size={15} /> Gratis para comenzar
@@ -224,7 +253,12 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
                 estar en orden.
               </h2>
             </div>
-            <AccessLink publicMode={publicMode} className="text-link" to="/registro">
+            <AccessLink
+              publicMode={publicMode}
+              enabled={accessEnabled}
+              className="text-link"
+              to="/registro"
+            >
               Conoce tu nuevo espacio <ArrowUpRight size={18} />
             </AccessLink>
           </div>
@@ -320,12 +354,13 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
                 <p>Ahorra S/ {annualSavingCents(p) / 100} al año frente a 12 mensualidades.</p>
               )}
               {p.id === 'gratis' ? (
-                <AccessLink publicMode={publicMode} to="/registro" className="button secondary">
-                  {publicMode
-                    ? 'Consultar este plan'
-                    : p.id === 'gratis'
-                      ? 'Comenzar gratis'
-                      : 'Crear cuenta gratis'}
+                <AccessLink
+                  publicMode={publicMode}
+                  enabled={accessEnabled}
+                  to="/registro"
+                  className="button secondary"
+                >
+                  {publicMode ? 'Crear cuenta gratis' : 'Comenzar gratis'}
                   <ArrowUpRight size={16} />
                 </AccessLink>
               ) : (
@@ -355,9 +390,9 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
           ))}
         </div>
         <p className="plans-note">
-          Contratación por WhatsApp. Yape, Plin o transferencia según las instrucciones del
-          operador. El plan se activa sólo tras verificar el pago y aprobarlo manualmente. No hay
-          cobro automático.
+          Planes de pago: contratación por WhatsApp. Yape, Plin o transferencia según las
+          instrucciones del operador. El plan se activa sólo tras verificar el pago y aprobarlo
+          manualmente. No hay cobro automático.
         </p>
       </section>
       <section className="faq-section wrap">
@@ -417,9 +452,13 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
           </h2>
           <p>{brand.slogan}</p>
         </div>
-        <AccessLink publicMode={publicMode} to="/registro" className="button dark large">
-          {publicMode ? 'Solicitar información' : 'Crea tu cuenta gratis'}{' '}
-          <ArrowUpRight size={20} />
+        <AccessLink
+          publicMode={publicMode}
+          enabled={accessEnabled}
+          to="/registro"
+          className="button dark large"
+        >
+          {publicMode ? 'Comenzar ahora' : 'Crea tu cuenta gratis'} <ArrowUpRight size={20} />
         </AccessLink>
       </section>
       <footer className="marketing-footer wrap">

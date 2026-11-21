@@ -15,7 +15,29 @@ import {
   productionPilot,
   PRODUCTION_ORIGIN,
   PLANNED_PRODUCTION_ORIGIN,
+  publicRegistrationEnabled,
+  productionRegistrationAdmitted,
 } from '../server/production-policy.ts';
+
+test('registro público comercial requiere flag independiente; verificación y beta conservan lista autorizada', async () => {
+  for (const mode of ['locked', 'verification', 'beta', 'commercial']) {
+    for (const flag of [undefined, 'false', 'true']) {
+      const env = {
+        ...fixture(),
+        DB: { prepare: () => ({ bind: () => ({ first: async () => null }) }) },
+        PRODUCTION_RELEASE_MODE: mode,
+        PRODUCTION_PUBLIC_REGISTRATION: flag,
+        PRODUCTION_BETA_EMAILS: '["owner@example.test"]',
+      };
+      const enabled = mode === 'commercial' && flag === 'true';
+      assert.equal(publicRegistrationEnabled(env), enabled);
+      assert.equal(productionRegistrationAdmitted(env, 'new@example.test'), enabled);
+      assert.equal(productionRegistrationAdmitted(env, 'owner@example.test'), true);
+      assert.equal(await productionEmailAdmitted(env, 'unknown@example.test'), enabled);
+      if (flag === 'true' && mode !== 'commercial') assert.equal(productionReady(env), false);
+    }
+  }
+});
 
 test('dominio previsto sólo se admite al configurar ambos orígenes y nunca redirige cuerpos o a hosts externos', async () => {
   const env = {

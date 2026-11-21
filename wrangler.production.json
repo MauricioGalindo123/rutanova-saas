@@ -27,6 +27,7 @@
     "APP_ORIGIN": "https://rutanova-app.rutanova-saas.workers.dev",
     "BETTER_AUTH_URL": "https://rutanova-app.rutanova-saas.workers.dev",
     "PRODUCTION_RELEASE_MODE": "locked",
+    "PRODUCTION_PUBLIC_REGISTRATION": "false",
     "PRODUCTION_LEGAL_APPROVED": "false",
     "PRODUCTION_EMAIL_APPROVED": "false",
     "PRODUCTION_LOGO_STORAGE": "d1",

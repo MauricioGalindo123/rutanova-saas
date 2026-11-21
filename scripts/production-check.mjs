@@ -39,6 +39,7 @@ const variableNames = new Set([
   'APP_ORIGIN',
   'BETTER_AUTH_URL',
   'PRODUCTION_RELEASE_MODE',
+  'PRODUCTION_PUBLIC_REGISTRATION',
   'PRODUCTION_LEGAL_APPROVED',
   'PRODUCTION_EMAIL_APPROVED',
   'PRODUCTION_LOGO_STORAGE',
@@ -68,7 +69,7 @@ const uuid = (value) =>
 
 export function inspectProductionConfig(
   config,
-  { release = false, customDomain = false, expectedDatabaseId } = {},
+  { release = false, customDomain = false, expectedDatabaseId, publicRegistration = false } = {},
 ) {
   const errors = [];
   if (!config || typeof config !== 'object')
@@ -132,10 +133,19 @@ export function inspectProductionConfig(
   )
     errors.push('PRODUCTION_ORIGIN');
   if (
-    !['locked', 'verification', 'beta'].includes(vars.PRODUCTION_RELEASE_MODE) ||
+    !['locked', 'verification', 'beta', 'commercial'].includes(vars.PRODUCTION_RELEASE_MODE) ||
     (!release && vars.PRODUCTION_RELEASE_MODE !== 'locked')
   )
     errors.push('PRODUCTION_RELEASE_GATE');
+  if (
+    ![
+      'false',
+      ...(release && publicRegistration && vars.PRODUCTION_RELEASE_MODE === 'commercial'
+        ? ['true']
+        : []),
+    ].includes(vars.PRODUCTION_PUBLIC_REGISTRATION)
+  )
+    errors.push('PRODUCTION_PUBLIC_REGISTRATION');
   if (
     !['true', 'false'].includes(vars.PRODUCTION_LEGAL_APPROVED) ||
     !['true', 'false'].includes(vars.PRODUCTION_EMAIL_APPROVED) ||

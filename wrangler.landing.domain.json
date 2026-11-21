@@ -20,6 +20,7 @@
   },
   "vars": {
     "ENVIRONMENT": "production",
+    "PUBLIC_APP_ACCESS": "closed",
     "PUBLIC_ORIGIN": "https://rutanova.org.pe"
   },
   "observability": {

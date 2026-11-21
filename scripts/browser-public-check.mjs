@@ -150,7 +150,7 @@ async function view(context, mode, viewport, seededStorage) {
       elements.map((element) => ({ href: element.href, target: element.target, rel: element.rel })),
     );
   const commercial = links.filter((link) => new URL(link.href).hostname === 'wa.me');
-  assert.ok(commercial.length >= 7);
+  assert.equal(commercial.length, 2);
   for (const link of commercial) {
     const url = new URL(link.href);
     assert.equal(url.protocol, 'https:');
@@ -165,7 +165,12 @@ async function view(context, mode, viewport, seededStorage) {
       assert.ok(!/^\/(?:login|registro|app|form|api)(?:\/|$)/.test(url.pathname));
     else assert.equal(url.origin, 'https://wa.me');
   }
-  assert.equal(await page.getByRole('link', { name: 'Iniciar sesión', exact: true }).count(), 0);
+  await expect(page.getByRole('link', { name: 'Iniciar sesión', exact: true })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  assert.equal(await page.locator('a[href^="https://app.rutanova.org.pe"]').count(), 0);
+  assert.equal(await page.locator('[role="link"][aria-disabled="true"]').count(), 6);
   assert.equal(await page.locator('form, input[type=password]').count(), 0);
   const storage = await page.evaluate(() => Object.keys(localStorage));
   assert.deepEqual(storage, seededStorage ? ['rutanova-public-synthetic-test'] : []);
@@ -187,20 +192,10 @@ async function view(context, mode, viewport, seededStorage) {
   }
   const name = viewport.width === 390 ? 'mobile' : viewport.width === 768 ? 'tablet' : 'desktop';
   await capture(page, `public-${mode}-${name}.png`);
-  const legal = await page.goto(origin + '/legal/privacidad');
-  assert.equal(legal.status(), 200);
+  const legal = await context.request.get(origin + '/legal/privacidad', { maxRedirects: 0 });
+  assert.equal(legal.status(), 303);
   safeHeaders(legal);
-  await page
-    .getByRole('heading', { name: 'Política de privacidad de RutaNova', exact: true })
-    .waitFor();
-  await expect(
-    page.getByText('Documento pendiente de revisión legal.', { exact: false }),
-  ).toBeVisible();
-  assert.equal(
-    await page.getByRole('heading', { name: 'Operador y canal de contacto', exact: true }).count(),
-    0,
-  );
-  if (viewport.width === 1440) await capture(page, `public-legal-${mode}-desktop.png`);
+  assert.equal(legal.headers().location, 'https://app.rutanova.org.pe/legal/privacidad');
   report.cases.push({
     mode,
     view: name,
@@ -208,7 +203,8 @@ async function view(context, mode, viewport, seededStorage) {
     noBasicAuthOrCookies: true,
     commercialCtasOnly: true,
     localFontsAndMap: true,
-    legalDraftVisible: true,
+    canonicalLegalRedirect: true,
+    commercialAccessClosed: true,
     noOverflow: true,
   });
   await page.close();
@@ -231,8 +227,8 @@ async function endpointChecks(context) {
     '/rutanova-mapa-integrado.webp',
     '/favicon.svg',
   ]) {
-    const response = await context.request.head(origin + path);
-    assert.equal(response.status(), 200);
+    const response = await context.request.head(origin + path, { maxRedirects: 0 });
+    assert.equal(response.status(), path.startsWith('/legal/') ? 303 : 200);
     assert.equal(await response.text(), '');
     safeHeaders(response);
   }

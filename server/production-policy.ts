@@ -13,6 +13,15 @@ export const production = (env: Pick<Env, 'PRODUCTION_RELEASE_MODE'>) =>
   env.PRODUCTION_RELEASE_MODE !== undefined;
 export const commercialMode = (env: Pick<Env, 'PRODUCTION_RELEASE_MODE'>) =>
   env.PRODUCTION_RELEASE_MODE === 'commercial';
+export const publicRegistrationEnabled = (
+  env: Pick<Env, 'PRODUCTION_RELEASE_MODE' | 'PRODUCTION_PUBLIC_REGISTRATION'>,
+) => commercialMode(env) && env.PRODUCTION_PUBLIC_REGISTRATION === 'true';
+export function productionRegistrationAdmitted(env: Env, email: unknown) {
+  return (
+    typeof email === 'string' &&
+    (publicRegistrationEnabled(env) || betaEmails(env).includes(email.trim().toLowerCase()))
+  );
+}
 export function betaEmails(env: Pick<Env, 'PRODUCTION_BETA_EMAILS'>): string[] {
   try {
     const rows: unknown = JSON.parse(env.PRODUCTION_BETA_EMAILS || '[]');
@@ -79,6 +88,9 @@ export function productionReady(env: Env) {
       !!env.TURNSTILE_SECRET_KEY &&
       (env.BETTER_AUTH_SECRET || '').length >= 32 &&
       betaEmails(env).length > 0 &&
+      (env.PRODUCTION_PUBLIC_REGISTRATION === undefined ||
+        ['false', 'true'].includes(env.PRODUCTION_PUBLIC_REGISTRATION)) &&
+      (env.PRODUCTION_PUBLIC_REGISTRATION !== 'true' || commercialMode(env)) &&
       pilotDays(env) > 0 &&
       (env.PAID_SUBSCRIPTIONS_ENABLED === 'false' ||
         (commercialMode(env) && env.PAID_SUBSCRIPTIONS_ENABLED === 'true')) &&
@@ -115,6 +127,7 @@ export async function productionPilot(env: Env, tenantId: string, at = new Date(
 }
 export async function productionEmailAdmitted(env: Env, email: string) {
   if (!production(env)) return true;
+  if (publicRegistrationEnabled(env)) return true;
   const normalized = email.trim().toLowerCase();
   if (betaEmails(env).includes(normalized)) return true;
   if (env.PRODUCTION_RELEASE_MODE === 'verification') return false;

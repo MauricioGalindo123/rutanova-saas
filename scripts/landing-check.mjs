@@ -11,7 +11,11 @@ import {
 const root = fileURLToPath(new URL('..', import.meta.url));
 const accountId = PUBLIC_LANDING_ACCOUNT_ID;
 
-export function inspectLandingConfig(config, environment = {}, { customDomain = false } = {}) {
+export function inspectLandingConfig(
+  config,
+  environment = {},
+  { customDomain = false, allowAppAccess = false } = {},
+) {
   const unsafe = [];
   const allowed = new Set([
     '$schema',
@@ -62,7 +66,10 @@ export function inspectLandingConfig(config, environment = {}, { customDomain = 
     config.vars?.PUBLIC_ORIGIN !==
       (customDomain ? PUBLIC_LANDING_CUSTOM_ORIGIN : PUBLIC_LANDING_ORIGIN) ||
     config.vars?.ENVIRONMENT !== 'production' ||
-    Object.keys(config.vars || {}).length !== 2
+    !['closed', ...(allowAppAccess ? ['open'] : [])].includes(config.vars?.PUBLIC_APP_ACCESS) ||
+    Object.keys(config.vars || {}).some(
+      (key) => !['ENVIRONMENT', 'PUBLIC_ORIGIN', 'PUBLIC_APP_ACCESS'].includes(key),
+    )
   )
     unsafe.push('Variables públicas inesperadas: no añadir secretos ni configuración SaaS.');
   if (

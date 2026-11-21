@@ -2,7 +2,8 @@ import { hashPassword } from 'better-auth/crypto';
 import {
   production,
   productionReady,
-  betaEmails,
+  productionRegistrationAdmitted,
+  publicRegistrationEnabled,
   productionEmailAdmitted,
   productionPilot,
   pilotProvisioning,
@@ -170,7 +171,7 @@ app.use('/api/*', async (c, next) => {
       if (
         typeof data?.email !== 'string' ||
         (path === '/api/register'
-          ? !betaEmails(c.env).includes(data.email.trim().toLowerCase())
+          ? !productionRegistrationAdmitted(c.env, data.email)
           : !(await productionEmailAdmitted(c.env, data.email)))
       )
         return c.json(
@@ -204,6 +205,7 @@ app.get('/api/production/status', (c) =>
       ? {
           beta: c.env.PRODUCTION_RELEASE_MODE === 'beta',
           commercial: commercialMode(c.env),
+          publicRegistrationEnabled: publicRegistrationEnabled(c.env),
           verification: verificationMode(c.env),
           paymentsEnabled: commercialMode(c.env) && c.env.PAID_SUBSCRIPTIONS_ENABLED === 'true',
           supportEmail: 'rutanovasaas@gmail.com',

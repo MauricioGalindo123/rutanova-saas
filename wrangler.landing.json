@@ -15,6 +15,7 @@
   },
   "vars": {
     "ENVIRONMENT": "production",
+    "PUBLIC_APP_ACCESS": "closed",
     "PUBLIC_ORIGIN": "https://rutanova-public.rutanova-saas.workers.dev"
   },
   "observability": {

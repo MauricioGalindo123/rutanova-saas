@@ -1,7 +1,7 @@
 import { Route, Routes, Link } from 'react-router-dom';
 import Landing from './Landing';
 
-/** No auth provider, application shell, forms or private routes enter this build. */
+/** Isolated marketing build. Account links navigate to the app host after its access gate opens. */
 export default function PublicSite() {
   return (
     <Routes>

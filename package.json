@@ -59,7 +59,9 @@
     "production:access:prepare": "node scripts/production-access-prepare.mjs",
     "production:legal:prepare": "node scripts/production-legal-review.mjs",
     "test:browser:access": "node scripts/browser-access-verification-check.mjs",
-    "test:browser:legal": "node scripts/browser-legal-publication-check.mjs"
+    "test:browser:legal": "node scripts/browser-legal-publication-check.mjs",
+    "test:browser:commercial-access": "node scripts/browser-commercial-access-check.mjs",
+    "commercial:opening:check": "node --use-system-ca scripts/commercial-opening-check.mjs"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.14",

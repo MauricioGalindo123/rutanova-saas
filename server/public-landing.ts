@@ -42,6 +42,7 @@ interface PublicLandingEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
   PUBLIC_ORIGIN?: string;
   ENVIRONMENT?: string;
+  PUBLIC_APP_ACCESS?: 'closed' | 'open';
 }
 
 function configuredOrigin(env: PublicLandingEnv): string | null {
@@ -136,8 +137,9 @@ export async function handlePublicLanding(
     return plain(request, 404, 'No encontrado.');
   const document = url.pathname === '/' || PUBLIC_LEGAL_PATHS.some((path) => path === url.pathname);
   const plans = url.pathname === '/api/plans';
+  const siteConfig = url.pathname === '/api/site-config';
   const mime = assetMime(url.pathname);
-  if (!document && !plans && !mime) return plain(request, 404, 'No encontrado.');
+  if (!document && !plans && !siteConfig && !mime) return plain(request, 404, 'No encontrado.');
   if (!['GET', 'HEAD'].includes(request.method))
     return plain(request, 405, 'Método no permitido.', { Allow: 'GET, HEAD' });
   if (url.origin !== origin) {
@@ -162,6 +164,16 @@ export async function handlePublicLanding(
       });
     }
     return plain(request, 404, 'No encontrado.');
+  }
+  if (siteConfig) {
+    const headers = headersFor(request, { 'Content-Type': 'application/json; charset=utf-8' });
+    headers.set('Cache-Control', 'no-store');
+    return new Response(
+      request.method === 'HEAD'
+        ? null
+        : JSON.stringify({ appAccessEnabled: env.PUBLIC_APP_ACCESS === 'open' }),
+      { headers },
+    );
   }
   if (plans) {
     const headers = headersFor(request, { 'Content-Type': 'application/json; charset=utf-8' });

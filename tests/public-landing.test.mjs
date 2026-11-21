@@ -105,6 +105,44 @@ test('catálogo comercial estático conserva planes aprobados y HEAD no entrega 
   }
 });
 
+test('acceso comercial público está cerrado por defecto y sólo se anuncia por flag explícito, sin caché ni secretos', async () => {
+  for (const [flag, enabled] of [
+    [undefined, false],
+    ['closed', false],
+    ['true', false],
+    ['open', true],
+  ]) {
+    const env = fixture({ PUBLIC_APP_ACCESS: flag });
+    const r = await handlePublicLanding(request('/api/site-config'), env);
+    assert.equal(r.status, 200);
+    assert.deepEqual(await r.json(), { appAccessEnabled: enabled });
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+    protectedHeaders(r);
+    assert.equal(env.calls.length, 0);
+  }
+  const head = await handlePublicLanding(
+    request('/api/site-config', { method: 'HEAD' }),
+    fixture(),
+  );
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), '');
+  const post = await handlePublicLanding(
+    request('/api/site-config', { method: 'POST' }),
+    fixture(),
+  );
+  assert.equal(post.status, 405);
+});
+
+test('guard de landing requiere autorización explícita para preparar los botones abiertos', async () => {
+  const config = JSON.parse(
+    await readFile(new URL('../wrangler.landing.json', import.meta.url), 'utf8'),
+  );
+  assert.equal(config.vars.PUBLIC_APP_ACCESS, 'closed');
+  config.vars.PUBLIC_APP_ACCESS = 'open';
+  assert.equal(inspectLandingConfig(config).safe, false);
+  assert.equal(inspectLandingConfig(config, {}, { allowAppAccess: true }).safe, true);
+});
+
 test('rutas privadas y alias nunca reciben index.html ni Basic Auth', async () => {
   const env = fixture();
   const paths = [

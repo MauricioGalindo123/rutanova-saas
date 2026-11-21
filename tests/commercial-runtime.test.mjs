@@ -118,6 +118,10 @@ test(
     const originalFetch = globalThis.fetch,
       mail = [],
       pending = [];
+    const allowedMailRecipients = new Set([
+      'commercial-a@example.test',
+      'commercial-b@example.test',
+    ]);
     const context = {
       waitUntil(value) {
         pending.push(value);
@@ -134,9 +138,7 @@ test(
       if (String(url) === 'https://api.brevo.com/v3/smtp/email') {
         assert.equal(options.headers['api-key'], 'synthetic-mail-token');
         const body = JSON.parse(options.body);
-        assert.ok(
-          ['commercial-a@example.test', 'commercial-b@example.test'].includes(body.to[0].email),
-        );
+        assert.ok(allowedMailRecipients.has(body.to[0].email));
         mail.push(body);
         return Response.json({ messageId: 'synthetic-only' });
       }
@@ -328,6 +330,47 @@ test(
       assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(), []);
       assert.equal(sqlite.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
       assert.equal(mail.length, 2);
+      // Future public opening is independent of paid subscriptions and existing pilots.
+      env.PAID_SUBSCRIPTIONS_ENABLED = 'false';
+      await api('/api/register', {
+        method: 'POST',
+        data: { email: 'public-c@example.test' },
+        expected: 403,
+      });
+      env.PRODUCTION_PUBLIC_REGISTRATION = 'true';
+      allowedMailRecipients.add('public-c@example.test');
+      const publicOwner = await register('public-c@example.test', '198.19.42.30');
+      assert.equal(publicOwner.subscription.plan, 'gratis');
+      assert.equal(publicOwner.subscription.monthlyLimit, 30);
+      assert.equal(publicOwner.subscription.maxUsers, 1);
+      assert.equal(
+        sqlite
+          .prepare('SELECT COUNT(*) n FROM production_pilots WHERE tenant_id=?')
+          .get(publicOwner.tenant.id).n,
+        0,
+      );
+      assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM manual_subscription_periods').get().n, 3);
+      const status = (await api('/api/production/status')).body;
+      assert.equal(status.publicRegistrationEnabled, true);
+      assert.equal(status.paymentsEnabled, false);
+      await api('/api/billing/requests', {
+        method: 'POST',
+        cookie: publicOwner.cookie,
+        data: {},
+        expected: 403,
+      });
+      for (const email of ['unknown@example.test', 'public-c@example.test']) {
+        const failure = await api('/api/auth/sign-in/email', {
+          method: 'POST',
+          data: { email, password: 'Synthetic_wrong_password_2026!' },
+          ip: '198.19.42.31',
+          expected: 401,
+        });
+        assert.equal(failure.cookie, '');
+        assert.equal(failure.body.error, 'No pudimos iniciar sesión con esos datos.');
+      }
+      await api('/api/shipments?limit=10', { cookie: publicOwner.cookie });
+      assert.equal(mail.length, 3);
     } finally {
       await Promise.allSettled(pending);
       globalThis.fetch = originalFetch;
