@@ -1,5 +1,5 @@
-// Approved v2 body; operator identity is supplied only by reviewed runtime configuration.
-export const APPROVED_LEGAL_VERSION = '2026-11-20-controlled-v2';
+// Owner-approved commercial scope, 2026-11-21. Operator identity remains runtime-only.
+export const APPROVED_LEGAL_VERSION = '2026-11-21-commercial-v1';
 export const APPROVED_LEGAL_DOCUMENTS = [
   {
     id: 'privacidad',
@@ -8,7 +8,7 @@ export const APPROVED_LEGAL_DOCUMENTS = [
 
 ## 1. Alcance y responsables
 
-Este aviso describe los tratamientos previstos para las pruebas controladas y la posterior beta gratuita que se autoricen. No habilita el registro general ni la recepción de pedidos reales. El operador de RutaNova gestiona, como responsable cuando corresponda, las cuentas de acceso, su relación con los negocios, el soporte y la seguridad de la plataforma. Cada negocio determina las finalidades, destinatarios e instrucciones de tratamiento de sus pedidos y actúa como responsable de esos datos cuando corresponda. RutaNova los trata para prestar el servicio siguiendo instrucciones autorizadas. Véase TRATAMIENTO.md para delimitar ese encargo y los tratamientos propios del operador.
+Este aviso describe los tratamientos previstos para la prestación de RutaNova mediante el plan Gratis y los planes de pago que se autoricen, así como las pruebas o pilotos admitidos separadamente. Su publicación no habilita por sí sola el registro general, la recepción de pedidos reales ni los cobros. El operador de RutaNova gestiona, como responsable cuando corresponda, las cuentas de acceso, su relación con los negocios, la gestión del plan contratado, el soporte y la seguridad de la plataforma. Cada negocio determina las finalidades, destinatarios e instrucciones de tratamiento de sus pedidos y actúa como responsable de esos datos cuando corresponda. RutaNova los trata para prestar el servicio siguiendo instrucciones autorizadas. Véase TRATAMIENTO.md para delimitar ese encargo y los tratamientos propios del operador.
 
 El negocio debe identificar su propio responsable y contacto ante sus destinatarios. La personalización de un formulario no sustituye esa información. El RUC del negocio continúa siendo opcional en el producto; esto no decide sus obligaciones de formalización ante autoridades.
 
@@ -21,13 +21,14 @@ El negocio debe identificar su propio responsable y contacto ante sus destinatar
 | Solicitud de envío | Nombre del destinatario, WhatsApp, modalidad y fecha habilitada; destino que corresponda a la modalidad y configuración del negocio; aceptación del aviso y controles de seguridad | Referencia, notas y otros campos sólo cuando estén habilitados; documento según las reglas de agencia/configuración que valide el servidor | Sin los datos exigidos no se registra correctamente la solicitud. No se deben completar campos desconocidos con datos inventados. |
 | Delivery propio | Departamento, provincia y distrito cubiertos y dirección exacta, además de los datos de solicitud anteriores | Referencia de ubicación | La falta de dirección o de un distrito habilitado impide registrar ese delivery. El DNI está deshabilitado para delivery y el backend descarta sus campos de documento. |
 | Agencia | Transportista y agencia habilitados, y los identificadores/ubicación disponibles del catálogo | Documento cuando las reglas existentes lo permitan como opcional; no inventar ubicaciones faltantes | Una agencia no válida o no habilitada impide esa selección. El alcance de un catálogo no acredita permisos comerciales ni operación actual de sus agencias. |
+| Solicitud de plan de pago y revisión manual | Plan, ciclo, negocio y persona solicitante; al reportar el pago, método, referencia e importe; estado, revisión y períodos habilitados generados por el sistema | Información adicional de aclaración sólo cuando sea pertinente | Sin información suficiente no puede completarse la revisión ni aprobarse la activación del plan de pago. No se deben introducir claves bancarias, datos completos de tarjetas ni información ajena a la revisión. |
 | Soporte y derechos | Canal de respuesta, descripción y datos mínimos que permitan ubicar la solicitud; acreditación proporcional de identidad o representación cuando corresponda | Nombre, referencia del pedido y documentos adicionales sólo si son pertinentes | Sin información suficiente podrá requerirse subsanación para atender el caso; el correo oficial sigue disponible aunque el formulario web esté cerrado. |
 
 También se generan identificadores, versiones aceptadas, marcas de tiempo, sesiones y registros técnicos necesarios para la operación y los controles de abuso. Cloudflare Turnstile procesa señales de navegador/red conforme a su propio aviso. No deben introducirse contraseñas en notas, datos sensibles o documentos completos en consultas iniciales de soporte.
 
 ## 3. Finalidades, usos limitados y destinatarios
 
-Los datos de cuentas se utilizan para crear y administrar el acceso, verificar el correo, recuperar contraseñas, asignar permisos, identificar al negocio y gestionar su piloto. El soporte utiliza los datos necesarios para atender la consulta y conservar la evidencia de su atención. Los controles de seguridad sirven para prevenir abuso, investigar incidentes y proteger el aislamiento entre empresas. Los registros de aceptación sirven para acreditar los actos que efectivamente se registraron, con las limitaciones indicadas en TERMINOS.md.
+Los datos de cuentas se utilizan para crear y administrar el acceso, verificar el correo, recuperar contraseñas, asignar permisos e identificar al negocio. Los datos de la relación comercial permiten gestionar el plan, las solicitudes de contratación o renovación, la revisión manual de pagos y los períodos habilitados; los pilotos gratuitos, cuando existan, se gestionan separadamente. El soporte utiliza los datos necesarios para atender la consulta y conservar la evidencia de su atención. Los controles de seguridad sirven para prevenir abuso, investigar incidentes y proteger el aislamiento entre empresas. Los registros de aceptación sirven para acreditar los actos que efectivamente se registraron, con las limitaciones indicadas en TERMINOS.md.
 
 Por cuenta del negocio, los datos de pedidos permiten recibir, organizar y actualizar solicitudes, coordinar destinos y fechas, generar resúmenes y herramientas internas y preparar exportaciones autorizadas. Un registro no genera una guía oficial ni confirma transporte, pago o entrega. Las tarifas internas de delivery no se muestran al comprador; el costo se comunica posteriormente por el negocio.
 
@@ -43,7 +44,7 @@ El enlace de WhatsApp es opcional y requiere que la persona decida abrirlo y env
 
 Los servicios y sus accesos pueden implicar tratamiento fuera de Perú. No se afirma residencia exclusiva en Perú ni que un DPA extranjero resuelva por sí solo las exigencias peruanas. Antes de datos reales deben completarse las entidades, países/destinos, finalidades, destinatarios y garantías aplicables a cada flujo, y la autorización o información exigible. Estos datos están pendientes de confirmación documental; no se inventan ubicaciones o autorizaciones.
 
-Seleccionar Shalom o Expreso Marvisur no transmite automáticamente el pedido a esas empresas ni crea una guía. Cualquier entrega posterior de datos por el negocio exige su propia finalidad legítima y medidas de protección. Tracking Perú permanece fuera de esta preparación.
+Seleccionar Shalom o Expreso Marvisur no transmite automáticamente el pedido a esas empresas ni crea una guía. Cualquier entrega posterior de datos por el negocio exige su propia finalidad legítima y medidas de protección.
 
 ## 5. Conservación: criterios y límites reales
 
@@ -93,36 +94,50 @@ Las exportaciones contienen datos personales: CSV y Excel (.xlsx) pueden incluir
 
 ## 9. Revisión y puesta en vigor
 
-Este texto debe coordinarse con TERMINOS.md y TRATAMIENTO.md, con los contratos y los avisos particulares de cada negocio. Permanecen pendientes la matriz de conservación, las entidades/transferencias, los trámites ANPD que correspondan y los procedimientos humanos de derechos e incidentes. La identidad y dirección del encabezado sólo están en estos archivos privados: no se autoriza su publicación por esta corrección. La aprobación y publicación futura deberán identificar la versión exacta y actualizar el software que la presenta y registra. Esta revisión no certifica cumplimiento legal.`,
+Este texto debe coordinarse con TERMINOS.md y TRATAMIENTO.md, con los contratos y los avisos particulares de cada negocio. Permanecen pendientes la matriz de conservación, las entidades/transferencias, los trámites ANPD que correspondan y los procedimientos humanos de derechos e incidentes. La versión y fecha de entrada en vigor se indican junto al texto publicado. La aprobación del contenido por el propietario no constituye una certificación externa de cumplimiento legal.`,
   },
   {
     id: 'terminos',
-    title: 'Condiciones de la beta gratuita de RutaNova',
-    markdown: `# Condiciones de la beta gratuita de RutaNova
+    title: 'Condiciones del servicio de RutaNova',
+    markdown: `# Condiciones del servicio de RutaNova
 
-## 1. Objeto y alcance de la etapa
+## 1. Objeto y alcance del servicio
 
-RutaNova permite a cada negocio organizar solicitudes de envío y utilizar las funciones habilitadas para su piloto. Es una etapa beta, de acceso controlado, que puede presentar errores, cambios e interrupciones. La condición beta no elimina los derechos de los usuarios ni las responsabilidades que resulten exigibles conforme a la normativa aplicable.
+RutaNova permite a cada negocio organizar solicitudes de envío y utilizar las funciones y capacidades del plan habilitado. Ofrece un plan Gratis y planes de pago sujetos a contratación y activación manual. No es transportista, no genera guías oficiales ni confirma por sí mismo el transporte, pago o entrega de los pedidos.
 
-La preparación de estas condiciones no abre el registro general ni permite recibir pedidos reales. Las pruebas técnicas controladas y la admisión de negocios a una beta requieren las autorizaciones y controles establecidos para cada fase.
+La publicación de estas condiciones no habilita por sí sola el registro general, la recepción de pedidos reales ni los cobros. La apertura comercial requiere la autorización y los controles establecidos para esa fase, incluida la revisión de los pendientes de protección de datos descritos en PRIVACIDAD.md y TRATAMIENTO.md.
 
-## 2. Duración inicial, renovación y suspensión
+Las pruebas o pilotos gratuitos autorizados se mantienen separados de la contratación comercial. Su vencimiento, la verificación del correo o la continuidad de uso no los convierten automáticamente en planes de pago. El servicio puede presentar incidencias, cambios e interrupciones; esto no elimina los derechos de las personas ni las responsabilidades que resulten exigibles conforme a la normativa aplicable.
 
-Se verificó \`PRODUCTION_PILOT_DAYS=14\` en la configuración productiva preparada. El código crea un piloto inicial de **14 días** cuando aprovisiona la empresa, con fecha de inicio y fin registradas; no reinicia ese plazo con cada acceso o verificación de correo. Las fechas efectivas mostradas para el negocio son la referencia para su vigencia. Una modificación futura de ese parámetro deberá informarse y aplicarse conforme a las condiciones autorizadas, sin atribuirla a pilotos anteriores sin revisión.
+## 2. Vigencia, renovación y suspensión
 
-La renovación no es automática. El negocio puede solicitarla al correo oficial y el operador decide la nueva vigencia dentro de las funciones disponibles; las actuaciones de renovación/suspensión requieren el permiso administrativo previsto, un motivo y registro de auditoría. No se promete renovación indefinida ni acumulación automática de días. La finalización ocurre por vencimiento, cierre solicitado o una decisión de terminación comunicada conforme al procedimiento aplicable.
+El plan Gratis no requiere pagar una suscripción. Para un plan de pago, la solicitud y el reporte del pago no activan el servicio por sí solos: RutaNova debe verificar el pago y aprobar manualmente el período correspondiente. Las fechas de inicio y fin registradas y comunicadas al negocio identifican su vigencia.
 
-La suspensión puede ser necesaria por riesgos de seguridad, uso indebido, una petición acreditada del responsable o una incidencia que impida prestar el servicio de forma segura. Debe ser proporcional y motivada. **Procedimiento propuesto para aprobación:** comunicar al contacto verificado la causa, alcance, efectos y canal de revisión con antelación razonable cuando sea posible; ante una urgencia de seguridad, restringir primero lo indispensable y comunicarlo sin demora indebida. La suspensión no se utiliza como una eliminación de información.
+El ciclo mensual comprende un mes y el anual doce meses. Las cuotas de registros se mantienen mensuales, también en el ciclo anual. La renovación requiere una nueva solicitud, revisión del pago y aprobación manual; no hay cobro ni renovación automáticos. Una renovación del mismo plan puede comenzar al finalizar su período vigente, según las fechas confirmadas por RutaNova.
 
-El sistema muestra la vigencia y contiene controles de suspensión; no envía automáticamente correos de vencimiento, renovación o suspensión. El operador debe confirmar quién ejecutará las comunicaciones manuales y conservará su evidencia. No se promete que una notificación pendiente haya sido enviada por Brevo.
+Los pilotos gratuitos previamente admitidos conservan la vigencia que se les haya comunicado y no generan una obligación de contratar. El paso a un plan de pago exige una decisión expresa del negocio y la aceptación de las condiciones comerciales aplicables antes del pago. Estas condiciones no modifican por sí solas las aceptaciones o períodos anteriores.
 
-## 3. Gratuidad y cobros del negocio
+La suspensión puede ser necesaria por riesgos de seguridad, uso indebido, una petición acreditada del responsable o una incidencia que impida prestar el servicio de forma segura. Debe ser proporcional y motivada. Procedimiento propuesto para aprobación: comunicar al contacto verificado la causa, alcance, efectos y canal de revisión con antelación razonable cuando sea posible; ante una urgencia de seguridad, restringir primero lo indispensable y comunicarlo sin demora indebida. La suspensión o el vencimiento no equivalen a eliminar información.
 
-**RutaNova no cobrará suscripciones durante la etapa beta gratuita.**
+El sistema muestra la vigencia y contiene controles de suspensión; no envía automáticamente correos de vencimiento, renovación o suspensión. El operador debe asignar quién realizará las comunicaciones manuales y conservará su evidencia.
 
-Esta regla se refiere a la suscripción del SaaS RutaNova. Es distinta de los importes que cada negocio pueda acordar y gestionar por sus productos o por sus propios envíos. RutaNova no confirma que esos cobros hayan ocurrido ni actúa por esta beta como pasarela de pagos del negocio.
+## 3. Planes, precios y revisión manual de pagos
 
-Los precios de planes futuros no generan una obligación de pago durante el piloto. Una contratación pagada requerirá condiciones y aceptación separadas antes de iniciar cobros; no se transformará la beta en una suscripción cobrada por silencio. Los controles productivos de pagos permanecen deshabilitados.
+Los planes de referencia son:
+
+| Plan | Precio mensual | Precio anual | Registros mensuales | Usuarios |
+| --- | --- | --- | --- | --- |
+| Gratis | S/ 0 | S/ 0 | 30 | 1 administrador |
+| Pro | S/ 45 | S/ 465 | 500 | 1 administrador |
+| Empresa | S/ 79 | S/ 790 | 3000 | Hasta 10 usuarios |
+
+El precio anual corresponde al ciclo de doce meses, no a una cuota mensual. Sus límites de registros continúan siendo mensuales y no se convierten en una bolsa anual. Las demás funciones y permisos corresponden al plan presentado al negocio.
+
+Antes del pago deben confirmarse el plan, ciclo, importe total, fechas aplicables e instrucciones del operador. Los pagos se coordinan mediante Yape, Plin o transferencia conforme a esas instrucciones y se verifican manualmente. RutaNova no realiza un cargo automático desde la plataforma. Reportar un método, referencia o importe no prueba por sí solo que el dinero haya sido recibido ni activa el plan.
+
+No hay cobros automáticos, renovación automática ni conversión de un piloto gratuito en una contratación pagada por silencio. Cualquier contratación pagada exige la aceptación separada de las condiciones comerciales aplicables.
+
+Los pagos de la suscripción de RutaNova son distintos de los importes que cada negocio acuerde y gestione por sus productos o envíos. RutaNova no confirma que esos cobros hayan ocurrido ni actúa como pasarela de pagos del negocio. El ejercicio de derechos sobre datos personales no depende de contratar, renovar o pagar una suscripción.
 
 ## 4. Cuenta, permisos y datos del negocio
 
@@ -168,9 +183,9 @@ El registro comercial exige la versión y huella exactas de los documentos prese
 
 **Mecanismo propuesto antes de usar datos reales:** presentar los textos aplicables con su versión; recoger una acción expresa del responsable que acepte el encargo y las instrucciones; registrar empresa, actor, fecha, versiones y huellas del contenido; conservar los documentos aceptados; rechazar o renovar la aceptación si cambió la versión; y gestionar las aceptaciones de colaboradores y modificaciones que correspondan. La propuesta debe aprobarse e implementarse o formalizarse mediante un acuerdo verificable separado; no se declara que ya esté desplegada.
 
-## 9. Estado de este borrador
+## 9. Estado y alcance de publicación
 
-El correo oficial del operador es rutanovasaas@gmail.com. Permanecen por definir la capacidad de comunicaciones/soporte, el procedimiento de exportación y cierre, la matriz de conservación y la evidencia completa de aceptación, además de los pendientes de los otros dos documentos. La identidad y dirección del encabezado permanecen privadas. Estas correcciones no aprueban su publicación, no activan la beta y no certifican cumplimiento legal.`,
+El correo oficial del operador es rutanovasaas@gmail.com. Permanecen por definir la capacidad de comunicaciones/soporte, el procedimiento de exportación y cierre, la matriz de conservación y la evidencia completa de aceptación, además de los pendientes de los otros dos documentos. La versión y fecha de entrada en vigor se indican junto al texto publicado. La publicación de estas condiciones no activa por sí sola el acceso comercial ni los cobros. La aprobación del contenido por el propietario no constituye una certificación externa de cumplimiento legal.`,
   },
   {
     id: 'tratamiento',
@@ -237,7 +252,7 @@ El código no proporciona detección integral, expediente de incidentes, aviso a
 
 ## 8. Terminación, devolución, conservación y eliminación
 
-La vigencia del encargo se coordina con el piloto o servicio autorizado, sin equiparar su fin a un borrado instantáneo. El piloto inicial preparado es de 14 días, conforme a TERMINOS.md. **RutaNova no cobrará suscripciones durante la etapa beta gratuita.** Los cobros de un negocio por sus propios envíos son distintos.
+La vigencia del encargo se coordina con el plan Gratis, el período comercial habilitado o el piloto gratuito autorizado, según corresponda, sin equiparar su finalización a un borrado instantáneo. Los ciclos de contratación y su renovación se describen en TERMINOS.md; los pilotos no se convierten automáticamente en planes de pago. La terminación, el vencimiento o la suspensión no sustituyen las instrucciones acreditadas de devolución, conservación o supresión ni condicionan el ejercicio de derechos a pagar o renovar. Los cobros de cada negocio por sus productos o envíos son distintos de la suscripción de RutaNova.
 
 **Procedimiento de finalización propuesto:** recibir una solicitud acreditada o registrar la causa de fin; delimitar empresa/datos e instrucciones; preparar devolución por canal seguro y confirmar su recepción o dejar constancia de las limitaciones; decidir y documentar las retenciones concretas que sean procedentes; revocar accesos según el alcance; ejecutar eliminación/anonimización o bloqueo autorizado; coordinar las copias y dejar constancia de cada actuación y pendiente. No se condiciona el ejercicio de derechos a una renovación pagada.
 
@@ -259,8 +274,8 @@ El acuerdo debe aceptarlo una persona con facultades por el negocio mediante una
 
 La aplicación comercial recoge la aceptación inicial de términos/privacidad y, separadamente, la aceptación específica del acuerdo de tratamiento por quien confirma representar al negocio. Compara la versión y huella presentadas con las del servidor y conserva empresa, actor, fecha y copia de los documentos. La declaración no comprueba automáticamente las facultades de representación ni la aceptación de todos los colaboradores o modificaciones posteriores. Las instrucciones particulares y los cambios del encargo que correspondan deben completarse mediante el acuerdo y evidencia verificables aplicables.
 
-## 11. Pendientes y reserva de publicación
+## 11. Pendientes y alcance de publicación
 
-Permanecen pendientes las instrucciones y datos del negocio, el alcance del encargo, inventario/registro ANPD que corresponda, contratos y flujos de proveedores, matriz de conservación, finalización/copia, procedimientos humanos y aceptación específica. El operador debe resolverlos con cada negocio y someter los puntos jurídicos a revisión profesional. La identidad y dirección del encabezado quedan privadas; no se autoriza publicarlas ni abrir el servicio. Esta corrección no certifica cumplimiento legal.`,
+Permanecen pendientes las instrucciones y datos del negocio, el alcance del encargo, inventario/registro ANPD que corresponda, contratos y flujos de proveedores, matriz de conservación, finalización/copia, procedimientos humanos y aceptación específica. El operador debe resolverlos con cada negocio y someter los puntos jurídicos a revisión profesional. La versión y fecha de entrada en vigor se indican junto al texto publicado. Publicar este acuerdo no abre el servicio ni registra su aceptación por ningún negocio. La aprobación del contenido por el propietario no constituye una certificación externa de cumplimiento legal.`,
   },
 ] as const;

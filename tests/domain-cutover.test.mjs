@@ -67,7 +67,9 @@ const publicFixture = () => ({
 test('landing del dominio raíz mantiene acceso sin contraseña y sin paneles ni cookies', async () => {
   for (const path of ['/', '/legal/privacidad', '/api/plans']) {
     const r = await handlePublicLanding(new Request(rootOrigin + path), publicFixture());
-    assert.equal(r.status, 200);
+    assert.equal(r.status, path.startsWith('/legal/') ? 303 : 200);
+    if (path.startsWith('/legal/'))
+      assert.equal(r.headers.get('location'), 'https://app.rutanova.org.pe' + path);
     assert.equal(r.headers.get('www-authenticate'), null);
     assert.equal(r.headers.get('set-cookie'), null);
   }

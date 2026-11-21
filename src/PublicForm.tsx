@@ -64,6 +64,7 @@ interface PublicAgencies {
   proximity?: { mode: 'straight-line'; filtersExpanded: boolean; coordinatesMissing: number };
 }
 interface PublicData {
+  legalNotice?: { version: string; digest: string };
   logisticsMode?: 'direct-synthetic' | 'direct-live';
   catalogTestOnly?: boolean;
   tenant: {
@@ -539,6 +540,12 @@ export default function PublicForm({
         : {}),
       scheduledDate,
       privacyAccepted: fields.privacyAccepted === 'on',
+      ...(data?.legalNotice
+        ? {
+            privacyLegalVersion: data.legalNotice.version,
+            privacyLegalDigest: data.legalNotice.digest,
+          }
+        : {}),
     };
     const serialized = json({ ...body, agencySelectionToken: undefined });
     try {
@@ -1396,7 +1403,9 @@ export default function PublicForm({
                       <Link to="/legal/privacidad" target="_blank" rel="noopener noreferrer">
                         información de privacidad
                       </Link>{' '}
-                      (borrador).
+                      {data.legalNotice
+                        ? '(versión ' + data.legalNotice.version + ').'
+                        : '(borrador).'}
                     </span>
                   </label>
                   {fieldErrors.privacyAccepted && (

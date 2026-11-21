@@ -91,7 +91,8 @@ test(
       BETTER_AUTH_SECRET: 'synthetic-independent-runtime-secret-never-used-remotely',
       PRODUCTION_RELEASE_MODE: 'beta',
       PRODUCTION_LEGAL_APPROVED: 'true',
-      PRODUCTION_LEGAL_VERSION: '2026-11-20-controlled-v2',
+      PRODUCTION_LEGAL_VERSION: '2026-11-21-commercial-v1',
+      PRODUCTION_LEGAL_EFFECTIVE_AT: '2026-11-20T17:00:00.000Z',
       LEGAL_OPERATOR_NAME: 'Operador ficticio',
       LEGAL_OPERATOR_ADDRESS: 'Dirección ficticia',
       LEGAL_CONTACT_EMAIL: 'rutanovasaas@gmail.com',
@@ -256,7 +257,7 @@ test(
       assert.equal(db.prepare('SELECT count(*) AS n FROM manual_plan_requests').get().n, 0);
       assert.equal(
         db.prepare('SELECT terms_version FROM tenants WHERE id=?').get(a.tenant.id).terms_version,
-        '2026-11-20-controlled-v2',
+        '2026-11-21-commercial-v1',
       );
       await api('/api/admin/production/pilots', { cookie: a.cookie, expected: 403 });
       await api('/api/billing/requests', {
@@ -282,7 +283,9 @@ test(
         cookie: a.cookie,
         data: { fulfillment: coverage, enabledCarriers: [] },
       });
-      const publicConfig = (await api('/api/public/' + a.tenant.slug)).body.tenant;
+      const publicResponse = (await api('/api/public/' + a.tenant.slug)).body;
+      const publicConfig = publicResponse.tenant;
+      assert.equal(publicResponse.legalNotice.version, '2026-11-21-commercial-v1');
       assert.equal(publicConfig.fulfillment.delivery.zones[0].feeCents, undefined);
       const ticket = (await api('/api/public/' + a.tenant.slug + '/challenge')).body;
       await pause(1100);
@@ -298,6 +301,8 @@ test(
         deliveryAddress: 'Dirección sintética 123',
         scheduledDate: tomorrow,
         privacyAccepted: true,
+        privacyLegalVersion: publicResponse.legalNotice.version,
+        privacyLegalDigest: publicResponse.legalNotice.digest,
         website: '',
         formToken: ticket.formToken,
         turnstileToken: 'shipment-fixture',
@@ -312,6 +317,19 @@ test(
         },
         body: JSON.stringify(data),
       });
+      for (const change of [
+        { privacyLegalVersion: undefined, privacyLegalDigest: undefined },
+        { privacyLegalVersion: 'version-anterior' },
+        { privacyLegalDigest: '0'.repeat(64) },
+      ]) {
+        const stale = new Request(request.clone(), {
+          body: JSON.stringify({ ...data, ...change }),
+        });
+        const denied = await worker.fetch(stale, env, context);
+        assert.equal(denied.status, 409);
+        assert.equal((await denied.json()).code, 'LEGAL_VERSION_CHANGED');
+        assert.equal(db.prepare('SELECT COUNT(*) AS n FROM shipments').get().n, 0);
+      }
       const response = await worker.fetch(request, env, context),
         created = await response.json();
       assert.equal(response.status, 201, JSON.stringify(created));
@@ -319,7 +337,7 @@ test(
       assert.equal(
         db.prepare('SELECT privacy_version FROM shipments WHERE id=?').get(created.shipment.id)
           .privacy_version,
-        '2026-11-20-controlled-v2',
+        '2026-11-21-commercial-v1',
       );
       await api('/api/shipments/' + created.shipment.id, { cookie: b.cookie, expected: 404 });
       assert.equal(

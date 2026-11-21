@@ -75,7 +75,8 @@ const fixture = () => ({
   BETTER_AUTH_SECRET: 'synthetic-only-production-secret-for-unit-tests',
   PRODUCTION_RELEASE_MODE: 'beta',
   PRODUCTION_LEGAL_APPROVED: 'true',
-  PRODUCTION_LEGAL_VERSION: '2026-11-beta-v1',
+  PRODUCTION_LEGAL_VERSION: '2026-11-21-commercial-v1',
+  PRODUCTION_LEGAL_EFFECTIVE_AT: '2026-11-20T17:00:00.000Z',
   LEGAL_OPERATOR_NAME: 'Operador ficticio',
   LEGAL_OPERATOR_ADDRESS: 'Dirección ficticia para prueba',
   LEGAL_CONTACT_EMAIL: 'rutanovasaas@gmail.com',
@@ -92,11 +93,12 @@ const fixture = () => ({
   RETENTION_MODE: 'dry-run',
   REMINDERS_JOB_ENABLED: 'false',
 });
-test('producción cerrada no sirve SPA, documentos ni APIs aunque ASSETS esté disponible', async () => {
+test('producción cerrada sin publicación legal aprobada no sirve SPA, documentos ni APIs aunque ASSETS esté disponible', async () => {
   let reads = 0;
   const env = {
     ...fixture(),
     PRODUCTION_RELEASE_MODE: 'locked',
+    PRODUCTION_LEGAL_APPROVED: 'false',
     ASSETS: {
       fetch() {
         reads++;
@@ -122,6 +124,16 @@ test('producción cerrada no sirve SPA, documentos ni APIs aunque ASSETS esté d
     (await entry.fetch(new Request(PRODUCTION_ORIGIN + '/api/health'), env, {})).status,
     200,
   );
+});
+test('abrir la aplicación requiere versión exacta y fecha legal válida no futura', () => {
+  assert.equal(productionReady(fixture()), true);
+  for (const override of [
+    { PRODUCTION_LEGAL_EFFECTIVE_AT: '' },
+    { PRODUCTION_LEGAL_EFFECTIVE_AT: '2999-11-20T17:00:00.000Z' },
+    { PRODUCTION_LEGAL_EFFECTIVE_AT: '2026-02-30T17:00:00.000Z' },
+    { PRODUCTION_LEGAL_VERSION: 'otra-version' },
+  ])
+    assert.equal(productionReady({ ...fixture(), ...override }), false);
 });
 test('beta requiere correo, claves, avisos aprobados y no hereda bindings ni flags de staging', () => {
   const env = fixture();

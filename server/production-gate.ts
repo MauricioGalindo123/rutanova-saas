@@ -6,6 +6,7 @@ import {
 } from './production-policy.ts';
 import type { Env } from './types.ts';
 import { verificationMode, verificationRequestAllowed } from './production-verification.ts';
+import { publicLegalResponse } from './public-legal.ts';
 
 function locked(request: Request) {
   const api = new URL(request.url).pathname.startsWith('/api/');
@@ -38,6 +39,8 @@ export async function productionFetch(
 ) {
   const inputUrl = new URL(request.url),
     origin = productionOrigin(env);
+  const legal = await publicLegalResponse(request, env);
+  if (legal) return legal;
   // Prepared cutover only: the active configuration still uses workers.dev.
   // Never forward old-host request bodies, and never derive the target host from input.
   if (

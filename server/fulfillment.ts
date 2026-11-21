@@ -13,6 +13,7 @@ import { stagingWorkbookAvailable } from './staging-workbook.ts';
 import { agencyPage } from './catalog';
 import { submissionProtection, verifySubmission, protectPublicQuota } from './public-protection';
 import { consentVersion } from './privacy';
+import { legalPacket, validatePublicLegalSelection } from './legal-documents';
 import type { Hono } from 'hono';
 import { z } from 'zod';
 import {
@@ -238,7 +239,9 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
     fulfillment.delivery.schedule.vacations = fulfillment.delivery.schedule.vacations.map(
       ({ from, to }) => ({ from, to }),
     );
+    const legal = c.env.PRODUCTION_RELEASE_MODE ? await legalPacket(c.env) : null;
     return c.json({
+      ...(legal ? { legalNotice: { version: legal.version, digest: legal.digest } } : {}),
       tenant: {
         name: tenant.name,
         slug: tenant.slug,
@@ -348,6 +351,11 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
       shipmentFields
         .extend({
           privacyAccepted: z.literal(true),
+          privacyLegalVersion: z.string().max(100).optional(),
+          privacyLegalDigest: z
+            .string()
+            .regex(/^[a-f0-9]{64}$/)
+            .optional(),
           website: z.literal('').optional(),
           formToken: z.string().max(2000),
           turnstileToken: z.string().max(2048).optional(),
@@ -384,6 +392,7 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
         fail(409, 'La clave de reintento ya corresponde a otros datos.', 'IDEMPOTENCY_CONFLICT');
       return c.json(await confirmation(c, tenant, existing.id));
     }
+    await validatePublicLegalSelection(c.env, data);
     const nonce = await verifySubmission(c, tenant.id, formToken, turnstileToken);
     await protectPublicQuota(c, tenant.id);
     let directSelection: Awaited<ReturnType<typeof resolveDirectSelection>> | undefined;

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { resolve, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { APPROVED_LEGAL_VERSION } from '../shared/approved-legal.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 export const PRODUCTION_TARGET = Object.freeze({
@@ -44,6 +45,7 @@ const variableNames = new Set([
   'PRODUCTION_PILOT_DAYS',
   'PRODUCTION_HISTORICAL_CATALOG',
   'PRODUCTION_LEGAL_VERSION',
+  'PRODUCTION_LEGAL_EFFECTIVE_AT',
   'EMAIL_PROVIDER',
   'PAID_SUBSCRIPTIONS_ENABLED',
   'RETENTION_MODE',
@@ -159,6 +161,19 @@ export function inspectProductionConfig(
     (vars.PRODUCTION_RELEASE_MODE !== 'locked' && !vars.PRODUCTION_LEGAL_VERSION.trim())
   )
     errors.push('PRODUCTION_LEGAL_VERSION');
+  if (vars.PRODUCTION_LEGAL_APPROVED === 'true') {
+    if (vars.PRODUCTION_LEGAL_VERSION !== APPROVED_LEGAL_VERSION)
+      errors.push('PRODUCTION_LEGAL_VERSION');
+    const value = vars.PRODUCTION_LEGAL_EFFECTIVE_AT || '';
+    const time = Date.parse(value);
+    if (
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) ||
+      !Number.isFinite(time) ||
+      new Date(time).toISOString() !== value ||
+      time > Date.now()
+    )
+      errors.push('PRODUCTION_LEGAL_EFFECTIVE_AT');
+  } else if (vars.PRODUCTION_LEGAL_EFFECTIVE_AT) errors.push('PRODUCTION_UNAPPROVED_LEGAL_DATE');
   if (
     vars.PRODUCTION_LOGO_STORAGE !== 'd1' ||
     vars.PAID_SUBSCRIPTIONS_ENABLED !== 'false' ||

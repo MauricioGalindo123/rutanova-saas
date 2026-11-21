@@ -52,7 +52,8 @@ function fixture() {
     DB: sqliteD1(db),
     PRODUCTION_RELEASE_MODE: 'verification',
     PRODUCTION_LEGAL_APPROVED: 'true',
-    PRODUCTION_LEGAL_VERSION: '2026-11-20-controlled-v2',
+    PRODUCTION_LEGAL_VERSION: '2026-11-21-commercial-v1',
+    PRODUCTION_LEGAL_EFFECTIVE_AT: '2026-11-20T17:00:00.000Z',
     LEGAL_OPERATOR_NAME: 'Operador ficticio',
     LEGAL_OPERATOR_ADDRESS: 'Dirección ficticia',
     LEGAL_CONTACT_EMAIL: 'rutanovasaas@gmail.com',
@@ -66,7 +67,7 @@ const accepted = (p) => ({
   dpaAccepted: true,
   authorityConfirmed: true,
 });
-test('avisos v2 tienen texto íntegro sin identidad privada y huellas de contenido y operador', async () => {
+test('avisos comerciales tienen texto íntegro sin identidad privada y huellas de contenido y operador', async () => {
   const f = fixture();
   try {
     const packet = await legalPacket(f.env);
@@ -134,6 +135,8 @@ test('aceptación archiva los tres avisos y fecha, es idempotente y no admite ca
     const release = f.db.prepare('SELECT * FROM legal_releases').get();
     assert.equal(release.version, packet.version);
     assert.deepEqual(JSON.parse(release.documents_json), packet.documents);
+    assert.ok(packet.documents.every((doc) => doc.effectiveAt === packet.effectiveAt));
+    assert.notEqual(release.created_at, packet.effectiveAt);
     const rows = f.db.prepare('SELECT * FROM legal_acceptances').all();
     assert.equal(rows.length, 1);
     assert.equal(rows[0].tenant_id, 'a');
@@ -147,6 +150,11 @@ test('aceptación archiva los tres avisos y fecha, es idempotente y no admite ca
       f.env.DB.batch(await legalRegistrationStatements(otherEnv, 'b', 'b', accepted(otherPacket))),
     );
     assert.equal(f.db.prepare('SELECT COUNT(*) n FROM legal_acceptances').get().n, 1);
+    const changedDate = { ...f.env, PRODUCTION_LEGAL_EFFECTIVE_AT: '2026-11-19T17:00:00.000Z' };
+    await assert.rejects(
+      validateLegalRegistration(changedDate, accepted(await legalPacket(changedDate))),
+      (e) => e.status === 409,
+    );
     assert.deepEqual(f.db.prepare('PRAGMA foreign_key_check').all(), []);
   } finally {
     f.db.close();
@@ -206,6 +214,61 @@ test('aceptación específica queda aislada por empresa y colaborador no puede a
       authorityConfirmed: true,
     });
     assert.equal(f.db.prepare('SELECT COUNT(*) n FROM legal_acceptances').get().n, 2);
+  } finally {
+    f.db.close();
+  }
+});
+
+test('una versión comercial nueva conserva el archivo y la aceptación v2 sin convertirlos retroactivamente', async () => {
+  const f = fixture();
+  try {
+    const priorDigest = '9'.repeat(64);
+    const priorDocuments = JSON.stringify([
+      { id: 'privacidad', markdown: 'Texto anterior sintético' },
+    ]);
+    f.db
+      .prepare(
+        'INSERT INTO legal_releases(version,digest,documents_json,operator_json,created_at) VALUES(?,?,?,?,?)',
+      )
+      .run(
+        '2026-11-20-controlled-v2',
+        priorDigest,
+        priorDocuments,
+        '{}',
+        '2026-11-20T17:00:00.000Z',
+      );
+    f.db
+      .prepare(
+        'INSERT INTO legal_acceptances(id,tenant_id,user_id,release_digest,terms_accepted,dpa_accepted,authority_confirmed,accepted_at) VALUES(?,?,?,?,1,1,1,?)',
+      )
+      .run('prior', 'a', 'a', priorDigest, '2026-11-20T17:01:00.000Z');
+    const packet = await legalPacket(f.env);
+    await assert.rejects(
+      validateLegalRegistration(f.env, {
+        ...accepted(packet),
+        legalVersion: '2026-11-20-controlled-v2',
+        legalDigest: priorDigest,
+      }),
+      (error) => error.status === 409,
+    );
+    assert.equal(
+      f.db
+        .prepare('SELECT COUNT(*) n FROM legal_acceptances WHERE release_digest=?')
+        .get(packet.digest).n,
+      0,
+    );
+    await f.env.DB.batch(await legalRegistrationStatements(f.env, 'a', 'a', accepted(packet)));
+    assert.equal(f.db.prepare('SELECT COUNT(*) n FROM legal_releases').get().n, 2);
+    assert.equal(f.db.prepare('SELECT COUNT(*) n FROM legal_acceptances').get().n, 2);
+    assert.equal(
+      f.db.prepare('SELECT documents_json FROM legal_releases WHERE digest=?').get(priorDigest)
+        .documents_json,
+      priorDocuments,
+    );
+    assert.equal(
+      f.db.prepare('SELECT accepted_at FROM legal_acceptances WHERE id=?').get('prior').accepted_at,
+      '2026-11-20T17:01:00.000Z',
+    );
   } finally {
     f.db.close();
   }

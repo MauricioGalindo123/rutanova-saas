@@ -67,11 +67,15 @@ test('landing y documentos legales son públicos sin autenticación ni cookies',
       }),
       env,
     );
-    assert.equal(response.status, 200);
-    assert.match(await response.text(), /PUBLIC_ONLY/);
+    assert.equal(response.status, path === '/' ? 200 : 303);
+    if (path === '/') assert.match(await response.text(), /PUBLIC_ONLY/);
+    else {
+      assert.equal(response.headers.get('location'), 'https://app.rutanova.org.pe' + path);
+      assert.equal(await response.text(), '');
+    }
     protectedHeaders(response);
   }
-  assert.equal(env.calls.length, 4);
+  assert.equal(env.calls.length, 1);
   for (const called of env.calls) {
     assert.equal(new URL(called.url).pathname, '/index.html');
     assert.equal(called.headers.get('authorization'), null);
@@ -95,7 +99,7 @@ test('catálogo comercial estático conserva planes aprobados y HEAD no entrega 
   );
   for (const path of ['/', '/legal/terminos', '/api/plans', '/favicon.svg']) {
     const head = await handlePublicLanding(request(path, { method: 'HEAD' }), env);
-    assert.equal(head.status, 200);
+    assert.equal(head.status, path.startsWith('/legal/') ? 303 : 200);
     assert.equal(await head.text(), '');
     protectedHeaders(head);
   }

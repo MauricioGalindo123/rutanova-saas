@@ -100,6 +100,7 @@ try {
       if (url.pathname === '/api/legal/documents')
         return send({
           version: APPROVED_LEGAL_VERSION,
+          effectiveAt: '2026-11-20T17:00:00.000Z',
           digest: 'a'.repeat(64),
           documents: APPROVED_LEGAL_DOCUMENTS.map((doc) => ({ ...doc, sha256: 'b'.repeat(64) })),
           operator: {

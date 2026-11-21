@@ -10,7 +10,6 @@ const allowedSourceModules = new Set([
   'src/PublicSite.tsx',
   'src/Landing.tsx',
   'src/BillingCyclePicker.tsx',
-  'src/LegalPage.tsx',
   'src/components.tsx',
   'src/styles.css',
   'src/lib/api.ts',
@@ -20,9 +19,6 @@ const allowedSourceModules = new Set([
   'shared/calendar-date.ts',
   'shared/plan-pricing.ts',
   'index.html',
-  'docs/legal/PRIVACY.md',
-  'docs/legal/TERMS.md',
-  'docs/legal/DPA.md',
 ]);
 
 export default defineConfig({

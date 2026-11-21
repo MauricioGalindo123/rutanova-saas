@@ -1,9 +1,10 @@
 import type { Hono } from 'hono';
 import { z } from 'zod';
-import { APPROVED_LEGAL_DOCUMENTS, APPROVED_LEGAL_VERSION } from '../shared/approved-legal';
 import type { Env, AppEnvironment } from './types';
-import { authorize, audit, body, fail, hash, id, now, rateLimit } from './lib';
+import { authorize, audit, body, fail, id, now, rateLimit } from './lib';
 import { production } from './production-policy';
+import { legalPacket } from './legal-documents';
+export { legalPacket } from './legal-documents';
 
 export const legalAcceptanceFields = {
   legalVersion: z.string().min(1).max(100).optional(),
@@ -21,32 +22,6 @@ type Acceptance = {
   dpaAccepted?: boolean;
   authorityConfirmed?: boolean;
 };
-export async function legalPacket(env: Env) {
-  if (
-    env.PRODUCTION_LEGAL_APPROVED !== 'true' ||
-    env.PRODUCTION_LEGAL_VERSION !== APPROVED_LEGAL_VERSION
-  )
-    fail(
-      503,
-      'Los documentos legales todavía no están disponibles.',
-      'LEGAL_DOCUMENTS_UNAVAILABLE',
-    );
-  const operator = {
-    name: env.LEGAL_OPERATOR_NAME?.trim() || '',
-    address: env.LEGAL_OPERATOR_ADDRESS?.trim() || '',
-    ruc: env.LEGAL_OPERATOR_RUC?.trim() || '',
-    email: env.LEGAL_CONTACT_EMAIL?.trim() || '',
-  };
-  if (!operator.name || !operator.address || !operator.email)
-    fail(503, 'Información del operador incompleta.', 'LEGAL_DOCUMENTS_UNAVAILABLE');
-  const documents = await Promise.all(
-    APPROVED_LEGAL_DOCUMENTS.map(async (doc) => ({ ...doc, sha256: await hash(doc.markdown) })),
-  );
-  const digest = await hash(
-    JSON.stringify({ version: APPROVED_LEGAL_VERSION, documents, operator }),
-  );
-  return { version: APPROVED_LEGAL_VERSION, digest, documents, operator };
-}
 export async function legalRegistrationStatements(
   env: Env,
   tenantId: string,

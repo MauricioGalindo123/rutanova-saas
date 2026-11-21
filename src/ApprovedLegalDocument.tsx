@@ -4,6 +4,7 @@ import { api, json } from './lib/api';
 
 export interface LegalPacket {
   version: string;
+  effectiveAt: string;
   digest: string;
   documents: { id: string; title: string; markdown: string; sha256: string }[];
   operator: { name: string; address: string; ruc?: string; email: string };
@@ -108,6 +109,13 @@ export function ApprovedLegalDocument({ name }: { name?: string }) {
           <a href={'mailto:' + data.operator.email}>{data.operator.email}</a>
         </p>
         <p>Versión: {data.version}</p>
+        <p>
+          Entrada en vigor:{' '}
+          <time dateTime={data.effectiveAt}>
+            {new Date(data.effectiveAt).toLocaleDateString('es-PE', { timeZone: 'America/Lima' })}
+          </time>{' '}
+          (Perú)
+        </p>
         <p>
           Huella del documento: <code style={{ overflowWrap: 'anywhere' }}>{doc.sha256}</code>
         </p>

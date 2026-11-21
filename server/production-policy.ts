@@ -1,4 +1,6 @@
 import type { Env } from './types.ts';
+import { legalEffectiveAt } from './legal-documents.ts';
+import { APPROVED_LEGAL_VERSION } from '../shared/approved-legal.ts';
 
 export const PRODUCTION_ORIGIN = 'https://rutanova-app.rutanova-saas.workers.dev';
 export const PLANNED_PRODUCTION_ORIGIN = 'https://app.rutanova.org.pe';
@@ -58,8 +60,8 @@ export function productionReady(env: Env) {
       !env.FILES &&
       env.PRODUCTION_LOGO_STORAGE === 'd1' &&
       env.PRODUCTION_LEGAL_APPROVED === 'true' &&
-      !!env.PRODUCTION_LEGAL_VERSION &&
-      !/draft|borrador|pendiente/i.test(env.PRODUCTION_LEGAL_VERSION) &&
+      env.PRODUCTION_LEGAL_VERSION === APPROVED_LEGAL_VERSION &&
+      !!legalEffectiveAt(env) &&
       !!env.LEGAL_OPERATOR_NAME?.trim() &&
       !!env.LEGAL_OPERATOR_ADDRESS?.trim() &&
       env.LEGAL_CONTACT_EMAIL === 'rutanovasaas@gmail.com' &&

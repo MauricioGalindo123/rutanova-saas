@@ -170,6 +170,13 @@ export async function handlePublicLanding(
       { headers },
     );
   }
+  // One canonical release is rendered by the app's isolated read-only legal handler.
+  // No operator identity, private documents or application assets enter this Worker.
+  if (PUBLIC_LEGAL_PATHS.some((path) => path === url.pathname))
+    return new Response(null, {
+      status: 303,
+      headers: headersFor(request, { Location: 'https://app.rutanova.org.pe' + url.pathname }),
+    });
   if (!env.ASSETS || typeof env.ASSETS.fetch !== 'function')
     return plain(request, 503, 'Sitio no disponible.');
   try {

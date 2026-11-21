@@ -58,7 +58,8 @@
     "production:brevo:auth-dry": "node scripts/brevo-auth-check.mjs --dry-auth-test",
     "production:access:prepare": "node scripts/production-access-prepare.mjs",
     "production:legal:prepare": "node scripts/production-legal-review.mjs",
-    "test:browser:access": "node scripts/browser-access-verification-check.mjs"
+    "test:browser:access": "node scripts/browser-access-verification-check.mjs",
+    "test:browser:legal": "node scripts/browser-legal-publication-check.mjs"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.14",

@@ -129,7 +129,8 @@ test('release requiere UUID aprobado explícitamente y no permite beta sin corre
     inspectProductionConfig(c, { release: true, expectedDatabaseId: newId }).safe,
     false,
   );
-  c.vars.PRODUCTION_LEGAL_VERSION = 'synthetic-approved-legal-version';
+  c.vars.PRODUCTION_LEGAL_VERSION = '2026-11-21-commercial-v1';
+  c.vars.PRODUCTION_LEGAL_EFFECTIVE_AT = '2026-11-20T17:00:00.000Z';
   assert.equal(inspectProductionConfig(c, { release: true, expectedDatabaseId: newId }).safe, true);
 });
 

@@ -428,9 +428,19 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
           <p>Hecho para negocios que siguen avanzando.</p>
         </div>
         <div>
-          <Link to="/legal/privacidad">Privacidad</Link>
-          <Link to="/legal/terminos">Términos</Link>
-          <Link to="/legal/tratamiento">Tratamiento de datos</Link>
+          {publicMode ? (
+            <>
+              <a href="/legal/privacidad">Privacidad</a>
+              <a href="/legal/terminos">Términos</a>
+              <a href="/legal/tratamiento">Tratamiento de datos</a>
+            </>
+          ) : (
+            <>
+              <Link to="/legal/privacidad">Privacidad</Link>
+              <Link to="/legal/terminos">Términos</Link>
+              <Link to="/legal/tratamiento">Tratamiento de datos</Link>
+            </>
+          )}
           <span>© {new Date().getFullYear()} RutaNova</span>
         </div>
       </footer>
