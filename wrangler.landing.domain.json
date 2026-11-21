@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rutanova-public",
+  "account_id": "43eac60afc061c365125e19982232791",
+  "main": "server/public-entry.ts",
+  "compatibility_date": "2026-10-28",
+  "workers_dev": true,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "rutanova.org.pe",
+      "custom_domain": true
+    }
+  ],
+  "assets": {
+    "directory": "./dist-landing",
+    "binding": "ASSETS",
+    "not_found_handling": "none",
+    "run_worker_first": true
+  },
+  "vars": {
+    "ENVIRONMENT": "production",
+    "PUBLIC_ORIGIN": "https://rutanova.org.pe"
+  },
+  "observability": {
+    "enabled": false
+  }
+}

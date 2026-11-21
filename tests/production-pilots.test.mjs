@@ -121,6 +121,39 @@ function shipment(db, identifier = 'historical', tenant = 'tenant-a') {
   ).run(identifier, tenant, 'SYNTHETIC-' + identifier, identifier, identifier);
 }
 
+test('dominio comercial permite gestión del piloto autorizado y conserva otra empresa', async () => {
+  const f = fixture();
+  f.env.APP_ORIGIN = 'https://app.rutanova.org.pe';
+  try {
+    const other = f.snapshot('tenant-b');
+    await changeProductionPilot(f.env, operator, 'tenant-a', 'renew', { reason, days: 1 });
+    assert.deepEqual(f.snapshot('tenant-b'), other);
+    await assert.rejects(
+      changeProductionPilot(f.env, { id: 'owner', role: 'admin' }, 'tenant-a', 'suspend', {
+        reason,
+      }),
+      rejects(403),
+    );
+    for (const invalidOrigin of [
+      'https://app.rutanova.org.pe.evil.test',
+      'http://app.rutanova.org.pe',
+      'https://rutanova.org.pe',
+    ])
+      await assert.rejects(
+        changeProductionPilot(
+          { ...f.env, APP_ORIGIN: invalidOrigin },
+          operator,
+          'tenant-a',
+          'renew',
+          { reason },
+        ),
+        rejects(404),
+      );
+  } finally {
+    f.db.close();
+  }
+});
+
 test('el servicio exige producción independiente y superadmin; el dueño de una empresa no obtiene acceso global', async () => {
   const f = fixture();
   try {

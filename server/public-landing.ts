@@ -1,6 +1,7 @@
 /** Public marketing Worker. This module has no SaaS/database/authentication dependency. */
 export const PUBLIC_LANDING_ACCOUNT_ID = '43eac60afc061c365125e19982232791';
 export const PUBLIC_LANDING_ORIGIN = 'https://rutanova-public.rutanova-saas.workers.dev';
+export const PUBLIC_LANDING_CUSTOM_ORIGIN = 'https://rutanova.org.pe';
 export const PUBLIC_LEGAL_PATHS = [
   '/legal/privacidad',
   '/legal/terminos',
@@ -55,7 +56,11 @@ function configuredOrigin(env: PublicLandingEnv): string | null {
       url.hash
     )
       return null;
-    if (env.ENVIRONMENT === 'production' && url.origin === PUBLIC_LANDING_ORIGIN) return url.origin;
+    if (
+      env.ENVIRONMENT === 'production' &&
+      [PUBLIC_LANDING_ORIGIN, PUBLIC_LANDING_CUSTOM_ORIGIN].includes(url.origin)
+    )
+      return url.origin;
     if (env.ENVIRONMENT === 'development' && ['127.0.0.1', 'localhost'].includes(url.hostname))
       return url.origin;
   } catch {
@@ -136,6 +141,17 @@ export async function handlePublicLanding(
   if (!['GET', 'HEAD'].includes(request.method))
     return plain(request, 405, 'Método no permitido.', { Allow: 'GET, HEAD' });
   if (url.origin !== origin) {
+    if (
+      origin === PUBLIC_LANDING_CUSTOM_ORIGIN &&
+      ['http:', 'https:'].includes(url.protocol) &&
+      url.host === new URL(PUBLIC_LANDING_ORIGIN).host
+    ) {
+      const target = new URL(url.pathname + url.search, origin);
+      return new Response(null, {
+        status: 308,
+        headers: headersFor(request, { Location: target.href }),
+      });
+    }
     // Canonical HTTPS redirect only for this public site's own hostname and allowed read routes.
     const expected = new URL(origin);
     if (url.protocol === 'http:' && expected.protocol === 'https:' && url.host === expected.host) {

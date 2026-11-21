@@ -125,6 +125,21 @@ test('logos productivos se guardan en D1 independiente sin R2 y conservan el log
   }
 });
 
+test('dominio comercial conserva logos D1 separados sin activar R2', async () => {
+  const f = productionFixture();
+  f.env.APP_ORIGIN = 'https://app.rutanova.org.pe';
+  try {
+    assert.equal(await replaceLogo(f.env, 'a', null, 'a/logo.png', image, 'image/png'), true);
+    const second = new Uint8Array([9, 8, 7]);
+    assert.equal(await replaceLogo(f.env, 'b', null, 'b/logo.png', second, 'image/png'), true);
+    await deleteLogo(f.env, 'a/logo.png');
+    assert.equal(await getLogo(f.env, 'a/logo.png'), null);
+    assert.deepEqual(new Uint8Array((await getLogo(f.env, 'b/logo.png')).body), second);
+  } finally {
+    f.db.close();
+  }
+});
+
 test('configuración productiva incompleta o mixta falla cerrada sin llamar a FILES', async () => {
   const f = productionFixture();
   let externalCalls = 0;

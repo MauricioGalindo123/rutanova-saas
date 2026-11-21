@@ -64,7 +64,10 @@ const sha = (bytes) => createHash('sha256').update(sqlBytes(bytes)).digest('hex'
 const uuid = (value) =>
   typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
 
-export function inspectProductionConfig(config, { release = false, expectedDatabaseId } = {}) {
+export function inspectProductionConfig(
+  config,
+  { release = false, customDomain = false, expectedDatabaseId } = {},
+) {
   const errors = [];
   if (!config || typeof config !== 'object')
     return { safe: false, errors: ['PRODUCTION_CONFIG_REQUIRED'] };
@@ -82,9 +85,12 @@ export function inspectProductionConfig(config, { release = false, expectedDatab
   )
     errors.push('PRODUCTION_RUNTIME');
   if (
-    config.workers_dev !== release ||
+    config.workers_dev !== (customDomain || release) ||
     config.preview_urls !== false ||
-    config.routes?.length ||
+    (customDomain
+      ? JSON.stringify(config.routes) !==
+        JSON.stringify([{ pattern: 'app.rutanova.org.pe', custom_domain: true }])
+      : config.routes?.length) ||
     config.triggers?.crons?.length
   )
     errors.push('PRODUCTION_PUBLICATION_MODE');
@@ -107,7 +113,7 @@ export function inspectProductionConfig(config, { release = false, expectedDatab
   )
     errors.push('PRODUCTION_DATABASE');
   if (
-    release &&
+    (release || customDomain) &&
     (!uuid(expectedDatabaseId) ||
       expectedDatabaseId === PRODUCTION_TARGET.placeholder ||
       database?.database_id !== expectedDatabaseId)
@@ -118,8 +124,9 @@ export function inspectProductionConfig(config, { release = false, expectedDatab
     errors.push('PRODUCTION_UNAPPROVED_VARIABLE');
   if (
     vars.ENVIRONMENT !== 'production' ||
-    vars.APP_ORIGIN !== PRODUCTION_TARGET.origin ||
-    vars.BETTER_AUTH_URL !== PRODUCTION_TARGET.origin
+    vars.APP_ORIGIN !== (customDomain ? 'https://app.rutanova.org.pe' : PRODUCTION_TARGET.origin) ||
+    vars.BETTER_AUTH_URL !==
+      (customDomain ? 'https://app.rutanova.org.pe' : PRODUCTION_TARGET.origin)
   )
     errors.push('PRODUCTION_ORIGIN');
   if (

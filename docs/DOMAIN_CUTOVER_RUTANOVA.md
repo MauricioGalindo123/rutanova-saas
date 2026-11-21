@@ -1,6 +1,44 @@
-# Conexión prevista de rutanova.org.pe
+# Conexión controlada de rutanova.org.pe
 
-Estado: compra no confirmada. No se ha consultado disponibilidad, cambiado DNS ni asociado dominio alguno. El destino actual sigue en workers.dev. Esta guía no autoriza operaciones remotas.
+Estado al 20 de noviembre de 2026 (hora de Lima): compra de `rutanova.org.pe` confirmada por el propietario. La creación de **sólo la zona Full/Free** fue autorizada; la API rechazó la escritura con 403 por falta de `account.zone.create` y el control de navegador no pudo iniciarse. Tras la intervención del propietario en el panel, una nueva lectura confirmó la zona `8f0664e0d53dbea665bf457e5430cf63`, cuenta `43eac60afc061c365125e19982232791`, plan **Free Website**, precio USD0 y estado `pending`. Nameservers reales asignados: **`dalary.ns.cloudflare.com`** y **`seth.ns.cloudflare.com`**. Todavía no hay Custom Domains y los destinos activos siguen en workers.dev; esta guía no autoriza otras operaciones remotas.
+
+## Preparación local y verificación real
+
+- `wrangler.landing.domain.json`: mismo Worker `rutanova-public`, sólo ASSETS, `PUBLIC_ORIGIN=https://rutanova.org.pe` y Custom Domain exacto, sin wildcard.
+- `wrangler.production.domain.json`: mismo Worker `rutanova-app` y UUID D1, `APP_ORIGIN=BETTER_AUTH_URL=https://app.rutanova.org.pe`, Custom Domain exacto, estado `locked`, gates legales/correo sin aprobar. Se conserva workers.dev durante la transición.
+- Los archivos predeterminados de landing/producción no se cambian. `npm run domain:check` valida las propuestas **sin crear dominios ni desplegar**; los inspectores sólo las aceptan con su opción explícita de Custom Domain y el UUID exacto.
+- La landing sólo reconoce el origen nuevo cuando se configura como canónico; entonces las lecturas válidas del hostname antiguo redirigen al dominio fijo. Rutas privadas siguen en 404 y las escrituras no se redirigen.
+- Se corrigieron los checks de origen de logos D1 y gestión de pilotos, conservando aislamiento, propósito de producción y roles. El importador histórico permanece bloqueado; este cambio no autoriza agencias reales.
+- Lectura remota: landing activa `6662ebdc-e250-4ba7-bbdd-0637f304d670`, accesible sin Basic Auth, con precio antiguo Pro S/39 y sin precios anuales. Aplicación activa `90ffe469-8447-4ce7-8443-bb4e37d1207d`, al 100%, cerrada; candidata de código `60e9617` con los nueve secretos `06f1b9fe-4452-43b2-a420-e79703bb95c5`, al 0%. No confundir código preparado con tráfico activo.
+- D1 remota `4fac7878-7ac7-4d63-bda7-37118f4188de`: ledger 0001–0018, incluidos 0016–0018, tablas y triggers correspondientes, quick_check `ok`, cero infracciones FK. Plan Pro S/45/mes y S/465/año; Empresa S/79/mes y S/790/año. Sin usuarios, negocios, pedidos, aceptaciones ni agencias.
+- GitHub Actions del commit `60e9617`: [ejecución 44829124522 aprobada](https://github.com/MauricioGalindo123/rutanova-saas/actions/runs/44829124522). Los cambios locales posteriores para dominio requieren su propio CI antes de una publicación futura.
+- El widget comercial sólo admite actualmente el workers.dev de la aplicación. Añadir el hostname nuevo necesita aprobación separada; preservar claves y hostname anterior. Cambiar el dominio web no requiere sustituir el remitente Gmail verificado ni la API Key de Brevo. Un remitente del dominio propio se configurará por separado con los valores reales del proveedor.
+- El resolver público devolvió NXDOMAIN para raíz y app durante la revisión. Esto indica ausencia de delegación/resolución visible, no invalida la compra confirmada. Sin zona/delegación/certificados aún no se puede completar la prueba HTTPS sobre los nuevos hostnames.
+- La sesión puede listar la zona, pero leer sus DNS Records/DNSSEC/SSL devuelve 403. No se ha inferido que estén vacíos ni se han modificado; antes de asociaciones/delegación se necesita comprobar ese inventario con acceso de lectura suficiente. La API de facturación de Workers también devuelve 403: Workers Free fue confirmado previamente por el propietario; el plan Free de la zona sí se confirmó por API.
+- Validación local final: **417 pruebas aprobadas, cero fallos y cero omitidas**; se conservan las 408 anteriores y se añaden nueve regresiones. El primer intento de suite no pudo conectar a workerd local por EACCES del sandbox; la ejecución autorizada con localhost disponible pasó completa. Compilaciones de aplicación de producción y landing, y dry-runs de ambos archivos Custom Domain aprobados. Mapa original sin cambios. Se ensayaron ambos orígenes con correo y Turnstile **sintéticos**, cookies Secure/HttpOnly/Lax sin Domain, callbacks antiguos sin escrituras reenviadas, rechazo de orígenes ajenos, logos/pilotos aislados y cierre de ambos hosts. Esto no equivale a pruebas HTTPS sobre los dominios nuevos.
+
+## Orden de ejecución y autorizaciones pendientes
+
+1. **Delegación del propietario en Punto.pe:** usar únicamente los nameservers reales de esta guía, confirmar correo y comprobar después que la zona llega a `active`. No comprar hosting ni transferir el registro.
+2. **Revisión DNS de lectura:** resolver el 403 de DNS Records/DNSSEC/SSL mediante acceso acotado a esta zona antes de cualquier escritura. Resguardar el inventario real; no asumir que no hay registros o sobrescribir MX/TXT/CAA/DS. La zona no necesita volver a crearse.
+3. **GitHub:** autorización específica para publicar el commit local del cutover en develop por push normal; esperar su nuevo CI. El CI aprobado de `60e9617` sólo acredita ese commit, no el diff posterior.
+4. **Candidatas de código, sin tráfico:** autorizar por separado la carga para cada Worker existente. Landing: código/ASSETS y origen raíz, sin DB/secretos. App: código/ASSETS y orígenes app, misma D1 y nueve secretos heredados, manteniendo locked, sin recargar valores privados. Verificar nombres, bindings y contenido antes de avanzar. No incluir las rutas Custom Domain en una operación que sólo autorice una candidata; las asociaciones se gestionan como cambio remoto separado.
+5. **Custom Domains:** autorizar separadamente la asociación `rutanova.org.pe`→`rutanova-public` y `app.rutanova.org.pe`→`rutanova-app` en la zona existente. El segundo cubre `/form/...` y todas las rutas del mismo Worker; no crear recursos duplicados. Cloudflare gestiona DNS/certificados de estos hostnames. Verificar certificado HTTPS y no pisar registros existentes. La app permanece cerrada.
+6. **Turnstile:** autorización independiente para añadir sólo `app.rutanova.org.pe` al widget comercial Managed existente, manteniendo workers.dev y sus claves. No alterar el widget de demo.
+7. **Tráfico:** autorización independiente para publicar cada candidata ya revisada y con CI aprobado. En la app, este primer corte sigue locked; no aprobar flags legales/correo ni crear cuentas por el solo cambio de dominio. Antes de tráfico/ensayos con escrituras, renovar respaldo D1 y verificar restauración.
+8. **HTTPS restringido:** revisar y autorizar por separado gates de correo/legal/versionado y modo verification para el único correo admitido; advertir que los avisos legales serán visibles al habilitarlos. Autorizar los registros sintéticos y el correo real. Comprobar Turnstile manual, activación, login, restablecimiento, revocación de sesiones y restricciones; después, una segunda fase beta limitada prueba formulario, delivery, Excel/QR/Kanban y aislamiento. No activar suscripciones de pago por reportar una transferencia.
+9. **Apertura:** autorización comercial pública independiente después de controles críticos y permisos de catálogo. Mantener cron, pagos automáticos, Tracking, R2 y agencias reales apagados. Una asociación DNS no autoriza esta apertura.
+
+Recuperación: conservar las versiones activas identificadas arriba. Si un corte falla, restaurar sólo versión/orígenes del Worker afectado, sin revertir migraciones, borrar la zona, recargar secretos o alterar otros recursos. Revisar enlaces emitidos en el hostname nuevo y mantener su continuidad; no retirar los dos hostnames de Turnstile ni desactivar workers.dev precipitadamente.
+
+## Acción en Punto.pe
+
+1. Entrar en Punto.pe y administrar **únicamente** `rutanova.org.pe` → Administrar DNS.
+2. Sustituir los servidores DNS por **`dalary.ns.cloudflare.com`** y **`seth.ns.cloudflare.com`**, leídos de la zona en la cuenta exclusiva. No usar valores de ejemplo, otra cuenta ni la opción DNS de RCP.
+3. Confirmar el cambio por el correo del contacto administrativo si Punto.pe lo solicita. Mantener titular/contactos/renovación intactos. Antes de delegar se revisarán los registros existentes y cualquier DS de DNSSEC; no borrar registros de correo ni añadir un DS ficticio.
+4. Avisar cuando el cambio esté confirmado. Se comprobará la delegación efectiva, el estado `active` de la zona y HTTPS; no prometer un tiempo fijo de propagación.
+
+Fuentes oficiales: [Cloudflare: zona Full y nameservers](https://developers.cloudflare.com/dns/zone-setups/full-setup/setup/), [Cloudflare: Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/), [Punto.pe: ayuda de administración DNS](https://punto.pe/ayuda.php). Custom Domains administra DNS y certificados para el Worker existente; no hace falta un Worker separado para `/form/...` ni un CNAME inventado a workers.dev.
 
 ## Destinos
 

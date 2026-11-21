@@ -1,4 +1,5 @@
 import type { Env } from './types';
+import { productionOrigin } from './production-policy.ts';
 
 const CHUNK_BYTES = 128 * 1024;
 const MAX_LOGO_BYTES = 2 * 1024 * 1024;
@@ -22,7 +23,7 @@ function usesD1(env: LogoEnvironment): boolean {
     if (
       env.PRODUCTION_LOGO_STORAGE !== 'd1' ||
       !env.PRODUCTION_RELEASE_MODE ||
-      env.APP_ORIGIN !== 'https://rutanova-app.rutanova-saas.workers.dev' ||
+      env.APP_ORIGIN !== productionOrigin(env) ||
       env.STAGING_RESTRICTED ||
       env.STAGING_FILES_MODE ||
       env.FILES

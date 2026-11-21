@@ -49,6 +49,7 @@
     "test:browser:workbook": "node scripts/browser-workbook-check.mjs",
     "test:browser:public-form": "node scripts/browser-public-form-check.mjs",
     "production:check": "node scripts/production-check.mjs",
+    "domain:check": "node scripts/domain-cutover-check.mjs",
     "build:production": "npm run typecheck && node scripts/build-production.mjs && wrangler deploy --config wrangler.production.json --dry-run --outdir dist-worker-production",
     "test:browser:production": "node scripts/browser-production-beta-check.mjs",
     "production:workbook:plan": "node scripts/production-workbook-plan.mjs",

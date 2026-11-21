@@ -1,4 +1,5 @@
 import type { Env } from './types.ts';
+import { productionOrigin } from './production-policy.ts';
 
 type PilotEnvironment = Pick<Env, 'DB' | 'ENVIRONMENT' | 'APP_ORIGIN' | 'PRODUCTION_RELEASE_MODE'>;
 export interface ProductionPilotSnapshot {
@@ -37,7 +38,7 @@ export async function changeProductionPilot(
 ) {
   if (
     env.ENVIRONMENT !== 'production' ||
-    env.APP_ORIGIN !== 'https://rutanova-app.rutanova-saas.workers.dev' ||
+    env.APP_ORIGIN !== productionOrigin(env) ||
     env.PRODUCTION_RELEASE_MODE !== 'beta'
   )
     throw new ProductionPilotError(404, 'PRODUCTION_PILOT_UNAVAILABLE', 'Ruta no disponible.');
