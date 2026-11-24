@@ -27,4 +27,6 @@ PRODUCTION_LEGAL_APPROVED=false
 PRODUCTION_EMAIL_APPROVED=false
 PRODUCTION_PILOT_DAYS=14
 PRODUCTION_HISTORICAL_CATALOG=false
+# Optional device memory stays off until its privacy notice and release are approved.
+CUSTOMER_MEMORY_ENABLED=false
 PAID_SUBSCRIPTIONS_ENABLED=false

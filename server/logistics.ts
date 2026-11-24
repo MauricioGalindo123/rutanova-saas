@@ -1,5 +1,10 @@
 import { z } from 'zod';
 import type { Env } from './types';
+import {
+  DirectQuotaError,
+  reserveDirectRequest,
+  directQuotaCooldown,
+} from './direct-logistics-quota.ts';
 
 export const logisticsCarriers = ['shalom', 'marvisur'] as const;
 export type LogisticsCarrier = (typeof logisticsCarriers)[number];
@@ -116,12 +121,37 @@ export async function normalizeAgency(
     upstreamSyncedAt: a.synced_at || null,
   };
 }
+async function monthlyQuotaExceeded(response: Response) {
+  const reader = response.body?.getReader();
+  if (!reader) return false;
+  const decoder = new TextDecoder();
+  let bytes = 0,
+    text = '';
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      bytes += part.value.byteLength;
+      if (bytes > 8192) {
+        await reader.cancel();
+        return false;
+      }
+      text += decoder.decode(part.value, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode())?.error?.code === 'quota_exceeded';
+  } catch {
+    return false;
+  } finally {
+    reader.releaseLock();
+  }
+}
 export class TrackingPeruClient {
   private key: string;
   private request: typeof fetch;
   constructor(key: string, request: typeof fetch = fetch) {
     this.key = key;
-    this.request = request;
+    // Native Worker fetch must not receive this client instance as its receiver.
+    this.request = (input, options) => request(input, options);
     if (!key.trim()) throw new LogisticsError('LOGISTICS_KEY_MISSING');
   }
   private async get(path: string) {
@@ -129,13 +159,18 @@ export class TrackingPeruClient {
     try {
       response = await this.request(TRACKING_PERU_ORIGIN + path, {
         headers: { 'X-API-Key': this.key, Accept: 'application/json' },
-        redirect: 'error',
+        // workerd supports manual/follow. A redirect is rejected below without forwarding the key.
+        redirect: 'manual',
         signal: AbortSignal.timeout(15000),
       });
-    } catch {
+    } catch (error) {
+      // A local quota denial is not a network failure and must never be retried.
+      if (error instanceof DirectQuotaError) throw error;
       throw new LogisticsError('PROVIDER_UNAVAILABLE', 30);
     }
     if (!response.ok) {
+      if (response.status === 429 && (await monthlyQuotaExceeded(response)))
+        throw new LogisticsError('PROVIDER_QUOTA_EXCEEDED');
       const delay = Math.min(3600, Math.max(3, Number(response.headers.get('retry-after')) || 30));
       throw new LogisticsError(
         response.status === 401
@@ -229,16 +264,74 @@ export interface SyncRun {
   completed_at: string | null;
 }
 export function logisticsReady(env: Env) {
+  try {
+    syncApproval(env, new Date());
+  } catch {
+    return false;
+  }
   return (
     Boolean(env.TRACKING_PERU_API_KEY?.trim()) &&
     env.LOGISTICS_CATALOG_CACHE_APPROVED === 'true' &&
     Boolean(env.LOGISTICS_LICENSE_REFERENCE?.trim())
   );
 }
-function configured(env: Env) {
+const syncApprovalSchema = z
+  .object({
+    storageApproved: z.literal(true),
+    publicDisplayApproved: z.literal(true),
+    permissionReference: z.string().trim().min(10).max(300),
+    minimumIntervalHours: z.number().int().min(24).max(744).default(168),
+    balance: z
+      .object({
+        id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{2,79}$/),
+        remaining: z.number().int().positive(),
+        checkedAt: z.string(),
+        reference: z.string().trim().min(10).max(300),
+      })
+      .strict(),
+  })
+  .strict();
+function syncApproval(env: Env, at: Date) {
+  if (env.ENVIRONMENT !== 'production' && !env.TRACKING_SYNC_AUTHORIZATION) return null;
+  try {
+    const value = syncApprovalSchema.parse(JSON.parse(env.TRACKING_SYNC_AUTHORIZATION || '{}'));
+    const checked = Date.parse(value.balance.checkedAt);
+    if (
+      value.permissionReference !== env.LOGISTICS_LICENSE_REFERENCE?.trim() ||
+      !Number.isFinite(checked) ||
+      checked > at.getTime() ||
+      at.getTime() - checked > 86400000 ||
+      (env.TRACKING_PERU_API_KEY && JSON.stringify(value).includes(env.TRACKING_PERU_API_KEY))
+    )
+      throw Error('approval');
+    return value;
+  } catch {
+    throw new LogisticsError('LOGISTICS_SYNC_PERMISSION_REQUIRED');
+  }
+}
+export function catalogSyncPolicyStatus(env: Env) {
+  try {
+    const approval = syncApproval(env, new Date());
+    return {
+      ready: true,
+      minimumIntervalHours: approval?.minimumIntervalHours ?? null,
+      maximumControlledRequests: 50,
+      balanceCheckedAt: approval?.balance.checkedAt ?? null,
+    };
+  } catch {
+    return {
+      ready: false,
+      minimumIntervalHours: null,
+      maximumControlledRequests: 50,
+      balanceCheckedAt: null,
+    };
+  }
+}
+function configured(env: Env, at = new Date()) {
   if (!env.TRACKING_PERU_API_KEY?.trim()) throw new LogisticsError('LOGISTICS_KEY_MISSING');
   if (env.LOGISTICS_CATALOG_CACHE_APPROVED !== 'true' || !env.LOGISTICS_LICENSE_REFERENCE?.trim())
     throw new LogisticsError('LOGISTICS_LICENSE_NOT_APPROVED');
+  return syncApproval(env, at);
 }
 export async function startCatalogSync(
   env: Env,
@@ -246,13 +339,25 @@ export async function startCatalogSync(
   actorId: string,
   at = new Date(),
 ) {
-  configured(env);
+  const approval = configured(env, at);
   const active = await env.DB.prepare(
     "SELECT * FROM catalog_sync_runs WHERE provider='tracking-peru' AND carrier_id=? AND status IN ('pending','running','retrying')",
   )
     .bind(carrier)
     .first<SyncRun>();
   if (active) return active;
+  if (approval) {
+    const previous = await env.DB.prepare(
+      "SELECT completed_at FROM catalog_sync_runs WHERE provider='tracking-peru' AND carrier_id=? AND status='completed' ORDER BY completed_at DESC LIMIT 1",
+    )
+      .bind(carrier)
+      .first<{ completed_at: string }>();
+    if (
+      previous &&
+      at.getTime() - Date.parse(previous.completed_at) < approval.minimumIntervalHours * 3600000
+    )
+      throw new LogisticsError('SYNC_NOT_DUE');
+  }
   const runId = crypto.randomUUID();
   await env.DB.prepare(
     "INSERT INTO catalog_sync_runs(id,provider,carrier_id,status,started_at,actor_id,license_reference) VALUES (?,'tracking-peru',?,'pending',?,?,?)",
@@ -275,7 +380,7 @@ export async function advanceCatalogSync(
   request: typeof fetch = fetch,
   at = new Date(),
 ): Promise<SyncRun> {
-  configured(env);
+  const approval = configured(env, at);
   const stamp = at.toISOString();
   const leaseId = crypto.randomUUID();
   const run = await env.DB.prepare(
@@ -306,7 +411,20 @@ export async function advanceCatalogSync(
         .bind(runId)
         .first<SyncRun>())!;
     }
-    const client = new TrackingPeruClient(env.TRACKING_PERU_API_KEY!, request);
+    const guardedRequest: typeof fetch = approval
+      ? async (input, options) => {
+          await reserveDirectRequest(env.DB, approval.balance, at.getTime());
+          const response = await request(input, options);
+          if (response.status === 429)
+            await directQuotaCooldown(
+              env.DB,
+              Number(response.headers.get('retry-after')) || 60,
+              at.getTime(),
+            );
+          return response;
+        }
+      : request;
+    const client = new TrackingPeruClient(env.TRACKING_PERU_API_KEY!, guardedRequest);
     if (run.next_page === 1) {
       const carriers = await client.carriers();
       if (!carriers.some((c) => c.id === run.carrier_id && c.enabled !== false))
@@ -374,10 +492,10 @@ export async function advanceCatalogSync(
       );
       statements.push(
         env.DB.prepare(
-          `INSERT INTO agencies(id,carrier_id,name,location_id,department,province,district,address,active,is_demo,source,external_provider,external_id,locality,latitude,longitude,services,upstream_synced_at,synced_at,updated_at)
-        SELECT json_extract(payload,'$.id'),json_extract(payload,'$.carrierId'),json_extract(payload,'$.name'),(SELECT id FROM locations WHERE department=json_extract(payload,'$.department') AND province=json_extract(payload,'$.province') AND district=json_extract(payload,'$.district')),json_extract(payload,'$.department'),json_extract(payload,'$.province'),json_extract(payload,'$.district'),json_extract(payload,'$.address'),json_extract(payload,'$.active'),0,'Tracking Perú — catálogo independiente','tracking-peru',external_id,json_extract(payload,'$.locality'),json_extract(payload,'$.latitude'),json_extract(payload,'$.longitude'),json_extract(payload,'$.services'),json_extract(payload,'$.upstreamSyncedAt'),?,? FROM catalog_sync_items WHERE run_id=? AND EXISTS(SELECT 1 FROM catalog_sync_runs WHERE id=? AND lease_id=?)
-        ON CONFLICT(id) DO UPDATE SET name=excluded.name,location_id=excluded.location_id,department=excluded.department,province=excluded.province,district=excluded.district,address=excluded.address,active=excluded.active,locality=excluded.locality,latitude=excluded.latitude,longitude=excluded.longitude,services=excluded.services,upstream_synced_at=excluded.upstream_synced_at,synced_at=excluded.synced_at,updated_at=excluded.updated_at`,
-        ).bind(stamp, stamp, runId, runId, leaseId),
+          `INSERT INTO agencies(id,carrier_id,name,location_id,department,province,district,address,active,is_demo,source,external_provider,external_id,locality,latitude,longitude,services,upstream_synced_at,synced_at,updated_at,license_reference)
+        SELECT json_extract(payload,'$.id'),json_extract(payload,'$.carrierId'),json_extract(payload,'$.name'),(SELECT id FROM locations WHERE department=json_extract(payload,'$.department') AND province=json_extract(payload,'$.province') AND district=json_extract(payload,'$.district')),json_extract(payload,'$.department'),json_extract(payload,'$.province'),json_extract(payload,'$.district'),json_extract(payload,'$.address'),json_extract(payload,'$.active'),0,'Tracking Perú — catálogo independiente','tracking-peru',external_id,json_extract(payload,'$.locality'),json_extract(payload,'$.latitude'),json_extract(payload,'$.longitude'),json_extract(payload,'$.services'),json_extract(payload,'$.upstreamSyncedAt'),?,?,? FROM catalog_sync_items WHERE run_id=? AND EXISTS(SELECT 1 FROM catalog_sync_runs WHERE id=? AND lease_id=?)
+        ON CONFLICT(id) DO UPDATE SET name=excluded.name,location_id=excluded.location_id,department=excluded.department,province=excluded.province,district=excluded.district,address=excluded.address,active=excluded.active,locality=excluded.locality,latitude=excluded.latitude,longitude=excluded.longitude,services=excluded.services,upstream_synced_at=excluded.upstream_synced_at,synced_at=excluded.synced_at,updated_at=excluded.updated_at,license_reference=excluded.license_reference`,
+        ).bind(stamp, stamp, env.LOGISTICS_LICENSE_REFERENCE!.trim(), runId, runId, leaseId),
       );
       statements.push(
         env.DB.prepare(
@@ -409,7 +527,11 @@ export async function advanceCatalogSync(
         .run();
   } catch (error) {
     const safe =
-      error instanceof LogisticsError ? error : new LogisticsError('CATALOG_SYNC_FAILED');
+      error instanceof LogisticsError
+        ? error
+        : error instanceof DirectQuotaError
+          ? new LogisticsError(error.code, error.retryAfterSeconds)
+          : new LogisticsError('CATALOG_SYNC_FAILED');
     const retry = safe.retryAfterSeconds > 0 && run.attempts < 3;
     await env.DB.prepare(
       'UPDATE catalog_sync_runs SET status=?,error_code=?,attempts=attempts+1,next_attempt_at=?,lease_id=NULL,lease_until=NULL WHERE id=? AND lease_id=?',

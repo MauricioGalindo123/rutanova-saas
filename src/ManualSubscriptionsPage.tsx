@@ -27,7 +27,7 @@ export default function ManualSubscriptionsPage() {
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState(() => crypto.randomUUID());
   const [query] = useSearchParams();
-  const [planId, setPlanId] = useState(() => (query.get('plan') === 'empresa' ? 'empresa' : 'pro'));
+  const [planId, setPlanId] = useState('pro');
   const [billingCycle, setBillingCycle] = useState<BillingCycle>(() =>
     query.get('cycle') === 'annual' ? 'annual' : 'monthly',
   );
@@ -89,7 +89,10 @@ export default function ManualSubscriptionsPage() {
             <p>
               Registros del mes:{' '}
               <strong>
-                {session?.subscription.used ?? 0} de {session?.subscription.monthlyLimit ?? 0}
+                {session?.subscription.used ?? 0}
+                {session?.subscription.monthlyLimit === null
+                  ? ' · pedidos ilimitados'
+                  : ' de ' + (session?.subscription.monthlyLimit ?? 0)}
               </strong>
               . Hasta {session?.subscription.maxUsers ?? 1} usuarios según el acceso habilitado.
             </p>

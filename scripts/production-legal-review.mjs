@@ -33,6 +33,7 @@ export function prepareLegalReview() {
   const directories = {
     '2026-11-20-controlled-v2': 'legal-review-20261120-v2',
     '2026-11-21-commercial-v1': 'legal-commercial-proposal-20261121',
+    '2026-11-23-commercial-v2': 'legal-commercial-approved-20261123',
   };
   const folder = directories[APPROVED_LEGAL_VERSION];
   if (!folder) throw Error('LEGAL_APPROVED_SOURCE_VERSION_CHANGED');

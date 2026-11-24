@@ -139,7 +139,7 @@ try {
       const page = await context.newPage();
       page.on('pageerror', () => report.errors.push('PAGE_ERROR'));
       await page.goto(landing);
-      await expect(page.locator('.plans-grid article')).toHaveCount(3);
+      await expect(page.locator('.plans-grid article')).toHaveCount(2);
       await expect(
         page.getByRole('img', { name: 'Mapa de rutas de envíos de RutaNova en Perú' }),
       ).toBeVisible();
@@ -159,7 +159,7 @@ try {
         assert.equal(await page.locator('a[href^="https://app.rutanova.org.pe"]').count(), 0);
         assert.equal(await page.locator('[role="link"][aria-disabled="true"]').count(), 6);
       }
-      assert.equal(await page.locator('a[href^="https://wa.me/"]').count(), 2);
+      assert.equal(await page.locator('a[href^="https://wa.me/"]').count(), 1);
       assert.equal(
         await page
           .getByRole('link', { name: /Solicitar demo|Solicitar demostración|Consultar este plan/ })

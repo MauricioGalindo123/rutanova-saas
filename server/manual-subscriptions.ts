@@ -97,7 +97,7 @@ export class ManualBillingService {
     const tenant = this.actor.tenant.id;
     const [plans, requests, periods] = await this.db.batch([
       this.db.prepare(
-        "SELECT id,name,price,annual_price_cents AS annualPriceCents FROM plans WHERE id IN ('pro','empresa') ORDER BY price",
+        "SELECT id,name,price,annual_price_cents AS annualPriceCents FROM plans WHERE id='pro' ORDER BY price",
       ),
       this.db
         .prepare(
@@ -143,6 +143,11 @@ export class ManualBillingService {
         reject(409, 'La clave ya pertenece a otra solicitud.');
       return previous;
     }
+    if (data.planId !== 'pro')
+      reject(
+        422,
+        'Empresa se conserva para suscripciones históricas; las nuevas contrataciones usan Pro.',
+      );
     const plan = await this.db
       .prepare('SELECT name,price,annual_price_cents AS annualPriceCents FROM plans WHERE id=?')
       .bind(data.planId)

@@ -614,7 +614,12 @@ export default function ShipmentsPage() {
           <Notice kind="error">{error}</Notice>
         ) : data?.shipments.length ? (
           <>
-            <div className="table-scroll">
+            <div
+              className="table-scroll"
+              role="region"
+              aria-label="Lista de envíos; desplaza para ver todas las columnas"
+              tabIndex={0}
+            >
               <table className="shipments-table">
                 <thead>
                   <tr>

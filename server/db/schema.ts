@@ -113,6 +113,8 @@ export const plans = sqliteTable('plans', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   monthlyLimit: integer('monthly_limit').notNull(),
+  unlimitedShipments: integer('unlimited_shipments').notNull().default(0),
+  commerciallyAvailable: integer('commercially_available').notNull().default(1),
   price: integer('price').notNull(),
   annualPriceCents: integer('annual_price_cents'),
   maxUsers: integer('max_users').notNull(),

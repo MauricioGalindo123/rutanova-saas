@@ -1,4 +1,5 @@
 import { defaultReminders } from '../shared/operations';
+import TenantCatalogPanel from './TenantCatalogPanel';
 import ReminderSettingsEditor from './ReminderSettingsEditor';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
@@ -246,6 +247,7 @@ export default function SettingsPage() {
           </div>
         </section>
       </div>
+      <TenantCatalogPanel onChange={() => catalog.reload()} />
     </>
   );
 }

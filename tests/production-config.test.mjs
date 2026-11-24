@@ -82,6 +82,7 @@ test('guard de producción rechaza recursos ajenos, servicios adicionales, secre
     (c) => (c.services = [{ binding: 'OTHER', service: 'not-authorized' }]),
     (c) => (c.assets.run_worker_first = false),
     (c) => (c.assets.not_found_handling = 'single-page-application'),
+    (c) => (c.assets.html_handling = 'auto-trailing-slash'),
     (c) => (c.workers_dev = true),
     (c) => (c.preview_urls = true),
     (c) => (c.routes = ['example.invalid/*']),
@@ -129,7 +130,7 @@ test('release requiere UUID aprobado explícitamente y no permite beta sin corre
     inspectProductionConfig(c, { release: true, expectedDatabaseId: newId }).safe,
     false,
   );
-  c.vars.PRODUCTION_LEGAL_VERSION = '2026-11-21-commercial-v1';
+  c.vars.PRODUCTION_LEGAL_VERSION = '2026-11-23-commercial-v2';
   c.vars.PRODUCTION_LEGAL_EFFECTIVE_AT = '2026-11-20T17:00:00.000Z';
   assert.equal(inspectProductionConfig(c, { release: true, expectedDatabaseId: newId }).safe, true);
   c.vars.PRODUCTION_RELEASE_MODE = 'commercial';
@@ -162,7 +163,7 @@ test('esquema productivo completo se instala limpio sin agencias DEMO, cuentas n
   assert.equal(result.safe, true);
   assert.equal(result.integrity, 'ok');
   assert.equal(result.foreignKeyViolations, 0);
-  assert.equal(result.migrations.length, 18);
+  assert.equal(result.migrations.length, 21);
   assert.equal(result.purpose, PRODUCTION_TARGET.purpose);
   assert.deepEqual(result.carriers, ['marvisur', 'shalom']);
   assert.ok(Object.values(result.counts).every((n) => n === 0));
@@ -175,7 +176,7 @@ test('esquema productivo completo se instala limpio sin agencias DEMO, cuentas n
     })),
     [
       { id: 'gratis', price: 0, monthly_limit: 30, max_users: 1 },
-      { id: 'pro', price: 45, monthly_limit: 500, max_users: 1 },
+      { id: 'pro', price: 45, monthly_limit: 500, max_users: 10 },
       { id: 'empresa', price: 79, monthly_limit: 3000, max_users: 10 },
     ],
   );
@@ -303,7 +304,7 @@ test('respaldo SQLite sintético se restaura con historia, ledger y guardas de p
       assert.equal(restored.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
       assert.deepEqual(restored.prepare('PRAGMA foreign_key_check').all(), []);
       assert.equal(restored.prepare('SELECT count(*) AS n FROM shipments').get().n, 1);
-      assert.equal(restored.prepare('SELECT count(*) AS n FROM d1_migrations').get().n, 18);
+      assert.equal(restored.prepare('SELECT count(*) AS n FROM d1_migrations').get().n, 21);
       assert.equal(
         restored.prepare('SELECT purpose FROM production_meta WHERE id=1').get().purpose,
         PRODUCTION_TARGET.purpose,

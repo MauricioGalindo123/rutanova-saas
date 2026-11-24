@@ -212,3 +212,34 @@
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+
+.rn-board-mobile-filter {
+  display: grid;
+  gap: 7px;
+  margin: 12px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.rn-board-mobile-filter select {
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+}
+@media (max-width: 700px) {
+  .rn-board {
+    max-width: 100%;
+    min-width: 0;
+    overscroll-behavior-x: contain;
+  }
+  .rn-board-column:only-child {
+    flex: 1 1 100%;
+  }
+  .rn-shipment-card select,
+  .rn-column-pages button {
+    min-height: 44px;
+  }
+  .rn-shipment-card select {
+    font-size: 16px;
+  }
+}

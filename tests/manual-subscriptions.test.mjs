@@ -106,6 +106,17 @@ function fixture(commercial = true) {
   };
 }
 const key = () => crypto.randomUUID();
+function historicalEmpresaRequest(f, tenant = 'b') {
+  const id = key(),
+    idempotency = key();
+  // Existing snapshot from before Empresa was withdrawn. It is not a new offer.
+  f.sqlite
+    .prepare(
+      "INSERT INTO manual_plan_requests(id,tenant_id,requested_by,plan_id,plan_name,unit_price_cents,months,amount_cents,idempotency_key,billing_cycle,duration_months) VALUES(?,?,?,'empresa','Empresa',79000,1,79000,?,'annual',12)",
+    )
+    .run(id, tenant, 'owner-' + tenant, idempotency);
+  return { id, key: idempotency };
+}
 const period = (offset = 0) => {
   const start = Date.now() + offset - 60000;
   return {
@@ -152,7 +163,14 @@ test('cotizaciones anuales usan precio total aprobado, snapshot estable y no hab
   try {
     const idempotency = key();
     const pro = await f.owner.request({ planId: 'pro', billingCycle: 'annual' }, idempotency);
-    const empresa = await f.other.request({ planId: 'empresa', billingCycle: 'annual' }, key());
+    const legacy = historicalEmpresaRequest(f);
+    const empresa = await f.other.request(
+      { planId: 'empresa', billingCycle: 'annual' },
+      legacy.key,
+    );
+    await assert.rejects(f.other.request({ planId: 'empresa', billingCycle: 'annual' }, key()), {
+      status: 422,
+    });
     assert.equal(pro.amount_cents, 46500);
     assert.equal(empresa.amount_cents, 79000);
     assert.equal(empresa.unit_price_cents, 79000);
@@ -239,7 +257,8 @@ test('aprobación comercial calcula vigencia calendario y renovación contigua s
 test('anual exige confirmación externa, pago exacto y fin calendario, sin permitir autoservicio de aprobación', async () => {
   const f = fixture();
   try {
-    const req = await f.owner.request({ planId: 'empresa', billingCycle: 'annual' }, key());
+    const legacy = historicalEmpresaRequest(f, 'a');
+    const req = await f.owner.request({ planId: 'empresa', billingCycle: 'annual' }, legacy.key);
     await assert.rejects(
       f.owner.review(req.id, {
         decision: 'approve',
@@ -386,7 +405,7 @@ test('idempotencia de solicitud, snapshot estable y una operación no puede acre
       { status: 409 },
     );
     assert.equal((await f.other.overview()).requests[0].status, 'requested');
-    await assert.rejects(f.owner.request({ planId: 'empresa', months: 1 }, key()), { status: 409 });
+    await assert.rejects(f.owner.request({ planId: 'empresa', months: 1 }, key()), { status: 422 });
   } finally {
     f.sqlite.close();
   }

@@ -125,7 +125,7 @@ async function view(context, mode, viewport, seededStorage) {
   assert.equal(response.status(), 200);
   safeHeaders(response);
   await page.getByRole('heading', { name: /Menos desorden/ }).waitFor();
-  await expect(page.locator('.plans-grid article')).toHaveCount(3);
+  await expect(page.locator('.plans-grid article')).toHaveCount(2);
   const map = page.getByRole('img', {
     name: 'Mapa de rutas de envíos de RutaNova en Perú',
     exact: true,
@@ -150,7 +150,7 @@ async function view(context, mode, viewport, seededStorage) {
       elements.map((element) => ({ href: element.href, target: element.target, rel: element.rel })),
     );
   const commercial = links.filter((link) => new URL(link.href).hostname === 'wa.me');
-  assert.equal(commercial.length, 2);
+  assert.equal(commercial.length, 1);
   for (const link of commercial) {
     const url = new URL(link.href);
     assert.equal(url.protocol, 'https:');

@@ -146,6 +146,30 @@
       "productionSha256": "972d99bbd855f923c303deb94295757f4b7f5a6f755e48de928be475a2b5aabe",
       "byteIdentical": true,
       "difference": null
+    },
+    {
+      "source": "migrations/0019_two_commercial_plans.sql",
+      "production": "migrations-production/0019_two_commercial_plans.sql",
+      "sourceSha256": "ae4f47667889147129b077ad3c71d8dc69f2b4d2e5431224a286ba1c5373f231",
+      "productionSha256": "ae4f47667889147129b077ad3c71d8dc69f2b4d2e5431224a286ba1c5373f231",
+      "byteIdentical": true,
+      "difference": null
+    },
+    {
+      "source": "migrations/0020_customer_device_preferences.sql",
+      "production": "migrations-production/0020_customer_device_preferences.sql",
+      "sourceSha256": "d5327ea6ffa78363e76695c94435aea682e308a2676c4dc099d0558fd0f5274f",
+      "productionSha256": "d5327ea6ffa78363e76695c94435aea682e308a2676c4dc099d0558fd0f5274f",
+      "byteIdentical": true,
+      "difference": null
+    },
+    {
+      "source": "migrations/0021_tenant_catalogs.sql",
+      "production": "migrations-production/0021_tenant_catalogs.sql",
+      "sourceSha256": "6b62c1e26ee8270974f5fd8578ea8f127479413ad1001d065cb39b026a68dc0a",
+      "productionSha256": "6b62c1e26ee8270974f5fd8578ea8f127479413ad1001d065cb39b026a68dc0a",
+      "byteIdentical": true,
+      "difference": null
     }
   ],
   "hashFormat": "sha256-git-lf-v1"

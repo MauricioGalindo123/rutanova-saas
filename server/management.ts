@@ -279,13 +279,13 @@ export function registerManagement(app: Hono<AppEnvironment>) {
   app.get('/api/admin/overview', async (c) => {
     await superadmin(c);
     const tenants = await c.env.DB.prepare(
-      `SELECT t.id,t.name,t.slug,t.active,t.created_at AS createdAt,s.plan_id AS plan,s.active AS subscriptionActive,p.monthly_limit AS monthlyLimit,
+      `SELECT t.id,t.name,t.slug,t.active,t.created_at AS createdAt,s.plan_id AS plan,s.active AS subscriptionActive,CASE WHEN p.unlimited_shipments=1 THEN NULL ELSE p.monthly_limit END AS monthlyLimit,p.unlimited_shipments AS unlimitedShipments,
       COALESCE(u.used,0) AS used,(SELECT COUNT(*) FROM memberships m WHERE m.tenant_id=t.id AND m.active=1) AS userCount
       FROM tenants t JOIN subscriptions s ON s.tenant_id=t.id JOIN plans p ON p.id=s.plan_id LEFT JOIN monthly_usage u ON u.tenant_id=t.id AND u.month=strftime('%Y-%m','now','-5 hours') ORDER BY t.created_at DESC LIMIT 1000`,
     ).all();
     const plans = await c.env.DB.prepare(
-      'SELECT id,name,monthly_limit AS monthlyLimit,price,annual_price_cents AS annualPriceCents,max_users AS maxUsers,features FROM plans ORDER BY price',
-    ).all<{ features: string }>();
+      'SELECT id,name,CASE WHEN unlimited_shipments=1 THEN NULL ELSE monthly_limit END AS monthlyLimit,unlimited_shipments AS unlimitedShipments,commercially_available AS commerciallyAvailable,price,annual_price_cents AS annualPriceCents,max_users AS maxUsers,features FROM plans ORDER BY price',
+    ).all<{ features: string; unlimitedShipments: number; commerciallyAvailable: number }>();
     const counts = await c.env.DB.prepare(
       'SELECT (SELECT COUNT(*) FROM tenants) AS tenants,(SELECT COUNT(*) FROM user) AS users,(SELECT COUNT(*) FROM shipments) AS shipments,(SELECT COUNT(*) FROM agencies WHERE active=1) AS agencies',
     ).first();
@@ -293,16 +293,26 @@ export function registerManagement(app: Hono<AppEnvironment>) {
     return c.json({
       counts,
       tenants: tenants.results,
-      plans: plans.results.map((plan) => ({ ...plan, features: JSON.parse(plan.features) })),
+      plans: plans.results.map((plan) => ({
+        ...plan,
+        unlimitedShipments: plan.unlimitedShipments === 1,
+        commerciallyAvailable: plan.commerciallyAvailable === 1,
+        features: JSON.parse(plan.features),
+      })),
     });
   });
   app.get('/api/admin/plans', async (c) => {
     await superadmin(c);
     const plans = await c.env.DB.prepare(
-      'SELECT id,name,monthly_limit AS monthlyLimit,price,annual_price_cents AS annualPriceCents,max_users AS maxUsers,features FROM plans ORDER BY price',
-    ).all<{ features: string }>();
+      'SELECT id,name,CASE WHEN unlimited_shipments=1 THEN NULL ELSE monthly_limit END AS monthlyLimit,unlimited_shipments AS unlimitedShipments,commercially_available AS commerciallyAvailable,price,annual_price_cents AS annualPriceCents,max_users AS maxUsers,features FROM plans ORDER BY price',
+    ).all<{ features: string; unlimitedShipments: number; commerciallyAvailable: number }>();
     return c.json({
-      plans: plans.results.map((plan) => ({ ...plan, features: JSON.parse(plan.features) })),
+      plans: plans.results.map((plan) => ({
+        ...plan,
+        unlimitedShipments: plan.unlimitedShipments === 1,
+        commerciallyAvailable: plan.commerciallyAvailable === 1,
+        features: JSON.parse(plan.features),
+      })),
     });
   });
   app.patch('/api/admin/plans/:id', async (c) => {
@@ -313,6 +323,8 @@ export function registerManagement(app: Hono<AppEnvironment>) {
         .object({
           name: z.string().trim().min(2).max(50).optional(),
           monthlyLimit: z.number().int().min(1).max(1000000).optional(),
+          unlimitedShipments: z.boolean().optional(),
+          commerciallyAvailable: z.boolean().optional(),
           price: z.number().int().min(0).max(100000).optional(),
           annualPriceCents: z.number().int().min(0).max(120000000).optional(),
           maxUsers: z.number().int().min(1).max(1000).optional(),
@@ -328,9 +340,23 @@ export function registerManagement(app: Hono<AppEnvironment>) {
       .bind(c.req.param('id'))
       .first();
     if (!plan) fail(404, 'Plan no encontrado.');
+    if (
+      (c.req.param('id') === 'pro' && data.unlimitedShipments === false) ||
+      (c.req.param('id') === 'gratis' &&
+        (data.unlimitedShipments === true ||
+          (data.monthlyLimit !== undefined && data.monthlyLimit !== 30))) ||
+      (c.req.param('id') === 'empresa' && data.commerciallyAvailable === true) ||
+      (['gratis', 'pro'].includes(c.req.param('id')) && data.commerciallyAvailable === false)
+    )
+      fail(
+        422,
+        'Conserva Gratis con 30 pedidos, Pro ilimitado y Empresa sólo como plan histórico.',
+      );
     const columns: Record<string, string> = {
       name: 'name',
       monthlyLimit: 'monthly_limit',
+      unlimitedShipments: 'unlimited_shipments',
+      commerciallyAvailable: 'commercially_available',
       price: 'price',
       annualPriceCents: 'annual_price_cents',
       maxUsers: 'max_users',
@@ -341,7 +367,13 @@ export function registerManagement(app: Hono<AppEnvironment>) {
       `UPDATE plans SET ${entries.map(([key]) => `${columns[key]}=?`).join(',')} WHERE id=?`,
     )
       .bind(
-        ...entries.map(([key, value]) => (key === 'features' ? JSON.stringify(value) : value)),
+        ...entries.map(([key, value]) =>
+          key === 'features'
+            ? JSON.stringify(value)
+            : typeof value === 'boolean'
+              ? Number(value)
+              : value,
+        ),
         c.req.param('id'),
       )
       .run();
@@ -367,6 +399,11 @@ export function registerManagement(app: Hono<AppEnvironment>) {
         403,
         'La activación o cambio de plan requiere una solicitud de pago verificada y aprobada.',
         'MANUAL_APPROVAL_REQUIRED',
+      );
+    if (data.plan === 'empresa' && tenant.plan_id !== 'empresa')
+      fail(
+        422,
+        'Empresa se conserva para suscripciones históricas; selecciona Pro para nuevos accesos.',
       );
     await c.env.DB.batch([
       c.env.DB.prepare(

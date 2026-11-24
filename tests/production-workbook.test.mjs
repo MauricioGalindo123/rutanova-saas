@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
 import {
   PRODUCTION_WORKBOOK_ORIGIN,
+  PRODUCTION_WORKBOOK_CUSTOM_ORIGIN,
   PRODUCTION_WORKBOOK_PURPOSE,
   PRODUCTION_WORKBOOK_SHA256,
   productionWorkbookAvailable,
@@ -83,6 +84,22 @@ test('histórico productivo exige flag literal, entorno y origen exclusivos sin 
   assert.equal(PRODUCTION_WORKBOOK_SHA256, STAGING_WORKBOOK_SHA256);
   assert.equal(productionWorkbookAvailable(configuration()), true);
   assert.equal(productionWorkbookAvailable(configuration(), requestUrl), true);
+  const custom = configuration({ APP_ORIGIN: PRODUCTION_WORKBOOK_CUSTOM_ORIGIN });
+  assert.equal(
+    productionWorkbookAvailable(
+      custom,
+      PRODUCTION_WORKBOOK_CUSTOM_ORIGIN + '/api/admin/catalog/workbook/import',
+    ),
+    true,
+  );
+  assert.equal(productionWorkbookAvailable(custom, requestUrl), false);
+  assert.equal(
+    productionWorkbookAvailable(
+      configuration(),
+      PRODUCTION_WORKBOOK_CUSTOM_ORIGIN + '/api/admin/catalog/workbook/import',
+    ),
+    false,
+  );
   for (const override of [
     { ENVIRONMENT: 'development' },
     { ENVIRONMENT: undefined },
@@ -281,8 +298,34 @@ test('el endpoint CSV genérico no acepta extras de producción/cuarentena para 
     );
     assert.equal(db.prepare('SELECT count(*) n FROM agencies').get().n, 0);
     const visibility = csvPublicVisibility(env);
-    assert.equal(visibility.sql.includes('productionHistory'), false);
-    assert.equal(visibility.sql.includes('production_meta'), false);
+    assert.equal(
+      db
+        .prepare('SELECT COUNT(*) n FROM agencies a WHERE a.active=1 AND ' + visibility.sql)
+        .get(...visibility.values).n,
+      0,
+    );
+    // Historical rows can be stored without a license, but that cannot publish them.
+    db.exec(
+      "INSERT INTO locations(id,department,province,district) VALUES('synthetic-history-location','LIMA','LIMA','MIRAFLORES')",
+    );
+    db.prepare(
+      "INSERT INTO agencies(id,carrier_id,name,location_id,department,province,district,address,active,is_demo,source,external_provider,source_metadata,catalog_verification,operational_status,source_url) VALUES('synthetic-history','shalom','Agencia sintética','synthetic-history-location','LIMA','LIMA','MIRAFLORES','Dirección sintética 123',1,0,'Fuente sintética','manual-csv',?,'pendiente','desconocido','https://shalom.com.pe/agencias')",
+    ).run(
+      JSON.stringify({
+        productionHistory: {
+          sha256: PRODUCTION_WORKBOOK_SHA256,
+          structuralCandidate: true,
+          publicDisplayApproved: true,
+        },
+      }),
+    );
+    assert.equal(
+      db
+        .prepare('SELECT COUNT(*) n FROM agencies a WHERE a.active=1 AND ' + visibility.sql)
+        .get(...visibility.values).n,
+      0,
+      'Una bandera de metadata no sustituye el permiso de publicación.',
+    );
   } finally {
     db.close();
   }

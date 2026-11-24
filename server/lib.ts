@@ -135,7 +135,7 @@ export async function principal(c: AppContext): Promise<Principal> {
     fail(403, 'Verifica tu correo para acceder a tu negocio.', 'EMAIL_NOT_VERIFIED');
   const row = await c.env.DB.prepare(
     `SELECT t.*, m.role AS membership_role, m.permissions AS membership_permissions,
-    p.id AS plan, p.name AS plan_name, p.max_users, p.monthly_limit, p.price, p.features AS plan_features, s.active AS subscription_active,
+    p.id AS plan, p.name AS plan_name, p.max_users, p.monthly_limit, p.unlimited_shipments, p.price, p.features AS plan_features, s.active AS subscription_active,
     COALESCE(u.used,0) AS used FROM memberships m JOIN tenants t ON t.id=m.tenant_id
     JOIN subscriptions s ON s.tenant_id=t.id JOIN plans p ON p.id=s.plan_id
     LEFT JOIN monthly_usage u ON u.tenant_id=t.id AND u.month=strftime('%Y-%m','now','-5 hours')
@@ -151,6 +151,7 @@ export async function principal(c: AppContext): Promise<Principal> {
         plan_name: string;
         max_users: number;
         monthly_limit: number;
+        unlimited_shipments: number;
         price: number;
         subscription_active: number;
         used: number;
@@ -187,7 +188,8 @@ export async function principal(c: AppContext): Promise<Principal> {
       name: pilot && !commercialMode(c.env) ? 'Piloto gratuito' : row.plan_name,
       maxUsers: row.max_users,
       features: JSON.parse(row.plan_features) as string[],
-      monthlyLimit: row.monthly_limit,
+      monthlyLimit: row.unlimited_shipments === 1 ? null : row.monthly_limit,
+      unlimitedShipments: row.unlimited_shipments === 1,
       price: pilot && !commercialMode(c.env) ? 0 : row.price,
       used: row.used,
       active: Number(effectiveActive),

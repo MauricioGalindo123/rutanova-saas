@@ -35,7 +35,7 @@ function fixture(overrides = {}) {
   };
 }
 test('textos aprobados omiten proveedor inactivo y conservan restricciones de catálogo, documentos y WhatsApp', () => {
-  assert.equal(APPROVED_LEGAL_VERSION, '2026-11-21-commercial-v1');
+  assert.equal(APPROVED_LEGAL_VERSION, '2026-11-23-commercial-v2');
   for (const doc of APPROVED_LEGAL_DOCUMENTS) {
     assert.doesNotMatch(doc.markdown, /Tracking Perú|Proveedor de catálogo|BORRADOR PRIVADO/);
     assert.match(doc.markdown, /Excel \(\.xlsx\)/);
@@ -49,6 +49,26 @@ test('textos aprobados omiten proveedor inactivo y conservan restricciones de ca
   assert.match(APPROVED_LEGAL_DOCUMENTS[1].markdown, /no hay cobro ni renovación automáticos/);
   assert.match(APPROVED_LEGAL_DOCUMENTS[1].markdown, /\| Pro \| S\/ 45 \| S\/ 465 \|/);
   assert.match(APPROVED_LEGAL_DOCUMENTS[1].markdown, /sin.*|no.*guías oficiales/s);
+});
+
+test('revisión aprobada de dos planes y preferencias no afirma verificaciones ni integra un proveedor inactivo', () => {
+  const [privacy, terms, dpa] = APPROVED_LEGAL_DOCUMENTS.map((d) => d.markdown);
+  assert.match(
+    terms,
+    /\| Pro \| S\/ 45 \| S\/ 465 \| Sin límite comercial mensual \| Hasta 10 usuarios/,
+  );
+  assert.doesNotMatch(terms, /\| Empresa \|/);
+  assert.match(terms, /suscripciones, períodos y condiciones previamente contratados se conservan/);
+  assert.match(terms, /no devuelve automáticamente el cupo/);
+  for (const text of [privacy, dpa]) {
+    assert.match(text, /30 días/);
+    assert.match(text, /purga administrativa acotada/);
+    assert.match(text, /por separado|separadamente/);
+  }
+  assert.match(privacy, /Conocer el teléfono no permite recuperar datos/);
+  assert.match(privacy, /no se almacenan datos personales en localStorage/);
+  assert.match(terms, /no acredita que sus oficinas estén operativas/);
+  assert.match(dpa, /declara y documenta que tiene permiso/);
 });
 test('tres avisos se consultan con app locked sin correo, sesión, D1 o assets y con operador escapado', async () => {
   const env = fixture(),

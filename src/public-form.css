@@ -428,3 +428,36 @@
 .rn-public-form .pf-district-options button.is-active {
   background: var(--surface-soft, #f0f6fa);
 }
+
+.rn-public-form .pf-customer-memory {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.rn-public-form .pf-customer-memory .check-label {
+  min-height: 44px;
+  align-items: center;
+}
+.rn-public-form .pf-customer-memory :is(small, p) {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.rn-public-form .pf-customer-memory .button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rn-public-form .pf-customer-memory .button {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+.rn-public-form .pf-customer-memory .button.ghost {
+  color: var(--ink);
+  border-color: var(--line);
+}

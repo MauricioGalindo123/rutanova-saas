@@ -46,10 +46,7 @@ const session = {
   },
 };
 const baseBilling = {
-  plans: [
-    { id: 'pro', name: 'Pro', price: 45, annualPriceCents: 46500 },
-    { id: 'empresa', name: 'Empresa', price: 79, annualPriceCents: 79000 },
-  ],
+  plans: [{ id: 'pro', name: 'Pro', price: 45, annualPriceCents: 46500 }],
   requests: [],
   periods: [],
   current: null,
@@ -496,8 +493,8 @@ try {
       .filter({ has: page.getByRole('heading', { name: 'Empresa', exact: true }) });
     await expect(pro.locator('.plan-price')).toContainText('465');
     await expect(pro.getByText(/Ahorra S\/ 75/)).toBeVisible();
-    await expect(empresa.locator('.plan-price')).toContainText('790');
-    await expect(empresa.getByText(/Ahorra S\/ 158/)).toBeVisible();
+    await expect(empresa).toHaveCount(0);
+    await expect(pro.getByText('Pedidos ilimitados', { exact: true })).toBeVisible();
     await expect(page.getByText(/2 meses gratis/i)).toHaveCount(0);
     await screenshot(page, 'commercial-annual-landing-mobile');
     assert.equal(

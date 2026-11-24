@@ -14,6 +14,11 @@ import { agencyPage } from './catalog';
 import { submissionProtection, verifySubmission, protectPublicQuota } from './public-protection';
 import { consentVersion } from './privacy';
 import { legalPacket, validatePublicLegalSelection } from './legal-documents';
+import {
+  customerMemoryEnabled,
+  registerCustomerMemory,
+  rememberCustomerAfterShipment,
+} from './customer-memory';
 import type { Hono } from 'hono';
 import { z } from 'zod';
 import {
@@ -112,7 +117,7 @@ export async function validateAgency(
   if (!data.carrierId || !data.agencyId) fail(422, 'Selecciona transportista y agencia.');
   if (!(JSON.parse(tenant.enabled_carriers) as string[]).includes(data.carrierId))
     fail(422, 'Transportista no habilitado.');
-  const csvVisible = csvPublicVisibility(c.env);
+  const csvVisible = csvPublicVisibility(c.env, tenant.id);
   const agency = await c.env.DB.prepare(
     'SELECT a.department,a.province,a.district,a.external_provider AS provider,a.is_demo AS isDemo,a.license_reference AS licenseReference FROM agencies a JOIN carriers c ON c.id=a.carrier_id WHERE a.id=? AND a.carrier_id=? AND a.active=1 AND c.active=1 AND (?=0 OR a.is_demo=0) AND ' +
       csvVisible.sql +
@@ -224,6 +229,7 @@ async function confirmation(c: AppContext, tenant: TenantRow, shipmentId: string
   return { shipment: safe, whatsapp: whatsappFor(tenant, saved) };
 }
 export function registerFulfillment(app: Hono<AppEnvironment>) {
+  registerCustomerMemory(app);
   app.get('/api/public/:slug', async (c) => {
     await rateLimit(c, 'public-catalog', 180, 60);
     const tenant = await c.env.DB.prepare('SELECT * FROM tenants WHERE slug=? AND active=1')
@@ -241,6 +247,7 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
     );
     const legal = c.env.PRODUCTION_RELEASE_MODE ? await legalPacket(c.env) : null;
     return c.json({
+      customerMemoryEnabled: customerMemoryEnabled(c.env),
       ...(legal ? { legalNotice: { version: legal.version, digest: legal.digest } } : {}),
       tenant: {
         name: tenant.name,
@@ -277,12 +284,14 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
                   JSON.parse(tenant.enabled_carriers).filter(
                     (id: string) => !logisticsCarriers.includes(id as 'shalom'),
                   ),
+                  false,
+                  tenant.id,
                 )
               ).carriers,
             ],
             agencies: [],
           }
-        : await catalog(c.env, JSON.parse(tenant.enabled_carriers))),
+        : await catalog(c.env, JSON.parse(tenant.enabled_carriers), false, tenant.id)),
     });
   });
   app.get('/api/public/:slug/challenge', async (c) => {
@@ -316,7 +325,9 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
           ),
         ),
       );
-    return c.json(await agencyPage(c, JSON.parse(tenant.enabled_carriers), false, true));
+    return c.json(
+      await agencyPage(c, JSON.parse(tenant.enabled_carriers), false, true, undefined, tenant.id),
+    );
   });
   app.post('/api/public/:slug/agencies/nearby', async (c) => {
     c.header('Cache-Control', 'private, no-store');
@@ -339,7 +350,9 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
       .bind(c.req.param('slug'))
       .first<{ id: string; enabled_carriers: string }>();
     if (!tenant) fail(404, 'El formulario no está disponible.');
-    return c.json(await agencyPage(c, JSON.parse(tenant.enabled_carriers), false, true, origin));
+    return c.json(
+      await agencyPage(c, JSON.parse(tenant.enabled_carriers), false, true, origin, tenant.id),
+    );
   });
   app.post('/api/public/:slug/shipments', async (c) => {
     const tenant = await c.env.DB.prepare('SELECT * FROM tenants WHERE slug=? AND active=1')
@@ -360,6 +373,7 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
           formToken: z.string().max(2000),
           turnstileToken: z.string().max(2048).optional(),
           agencySelectionToken: z.string().max(4096).optional(),
+          rememberCustomer: z.boolean().optional(),
         })
         .strict(),
     );
@@ -378,7 +392,8 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
     const key = c.req.header('Idempotency-Key');
     if (!key || !/^[A-Za-z0-9_-]{16,100}$/.test(key))
       fail(422, 'Se requiere una clave de reintento válida.', 'IDEMPOTENCY_REQUIRED');
-    const { formToken, turnstileToken, agencySelectionToken, ...shipmentData } = data;
+    const { formToken, turnstileToken, agencySelectionToken, rememberCustomer, ...shipmentData } =
+      data;
     if (data.deliveryMethod === 'delivery' && agencySelectionToken)
       fail(422, 'Delivery no utiliza agencia directa.');
     const requestHash = await hash(JSON.stringify(shipmentData));
@@ -459,7 +474,22 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
       .first<{ id: string; request_hash: string }>();
     if (!saved || saved.request_hash !== requestHash)
       fail(409, 'La clave de reintento ya corresponde a otros datos.', 'IDEMPOTENCY_CONFLICT');
-    return c.json(await confirmation(c, tenant, saved.id), saved.id === shipmentId ? 201 : 200);
+    let customerRemembered = false;
+    if (saved.id === shipmentId && rememberCustomer) {
+      try {
+        customerRemembered = await rememberCustomerAfterShipment(c, tenant, saved.id, true);
+      } catch {
+        // Optional preferences must never turn an already saved order into a failed retry.
+        customerRemembered = false;
+      }
+    }
+    return c.json(
+      {
+        ...(await confirmation(c, tenant, saved.id)),
+        ...(rememberCustomer ? { customerRemembered } : {}),
+      },
+      saved.id === shipmentId ? 201 : 200,
+    );
   });
   app.get('/api/shipments/:id/whatsapp', async (c) => {
     const current = await authorize(c, 'shipments:read');

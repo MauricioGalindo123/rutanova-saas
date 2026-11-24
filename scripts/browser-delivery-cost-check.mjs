@@ -162,7 +162,8 @@ try {
       await page.getByRole('heading', { name: '¡Envío registrado!', exact: true }).waitFor();
       await expect(page.getByText(pending, { exact: true })).toBeVisible();
       await withoutPrices(page);
-      assert.ok(result.whatsapp.message.includes(pending));
+      assert.ok(result.whatsapp.message.includes('📦 NUEVO ENVÍO (DELIVERY)'));
+      assert.ok(!result.whatsapp.message.includes(pending));
       assert.doesNotMatch(result.whatsapp.message, /S\/|12[.,]50|0[.,]00/);
       const link = new URL(
         await page
@@ -171,7 +172,8 @@ try {
       );
       assert.equal(link.searchParams.get('text'), result.whatsapp.message);
       await page.getByText('Ver resumen registrado', { exact: true }).click();
-      await expect(page.locator('.v2-summary-preview')).toContainText(pending);
+      await expect(page.locator('.v2-summary-preview')).toContainText('🏠 Dirección sintética 123');
+      await expect(page.locator('.v2-summary-preview')).not.toContainText(pending);
       if (zone.id === 'zero')
         await page.screenshot({
           path: 'test-results/delivery-cost-confirmation-' + view + '.png',

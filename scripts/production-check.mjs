@@ -53,6 +53,7 @@ const variableNames = new Set([
   'REMINDERS_JOB_ENABLED',
   'TRACKING_DIRECT_MODE',
   'LOGISTICS_CATALOG_CACHE_APPROVED',
+  'CUSTOMER_MEMORY_ENABLED',
   'RUTANOVA_COMMERCIAL_WHATSAPP',
   'PRODUCTION_SUPPORT_EMAIL',
   'LEGAL_CONTACT_EMAIL',
@@ -101,6 +102,7 @@ export function inspectProductionConfig(
     config.assets?.directory !== './dist-production' ||
     config.assets?.binding !== 'ASSETS' ||
     config.assets?.not_found_handling !== 'none' ||
+    config.assets?.html_handling !== 'none' ||
     config.assets?.run_worker_first !== true
   )
     errors.push('PRODUCTION_ASSET_GATE');
@@ -212,13 +214,13 @@ export function inspectProductionMigrations({
     manifest.version !== 1 ||
     manifest.hashFormat !== 'sha256-git-lf-v1' ||
     manifest.purpose !== PRODUCTION_TARGET.purpose ||
-    manifest.entries?.length !== 18
+    manifest.entries?.length !== 21
   )
     errors.push('PRODUCTION_MIGRATION_MANIFEST');
   const files = readdirSync(directory)
     .filter((name) => name.endsWith('.sql'))
     .sort();
-  if (files.length !== 18 || manifest.entries?.length !== files.length)
+  if (files.length !== 21 || manifest.entries?.length !== files.length)
     errors.push('PRODUCTION_MIGRATION_COUNT');
   for (const entry of manifest.entries || []) {
     const name = basename(entry.production);
@@ -290,7 +292,9 @@ export function rehearseProductionMigrations() {
       ].map((table) => [table, db.prepare('SELECT count(*) AS n FROM "' + table + '"').get().n]),
     );
     const plans = db
-      .prepare('SELECT id,price,monthly_limit,max_users,features FROM plans ORDER BY price')
+      .prepare(
+        'SELECT id,price,annual_price_cents,monthly_limit,unlimited_shipments,commercially_available,CASE WHEN unlimited_shipments=1 THEN NULL ELSE monthly_limit END AS effectiveMonthlyLimit,max_users,features FROM plans ORDER BY price',
+      )
       .all();
     const carriers = db
       .prepare('SELECT id FROM carriers ORDER BY id')

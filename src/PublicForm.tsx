@@ -1,5 +1,7 @@
 import PublicAgencyPicker from './PublicAgencyPicker';
 import PublicDeliveryPicker from './PublicDeliveryPicker';
+import CustomerMemoryControls from './CustomerMemoryControls';
+import type { CustomerMemorySuggestion } from '../shared/customer-memory';
 import {
   allowedRecipientDocuments,
   recipientDocumentRules,
@@ -64,6 +66,7 @@ interface PublicAgencies {
   proximity?: { mode: 'straight-line'; filtersExpanded: boolean; coordinatesMissing: number };
 }
 interface PublicData {
+  customerMemoryEnabled?: boolean;
   legalNotice?: { version: string; digest: string };
   logisticsMode?: 'direct-synthetic' | 'direct-live';
   catalogTestOnly?: boolean;
@@ -178,6 +181,11 @@ export default function PublicForm({
   const invalidFocusScheduled = useRef(false);
   const [phone, setPhone] = useState('');
   const [recipientName, setRecipientName] = useState('');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [deliveryReference, setDeliveryReference] = useState('');
+  const [memoryProfile, setMemoryProfile] = useState<CustomerMemorySuggestion | null>(null);
+  const [rememberCustomer, setRememberCustomer] = useState(false);
+  const [memorySaved, setMemorySaved] = useState<boolean | null>(null);
   const [receipt, setReceipt] = useState<PublicShipmentReceipt | null>(null);
   const [agencyFilters, setAgencyFilters] = useState({ ...emptyAgencyFilters });
   const [profileId, setProfileId] = useState<string>(DEMO_PROFILES[0].id);
@@ -232,6 +240,11 @@ export default function PublicForm({
     setReceipt(null);
     setPhone('');
     setRecipientName('');
+    setDeliveryAddress('');
+    setDeliveryReference('');
+    setMemoryProfile(null);
+    setRememberCustomer(false);
+    setMemorySaved(null);
     setDocumentType('');
     setAgencyFilters({ ...emptyAgencyFilters });
     setTurnstileToken('');
@@ -540,6 +553,9 @@ export default function PublicForm({
         : {}),
       scheduledDate,
       privacyAccepted: fields.privacyAccepted === 'on',
+      ...(!demoMode && data?.customerMemoryEnabled && rememberCustomer
+        ? { rememberCustomer: true }
+        : {}),
       ...(data?.legalNotice
         ? {
             privacyLegalVersion: data.legalNotice.version,
@@ -561,18 +577,19 @@ export default function PublicForm({
         /* Keep the retry key in memory. */
       }
       const ticket = await submissionProtection();
-      const result = await api<{ shipment: PublicShipmentReceipt; whatsapp?: WhatsAppSummary }>(
-        '/api/public/' + encodeURIComponent(slug || '') + '/shipments',
-        {
-          method: 'POST',
-          headers: { 'Idempotency-Key': retry.current.key },
-          body: json({
-            ...body,
-            formToken: ticket.formToken,
-            ...(turnstileToken ? { turnstileToken } : {}),
-          }),
-        },
-      );
+      const result = await api<{
+        shipment: PublicShipmentReceipt;
+        whatsapp?: WhatsAppSummary;
+        customerRemembered?: boolean;
+      }>('/api/public/' + encodeURIComponent(slug || '') + '/shipments', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': retry.current.key },
+        body: json({
+          ...body,
+          formToken: ticket.formToken,
+          ...(turnstileToken ? { turnstileToken } : {}),
+        }),
+      });
       const savedReceipt = publicShipmentReceipt(
         demoMode
           ? {
@@ -594,6 +611,7 @@ export default function PublicForm({
       setConfirmation(savedReceipt.reference);
       setConfirmationDelivery(body.deliveryMethod === 'delivery');
       setSummary(result.whatsapp || null);
+      setMemorySaved(rememberCustomer ? result.customerRemembered === true : null);
       if (demoMode) onDemoRegistered?.();
       try {
         sessionStorage.setItem(storageKey + ':reference', result.shipment.reference);
@@ -663,6 +681,30 @@ export default function PublicForm({
         delete nextErrors[field];
       return nextErrors;
     });
+    if (memoryProfile && memoryProfile.common.phone === nationalWhatsAppInput(phone))
+      applyRememberedMethod(next, memoryProfile);
+  }
+  function applyRememberedMethod(next: string, profile: CustomerMemorySuggestion) {
+    if (next === 'delivery' && profile.delivery) {
+      const saved = profile.delivery;
+      setLocation({
+        ...emptyLocation,
+        department: saved.department,
+        province: saved.province,
+        district: saved.district,
+      });
+      setDeliveryAddress((current) => current || saved.deliveryAddress);
+      setDeliveryReference((current) => current || saved.deliveryReference);
+    } else if (next === 'shalom' || next === 'marvisur') {
+      const saved = profile.agencies[next];
+      if (saved) chooseAgency(saved);
+    }
+  }
+  function useRememberedProfile(profile: CustomerMemorySuggestion) {
+    if (profile.common.phone !== nationalWhatsAppInput(phone)) return;
+    setMemoryProfile(profile);
+    setRecipientName(profile.common.recipientName);
+    applyRememberedMethod(method, profile);
   }
   function chooseAgency(agency: Agency) {
     geolocationAttempt.current++;
@@ -700,6 +742,11 @@ export default function PublicForm({
     setReceipt(null);
     setPhone('');
     setRecipientName('');
+    setDeliveryAddress('');
+    setDeliveryReference('');
+    setMemoryProfile(null);
+    setRememberCustomer(false);
+    setMemorySaved(null);
     setAgencyFilters({ ...emptyAgencyFilters });
     setCopyStatus('');
     setTurnstileToken('');
@@ -811,6 +858,15 @@ export default function PublicForm({
             </div>
             <h1>¡Envío registrado!</h1>
             <p>El negocio recibió los datos para preparar tu envío.</p>
+            {memorySaved === true && (
+              <p>Recordamos tus preferencias para este negocio en este dispositivo.</p>
+            )}
+            {memorySaved === false && (
+              <Notice>
+                Tu envío está registrado. No pudimos guardar las preferencias; podrás completar tus
+                datos normalmente en tu próxima visita.
+              </Notice>
+            )}
             <div className="reference-box">
               <small>TU CÓDIGO DE REGISTRO</small>
               <strong>{confirmation}</strong>
@@ -1011,6 +1067,9 @@ export default function PublicForm({
                   }
                 }}
               >
+                <small>
+                  Datos sin enviar. Todavía no hay un pedido registrado ni consumo de cupo.
+                </small>
                 <fieldset className="pf-section">
                   <legend>Tus datos</legend>
                   {demoMode && (
@@ -1047,7 +1106,11 @@ export default function PublicForm({
                         maxLength={24}
                         value={demoMode ? demoProfile.phone : phone}
                         readOnly={demoMode || busy}
-                        onChange={(event) => setPhone(nationalWhatsAppInput(event.target.value))}
+                        onChange={(event) => {
+                          setPhone(nationalWhatsAppInput(event.target.value));
+                          setMemoryProfile(null);
+                          setRememberCustomer(false);
+                        }}
                         placeholder="999 123 456"
                         aria-describedby={[
                           formId + '-phone-hint',
@@ -1067,6 +1130,17 @@ export default function PublicForm({
                       </small>
                     )}
                   </label>
+                  {!demoMode && data.customerMemoryEnabled && phoneReady && (
+                    <CustomerMemoryControls
+                      slug={slug || ''}
+                      phone={phone}
+                      disabled={busy}
+                      remember={rememberCustomer}
+                      onRemember={setRememberCustomer}
+                      onRecovered={useRememberedProfile}
+                      onForgot={() => setMemoryProfile(null)}
+                    />
+                  )}
                   <div hidden={!phoneReady}>
                     <Field label="Nombre completo" error={fieldErrors.recipientName}>
                       <input
@@ -1177,7 +1251,8 @@ export default function PublicForm({
                           <Field label="Dirección de entrega" error={fieldErrors.deliveryAddress}>
                             <input
                               key={demoMode ? demoProfile.id : undefined}
-                              defaultValue={demoMode ? demoProfile.deliveryAddress : undefined}
+                              value={demoMode ? demoProfile.deliveryAddress : deliveryAddress}
+                              onChange={(event) => setDeliveryAddress(event.target.value)}
                               readOnly={demoMode || busy}
                               name="deliveryAddress"
                               required
@@ -1193,7 +1268,8 @@ export default function PublicForm({
                           >
                             <input
                               key={demoMode ? demoProfile.id : undefined}
-                              defaultValue={demoMode ? demoProfile.deliveryReference : undefined}
+                              value={demoMode ? demoProfile.deliveryReference : deliveryReference}
+                              onChange={(event) => setDeliveryReference(event.target.value)}
                               readOnly={demoMode || busy}
                               name="deliveryReference"
                               maxLength={300}

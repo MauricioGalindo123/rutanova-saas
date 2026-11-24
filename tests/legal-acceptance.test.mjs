@@ -52,7 +52,7 @@ function fixture() {
     DB: sqliteD1(db),
     PRODUCTION_RELEASE_MODE: 'verification',
     PRODUCTION_LEGAL_APPROVED: 'true',
-    PRODUCTION_LEGAL_VERSION: '2026-11-21-commercial-v1',
+    PRODUCTION_LEGAL_VERSION: '2026-11-23-commercial-v2',
     PRODUCTION_LEGAL_EFFECTIVE_AT: '2026-11-20T17:00:00.000Z',
     LEGAL_OPERATOR_NAME: 'Operador ficticio',
     LEGAL_OPERATOR_ADDRESS: 'Dirección ficticia',
@@ -219,57 +219,56 @@ test('aceptación específica queda aislada por empresa y colaborador no puede a
   }
 });
 
-test('una versión comercial nueva conserva el archivo y la aceptación v2 sin convertirlos retroactivamente', async () => {
-  const f = fixture();
-  try {
-    const priorDigest = '9'.repeat(64);
-    const priorDocuments = JSON.stringify([
-      { id: 'privacidad', markdown: 'Texto anterior sintético' },
-    ]);
-    f.db
-      .prepare(
-        'INSERT INTO legal_releases(version,digest,documents_json,operator_json,created_at) VALUES(?,?,?,?,?)',
-      )
-      .run(
-        '2026-11-20-controlled-v2',
-        priorDigest,
-        priorDocuments,
-        '{}',
-        '2026-11-20T17:00:00.000Z',
-      );
-    f.db
-      .prepare(
-        'INSERT INTO legal_acceptances(id,tenant_id,user_id,release_digest,terms_accepted,dpa_accepted,authority_confirmed,accepted_at) VALUES(?,?,?,?,1,1,1,?)',
-      )
-      .run('prior', 'a', 'a', priorDigest, '2026-11-20T17:01:00.000Z');
-    const packet = await legalPacket(f.env);
-    await assert.rejects(
-      validateLegalRegistration(f.env, {
-        ...accepted(packet),
-        legalVersion: '2026-11-20-controlled-v2',
-        legalDigest: priorDigest,
-      }),
-      (error) => error.status === 409,
-    );
-    assert.equal(
-      f.db
-        .prepare('SELECT COUNT(*) n FROM legal_acceptances WHERE release_digest=?')
-        .get(packet.digest).n,
-      0,
-    );
-    await f.env.DB.batch(await legalRegistrationStatements(f.env, 'a', 'a', accepted(packet)));
-    assert.equal(f.db.prepare('SELECT COUNT(*) n FROM legal_releases').get().n, 2);
-    assert.equal(f.db.prepare('SELECT COUNT(*) n FROM legal_acceptances').get().n, 2);
-    assert.equal(
-      f.db.prepare('SELECT documents_json FROM legal_releases WHERE digest=?').get(priorDigest)
-        .documents_json,
-      priorDocuments,
-    );
-    assert.equal(
-      f.db.prepare('SELECT accepted_at FROM legal_acceptances WHERE id=?').get('prior').accepted_at,
-      '2026-11-20T17:01:00.000Z',
-    );
-  } finally {
-    f.db.close();
-  }
-});
+for (const priorVersion of ['2026-11-20-controlled-v2', '2026-11-21-commercial-v1'])
+  test(
+    'la revisión nueva conserva ' + priorVersion + ' sin aceptaciones retroactivas',
+    async () => {
+      const f = fixture();
+      try {
+        const priorDigest = '9'.repeat(64);
+        const priorDocuments = JSON.stringify([
+          { id: 'privacidad', markdown: 'Texto anterior sintético' },
+        ]);
+        f.db
+          .prepare(
+            'INSERT INTO legal_releases(version,digest,documents_json,operator_json,created_at) VALUES(?,?,?,?,?)',
+          )
+          .run(priorVersion, priorDigest, priorDocuments, '{}', '2026-11-20T17:00:00.000Z');
+        f.db
+          .prepare(
+            'INSERT INTO legal_acceptances(id,tenant_id,user_id,release_digest,terms_accepted,dpa_accepted,authority_confirmed,accepted_at) VALUES(?,?,?,?,1,1,1,?)',
+          )
+          .run('prior', 'a', 'a', priorDigest, '2026-11-20T17:01:00.000Z');
+        const packet = await legalPacket(f.env);
+        await assert.rejects(
+          validateLegalRegistration(f.env, {
+            ...accepted(packet),
+            legalVersion: priorVersion,
+            legalDigest: priorDigest,
+          }),
+          (error) => error.status === 409,
+        );
+        assert.equal(
+          f.db
+            .prepare('SELECT COUNT(*) n FROM legal_acceptances WHERE release_digest=?')
+            .get(packet.digest).n,
+          0,
+        );
+        await f.env.DB.batch(await legalRegistrationStatements(f.env, 'a', 'a', accepted(packet)));
+        assert.equal(f.db.prepare('SELECT COUNT(*) n FROM legal_releases').get().n, 2);
+        assert.equal(f.db.prepare('SELECT COUNT(*) n FROM legal_acceptances').get().n, 2);
+        assert.equal(
+          f.db.prepare('SELECT documents_json FROM legal_releases WHERE digest=?').get(priorDigest)
+            .documents_json,
+          priorDocuments,
+        );
+        assert.equal(
+          f.db.prepare('SELECT accepted_at FROM legal_acceptances WHERE id=?').get('prior')
+            .accepted_at,
+          '2026-11-20T17:01:00.000Z',
+        );
+      } finally {
+        f.db.close();
+      }
+    },
+  );

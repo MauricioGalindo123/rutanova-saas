@@ -4,6 +4,11 @@ import { CatalogCsvError } from '../shared/catalog-csv.ts';
 
 // Independent historical-import permission: this grants no carrier license or public visibility.
 export const PRODUCTION_WORKBOOK_ORIGIN = 'https://rutanova-app.rutanova-saas.workers.dev';
+export const PRODUCTION_WORKBOOK_CUSTOM_ORIGIN = 'https://app.rutanova.org.pe';
+const productionWorkbookOrigins: readonly string[] = [
+  PRODUCTION_WORKBOOK_ORIGIN,
+  PRODUCTION_WORKBOOK_CUSTOM_ORIGIN,
+];
 export const PRODUCTION_WORKBOOK_PURPOSE = 'rutanova-production-v1';
 export const PRODUCTION_WORKBOOK_SHA256 =
   'd68dd7a2997b1fc9e1949cb534478e5e57744969b2840d55b444551533a2a887';
@@ -20,14 +25,14 @@ export function productionWorkbookAvailable(
 ) {
   if (
     env.ENVIRONMENT !== 'production' ||
-    env.APP_ORIGIN !== PRODUCTION_WORKBOOK_ORIGIN ||
+    !productionWorkbookOrigins.includes(env.APP_ORIGIN || '') ||
     env.PRODUCTION_HISTORICAL_CATALOG !== 'true'
   )
     return false;
   if (requestUrl === undefined) return true;
   try {
     const url = new URL(requestUrl);
-    return url.origin === PRODUCTION_WORKBOOK_ORIGIN && !url.username && !url.password;
+    return url.origin === env.APP_ORIGIN && !url.username && !url.password;
   } catch {
     return false;
   }

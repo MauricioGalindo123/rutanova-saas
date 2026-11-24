@@ -1,4 +1,5 @@
 import type { Env } from './types';
+import { purgeExpiredCustomerMemory } from './customer-memory-retention';
 
 export interface MaintenanceOptions {
   now?: Date;
@@ -113,6 +114,10 @@ export async function runMaintenance(
             "DELETE FROM dev_mail WHERE created_at<strftime('%Y-%m-%dT%H:%M:%fZ',?,'-30 minutes')",
           ).bind(at),
         ]),
+      );
+      // Reuses the already authorized maintenance path; no additional cron is enabled.
+      await retry(() =>
+        purgeExpiredCustomerMemory(env.DB, { now: clock, batchSize: size, dryRun: false }),
       );
       more =
         Number(

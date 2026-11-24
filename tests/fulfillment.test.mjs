@@ -141,15 +141,15 @@ test('WhatsApp normaliza país y teléfono, codifica Unicode y no incorpora DNI 
   assert.equal(url.pathname, '/51999444555');
   assert.equal(url.searchParams.get('text'), message);
   assert.match(message, /Ñahui & Pérez/);
-  assert.match(message, /Delivery propio/);
-  assert.match(message, /30\/10\/2026/);
+  assert.match(message, /NUEVO ENVÍO \(DELIVERY\)/);
+  assert.match(message, /viernes 30\/10/);
   assert.ok(!message.includes('87654321'));
-  assert.ok(!message.includes('Dirección confidencial'));
+  assert.ok(message.includes('🏠 Dirección confidencial'));
   assert.ok(!message.includes('Agencia que no corresponde'));
   assert.ok(!/WhatsApp (entregado|enviado)/i.test(message));
 });
 
-test('resumen delivery indica costo pendiente para tarifa desconocida, cero o configurada; agencia conserva su resumen', () => {
+test('resumen corto delivery omite importes para tarifa desconocida, cero o configurada; agencia conserva destino', () => {
   const shipment = {
     reference: 'RN-COST-PENDING',
     recipientName: 'Cliente sintético',
@@ -169,7 +169,8 @@ test('resumen delivery indica costo pendiente para tarifa desconocida, cero o co
       deliveryMethod: 'delivery',
       deliveryFeeCents,
     });
-    assert.ok(summary.includes(pending));
+    assert.ok(summary.includes('📦 NUEVO ENVÍO (DELIVERY)'));
+    assert.ok(!summary.includes(pending));
     assert.doesNotMatch(summary, /S\/|12[.,]50|0[.,]00/);
     assert.equal(
       new URL(buildWhatsAppUrl('51', '999444555', summary)).searchParams.get('text'),

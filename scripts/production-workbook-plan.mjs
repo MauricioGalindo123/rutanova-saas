@@ -9,7 +9,7 @@ import { readCatalogWorkbook } from '../server/excel-import.ts';
 import { analyzeCatalogWorkbook, CATALOG_WORKBOOK_HEADERS } from '../shared/catalog-workbook.ts';
 import { importCatalogWorkbook, csvPublicVisibility } from '../server/csv-catalog.ts';
 import {
-  PRODUCTION_WORKBOOK_ORIGIN,
+  PRODUCTION_WORKBOOK_CUSTOM_ORIGIN,
   PRODUCTION_WORKBOOK_PURPOSE,
   PRODUCTION_WORKBOOK_SHA256,
   productionWorkbookCandidate,
@@ -43,6 +43,9 @@ try {
   db.exec(
     "INSERT INTO user(id,name,email,email_verified,role,created_at,updated_at) VALUES('production-offline-review','Operador sintético','offline@example.test',1,'superadmin',1,1)",
   );
+  const emptyDatabaseBytes =
+    db.prepare('PRAGMA page_count').get().page_count *
+    db.prepare('PRAGMA page_size').get().page_size;
   let revokeAtBatch = '';
   const DB = {
     prepare(sql) {
@@ -81,7 +84,7 @@ try {
   const env = {
     DB,
     ENVIRONMENT: 'production',
-    APP_ORIGIN: PRODUCTION_WORKBOOK_ORIGIN,
+    APP_ORIGIN: PRODUCTION_WORKBOOK_CUSTOM_ORIGIN,
     PRODUCTION_HISTORICAL_CATALOG: 'true',
   };
   const options = {
@@ -89,7 +92,7 @@ try {
     quarantine: true,
     isDemo: false,
     dryRun: true,
-    requestUrl: PRODUCTION_WORKBOOK_ORIGIN + '/api/admin/catalog/workbook/import',
+    requestUrl: PRODUCTION_WORKBOOK_CUSTOM_ORIGIN + '/api/admin/catalog/workbook/import',
   };
   const actor = 'production-offline-review';
   const preview = await importCatalogWorkbook(env, actor, bytes, options);
@@ -207,6 +210,15 @@ try {
         structurallyRestricted: stored.length - candidates,
         selectableAgencies: publicCount,
         originalColumnsPreserved: 47,
+        localDatabaseBytesAdded:
+          db.prepare('PRAGMA page_count').get().page_count *
+            db.prepare('PRAGMA page_size').get().page_size -
+          emptyDatabaseBytes,
+        localSourceMetadataBytes: db
+          .prepare('SELECT SUM(length(CAST(source_metadata AS BLOB))) AS total FROM agencies')
+          .get().total,
+        measurementScope:
+          'SQLite local; incluye índices y ledger, no representa una factura ni escritura D1 remota',
         stableIdentifiers: true,
         duplicateReimportIdempotent: true,
         previewAndDigestRequired: true,

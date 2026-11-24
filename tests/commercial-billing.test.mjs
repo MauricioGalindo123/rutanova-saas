@@ -9,7 +9,11 @@ import {
 import { PUBLIC_PLANS } from '../server/public-landing.ts';
 
 test('precios aprobados mensuales/anuales y ahorros exactos coinciden con landing', () => {
-  const expected = { gratis: [0, 0, 0], pro: [4500, 46500, 7500], empresa: [7900, 79000, 15800] };
+  const expected = { gratis: [0, 0, 0], pro: [4500, 46500, 7500] };
+  assert.deepEqual(
+    PUBLIC_PLANS.map((plan) => plan.id),
+    ['gratis', 'pro'],
+  );
   for (const plan of PUBLIC_PLANS) {
     assert.equal(priceForCycle(plan, 'monthly'), expected[plan.id][0]);
     assert.equal(priceForCycle(plan, 'annual'), expected[plan.id][1]);

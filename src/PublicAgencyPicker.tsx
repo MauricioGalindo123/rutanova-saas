@@ -199,6 +199,10 @@ export default function PublicAgencyPicker({
             <strong>{selectedAgency.name}</strong>
             {locationLabel(selectedAgency) && <span>{locationLabel(selectedAgency)}</span>}
             {selectedAgency.address && <p>{selectedAgency.address}</p>}
+            {(selectedAgency.verificationStatus === 'pendiente' ||
+              selectedAgency.operationalStatus === 'desconocido') && (
+              <small>Datos de directorio. Confirma la disponibilidad actual con la agencia.</small>
+            )}
             {selectedAgency.reference && (
               <p className="rn-agency-reference">Referencia: {selectedAgency.reference}</p>
             )}

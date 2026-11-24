@@ -58,7 +58,8 @@ export interface Session {
     features: string[];
     maxUsers: number;
     active: boolean;
-    monthlyLimit: number;
+    monthlyLimit: number | null;
+    unlimitedShipments?: boolean;
     used: number;
     price: number;
   };

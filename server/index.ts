@@ -39,6 +39,8 @@ import { stagingGate, privateStagingResponse } from './staging-gate';
 import { registerLogistics } from './logistics-routes';
 import { agencyPage, getCarriers, configurableCarriers } from './catalog';
 import { registerManualSubscriptions } from './manual-subscriptions';
+import { registerTenantCatalog } from './tenant-catalog';
+import { registerHistoricalCatalogPublication } from './historical-catalog';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
@@ -338,19 +340,23 @@ app.get('/api/health', (c) => c.json({ status: 'ok', service: 'rutanova-api' }))
 
 app.get('/api/plans', async (c) => {
   const result = await c.env.DB.prepare(
-    'SELECT id,name,price,annual_price_cents AS annualPriceCents,monthly_limit AS monthlyLimit,max_users AS maxUsers,features FROM plans ORDER BY price,id',
+    'SELECT id,name,price,annual_price_cents AS annualPriceCents,CASE WHEN unlimited_shipments=1 THEN NULL ELSE monthly_limit END AS monthlyLimit,unlimited_shipments AS unlimitedShipments,commercially_available AS commerciallyAvailable,max_users AS maxUsers,features FROM plans WHERE commercially_available=1 ORDER BY price,id',
   ).all<{
     id: string;
     name: string;
     price: number;
     annualPriceCents: number;
-    monthlyLimit: number;
+    monthlyLimit: number | null;
+    unlimitedShipments: number;
+    commerciallyAvailable: number;
     maxUsers: number;
     features: string;
   }>();
   return c.json({
     plans: result.results.map((plan) => ({
       ...plan,
+      unlimitedShipments: plan.unlimitedShipments === 1,
+      commerciallyAvailable: plan.commerciallyAvailable === 1,
       features: JSON.parse(plan.features) as string[],
     })),
   });
@@ -770,20 +776,25 @@ app.get('/api/logos/:tenantId', async (c) => {
   return c.body(object.body);
 });
 app.get('/api/catalog/carriers', async (c) => {
-  await principal(c);
+  const current = await principal(c);
   if (c.req.query('scope') === 'configuration') {
     await authorize(c, undefined, true);
-    return c.json({ carriers: await configurableCarriers(c.env) });
+    return c.json({ carriers: await configurableCarriers(c.env, current.tenant.id) });
   }
-  return c.json({ carriers: await getCarriers(c.env) });
+  return c.json({ carriers: await getCarriers(c.env, undefined, false, current.tenant.id) });
 });
 app.get('/api/catalog', async (c) => {
-  await principal(c);
-  return c.json({ carriers: await getCarriers(c.env), ...(await agencyPage(c)) });
+  const current = await principal(c);
+  return c.json({
+    carriers: await getCarriers(c.env, undefined, false, current.tenant.id),
+    ...(await agencyPage(c, undefined, false, false, undefined, current.tenant.id)),
+  });
 });
 registerFulfillment(app);
 registerOperations(app);
 registerManualSubscriptions(app, { authorize, superadmin, body, rateLimit });
+registerTenantCatalog(app, { authorize, body, rateLimit });
+registerHistoricalCatalogPublication(app, { superadmin, body, rateLimit });
 registerLegalAcceptance(app);
 registerPrivacy(app);
 

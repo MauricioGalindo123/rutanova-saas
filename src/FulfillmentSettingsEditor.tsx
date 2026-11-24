@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { Plus, Trash2, MessageCircle, ExternalLink } from 'lucide-react';
 import { Field } from './components';
-import { buildWhatsAppUrl, type FulfillmentSettings, type Schedule } from '../shared/fulfillment';
+import {
+  buildShipmentSummary,
+  buildWhatsAppUrl,
+  type FulfillmentSettings,
+  type Schedule,
+} from '../shared/fulfillment';
 import { limaCoverage, MAX_DELIVERY_ZONES, deliveryZoneEnabled } from '../shared/delivery-coverage';
 import DeliveryCoverageEditor from './DeliveryCoverageEditor';
 
@@ -286,10 +291,18 @@ export default function FulfillmentSettingsEditor({
   );
   const patchWhatsApp = (fields: Partial<FulfillmentSettings['whatsapp']>) =>
     onChange({ ...value, whatsapp: { ...value.whatsapp, ...fields } });
-  const preview =
-    'RUTANOVA — REGISTRO DE ENVÍO\n\nEmpresa: ' +
-    tenantName +
-    '\nCódigo: RN-EJEMPLO\nCliente: Nombre del cliente\nTeléfono: Teléfono registrado\nMétodo: Agencia o Delivery propio\nFecha: Fecha elegida\nEstado: Recibido\n\nLos datos del envío han sido registrados en RutaNova.';
+  const preview = buildShipmentSummary(tenantName, {
+    reference: 'RN-EJEMPLO',
+    recipientName: 'Cliente de ejemplo',
+    phone: '999222333',
+    deliveryMethod: 'delivery',
+    department: 'LIMA',
+    province: 'LIMA',
+    district: 'MIRAFLORES',
+    deliveryAddress: 'Dirección de ejemplo 123',
+    scheduledDate: '2026-11-23',
+    status: 'recibido',
+  });
   let previewUrl = '';
   let numberError = '';
   try {

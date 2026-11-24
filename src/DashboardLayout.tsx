@@ -74,6 +74,10 @@ export default function DashboardLayout() {
         id="business-navigation"
         ref={sidebar}
         inert={mobile && !menu}
+        aria-hidden={mobile && !menu ? true : undefined}
+        role={mobile ? 'dialog' : undefined}
+        aria-modal={mobile && menu ? true : undefined}
+        tabIndex={-1}
         aria-label="Navegación del negocio"
         className={'app-sidebar ' + (menu ? 'is-open' : '')}
       >
@@ -126,10 +130,14 @@ export default function DashboardLayout() {
             <div>
               <span>Plan {subscription.name}</span>
               <strong>
-                {subscription.used} / {subscription.monthlyLimit}
+                {subscription.monthlyLimit === null
+                  ? `${subscription.used} pedidos este mes · sin límite mensual`
+                  : `${subscription.used} / ${subscription.monthlyLimit}`}
               </strong>
             </div>
-            <progress max={subscription.monthlyLimit} value={subscription.used} />
+            {subscription.monthlyLimit !== null && (
+              <progress max={subscription.monthlyLimit} value={subscription.used} />
+            )}
             <Link to="/app/suscripcion">
               Conoce tu plan <ArrowUpRight size={15} />
             </Link>
@@ -148,6 +156,7 @@ export default function DashboardLayout() {
               aria-label="Abrir menú"
               aria-expanded={menu}
               aria-controls="business-navigation"
+              aria-haspopup="dialog"
             >
               <Menu size={21} />
             </button>

@@ -10,6 +10,7 @@ import {
   advanceCatalogSync,
 } from '../server/logistics.ts';
 import { agencyPage, getCarriers } from '../server/catalog.ts';
+import { reserveDirectRequest } from '../server/direct-logistics-quota.ts';
 function fixture() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys=ON');
@@ -548,7 +549,7 @@ test('sondeo de lectura limita a tres GET y resume calidad sin persistir ni reve
   const report = await probeTrackingPeru('synthetic-private-probe-key', async (url, options) => {
     calls.push(String(url));
     assert.equal(options.headers['X-API-Key'], 'synthetic-private-probe-key');
-    assert.equal(options.redirect, 'error');
+    assert.equal(options.redirect, 'manual');
     assert.ok(!String(url).includes('synthetic-private-probe-key'));
     const u = new URL(url);
     if (u.pathname === '/v1/carriers')
@@ -651,6 +652,157 @@ test('Shalom con recojo desconocido o falso no se publica ni se interpreta activ
     const empty = { ...env, ENVIRONMENT: 'production' };
     db.exec("UPDATE agencies SET services='{}' WHERE external_provider='tracking-peru'");
     assert.equal((await getCarriers(empty, ['shalom'])).length, 0);
+  } finally {
+    db.close();
+  }
+});
+
+const productionApproval = (env, at, changes = {}) => ({
+  ...env,
+  ENVIRONMENT: 'production',
+  TRACKING_SYNC_AUTHORIZATION: JSON.stringify({
+    storageApproved: true,
+    publicDisplayApproved: true,
+    permissionReference: env.LOGISTICS_LICENSE_REFERENCE,
+    minimumIntervalHours: 168,
+    balance: {
+      id: 'synthetic-sync-budget',
+      remaining: 300,
+      checkedAt: at.toISOString(),
+      reference: 'Panel sintético: saldo confirmado exclusivamente para esta prueba',
+    },
+    ...changes,
+  }),
+});
+
+test('sin permiso y saldo fresco la sincronización productiva no crea trabajos ni consulta al proveedor', async () => {
+  const { db, env } = fixture(),
+    at = new Date('2026-11-23T12:00:00Z');
+  try {
+    const valid = productionApproval(env, at);
+    const policy = JSON.parse(valid.TRACKING_SYNC_AUTHORIZATION);
+    for (const candidate of [
+      { ...env, ENVIRONMENT: 'production' },
+      productionApproval(env, at, { storageApproved: false }),
+      productionApproval(env, at, { publicDisplayApproved: false }),
+      productionApproval(env, at, { permissionReference: 'Otra autorización sintética' }),
+      productionApproval(env, at, { balance: { ...policy.balance, remaining: 0 } }),
+      productionApproval(env, at, {
+        balance: { ...policy.balance, checkedAt: '2026-11-21T12:00:00Z' },
+      }),
+      productionApproval(env, at, {
+        balance: { ...policy.balance, reference: env.TRACKING_PERU_API_KEY },
+      }),
+    ])
+      await assert.rejects(
+        startCatalogSync(candidate, 'shalom', 'operator', at),
+        /LOGISTICS_SYNC_PERMISSION_REQUIRED/,
+      );
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM catalog_sync_runs').get().n, 0);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM tracking_direct_attempts').get().n, 0);
+  } finally {
+    db.close();
+  }
+});
+
+test('sincronización autorizada respeta intervalo semanal y conserva la última copia si pierde configuración', async () => {
+  const { db, env } = fixture(),
+    at = new Date('2026-11-23T12:00:00Z');
+  try {
+    const authorized = productionApproval(env, at),
+      calls = [];
+    const run = await startCatalogSync(authorized, 'shalom', 'operator', at);
+    assert.equal(
+      (await complete(authorized, run, provider([sample(1)], calls), at.getTime())).status,
+      'completed',
+    );
+    assert.equal(calls.length, 2);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM tracking_direct_attempts').get().n, 2);
+    const nextDay = new Date(at.getTime() + 86400000);
+    await assert.rejects(
+      startCatalogSync(productionApproval(env, nextDay), 'shalom', 'operator', nextDay),
+      /SYNC_NOT_DUE/,
+    );
+    const visible = {
+      env: { ...authorized, TRACKING_PERU_API_KEY: '' },
+      req: { query: (n) => ({ carrierId: 'shalom', browse: '1' })[n] },
+    };
+    assert.equal(
+      (await agencyPage(visible, ['shalom'])).total,
+      1,
+      'La copia con permiso mantiene disponibilidad sin depender de una llamada por visitante.',
+    );
+    const noPermission = {
+      ...visible,
+      env: { ...visible.env, LOGISTICS_CATALOG_CACHE_APPROVED: 'false' },
+    };
+    assert.equal((await agencyPage(noPermission, ['shalom'])).total, 0);
+    const nextWeek = new Date(at.getTime() + 169 * 3600000);
+    assert.equal(
+      (await startCatalogSync(productionApproval(env, nextWeek), 'shalom', 'operator', nextWeek))
+        .status,
+      'pending',
+    );
+  } finally {
+    db.close();
+  }
+});
+
+test('el presupuesto de 50 intentos se comparte entre sincronizaciones y no se reinicia por transportista', async () => {
+  const { db, env } = fixture(),
+    at = new Date('2026-11-23T12:00:00Z');
+  try {
+    const authorized = productionApproval(env, at),
+      policy = JSON.parse(authorized.TRACKING_SYNC_AUTHORIZATION);
+    for (let i = 0; i < 49; i++)
+      await reserveDirectRequest(env.DB, policy.balance, at.getTime() + i * 60000);
+    const clock = new Date(at.getTime() + 50 * 60000),
+      calls = [];
+    const runA = await startCatalogSync(authorized, 'shalom', 'operator', clock);
+    await advanceCatalogSync(authorized, runA.id, provider([], calls), clock);
+    assert.equal(calls.length, 1);
+    const later = new Date(clock.getTime() + 60000);
+    const runB = await startCatalogSync(authorized, 'marvisur', 'operator', later);
+    const result = await advanceCatalogSync(authorized, runB.id, provider([], calls), later);
+    assert.equal(result.status, 'failed');
+    assert.equal(result.error_code, 'DIRECT_BUDGET_EXHAUSTED');
+    assert.equal(calls.length, 1, 'La consulta 51 no llega al proveedor.');
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM tracking_direct_attempts').get().n, 50);
+    assert.equal(
+      db.prepare('SELECT used_requests FROM tracking_direct_budget WHERE id=1').get().used_requests,
+      50,
+    );
+  } finally {
+    db.close();
+  }
+});
+
+test('quota_exceeded del proveedor no se reintenta ni reemplaza el catálogo anterior', async () => {
+  const { db, env } = fixture(),
+    at = new Date('2026-11-23T12:00:00Z');
+  try {
+    const authorized = productionApproval(env, at),
+      run = await startCatalogSync(authorized, 'shalom', 'operator', at);
+    let calls = 0;
+    const request = async () => {
+      calls++;
+      return Response.json(
+        { error: { code: 'quota_exceeded', message: 'Detalle privado que no debe salir' } },
+        { status: 429, headers: { 'retry-after': '60' } },
+      );
+    };
+    const failed = await advanceCatalogSync(authorized, run.id, request, at);
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.error_code, 'PROVIDER_QUOTA_EXCEEDED');
+    assert.equal(failed.next_attempt_at, null);
+    await advanceCatalogSync(authorized, run.id, request, new Date(at.getTime() + 120000));
+    assert.equal(calls, 1);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM tracking_direct_attempts').get().n, 1);
+    assert.ok(!JSON.stringify(failed).includes('Detalle privado'));
+    assert.equal(
+      db.prepare("SELECT COUNT(*) n FROM agencies WHERE external_provider='tracking-peru'").get().n,
+      0,
+    );
   } finally {
     db.close();
   }

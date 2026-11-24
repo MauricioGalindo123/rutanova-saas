@@ -7,20 +7,25 @@ import { trackingPickupVisibility } from './logistics.ts';
 import { csvPublicVisibility } from './csv-catalog.ts';
 import type { Env } from './types';
 import type { AppContext } from './lib';
-export async function getCarriers(env: Env, enabled?: string[], includeInactive = false) {
+export async function getCarriers(
+  env: Env,
+  enabled?: string[],
+  includeInactive = false,
+  tenantId?: string,
+) {
   const where = [includeInactive ? '1=1' : 'active=1'];
   const values: string[] = [];
   if (env.ENVIRONMENT === 'production' && !includeInactive)
     where.push(
       'EXISTS(SELECT 1 FROM agencies a WHERE a.carrier_id=carriers.id AND a.active=1 AND a.is_demo=0 AND ' +
-        csvPublicVisibility(env).sql +
+        csvPublicVisibility(env, tenantId).sql +
         ' AND ' +
         trackingPickupVisibility +
         " AND (a.external_provider IS NULL OR a.external_provider<>'tracking-peru-direct')" +
         ')',
     );
   if (env.ENVIRONMENT === 'production' && !includeInactive)
-    values.push(...csvPublicVisibility(env).values);
+    values.push(...csvPublicVisibility(env, tenantId).values);
   if (enabled) {
     where.push('id IN (SELECT value FROM json_each(?))');
     values.push(JSON.stringify(enabled));
@@ -33,18 +38,20 @@ export async function getCarriers(env: Env, enabled?: string[], includeInactive 
   return rows.results.map((row) => ({ ...row, active: Boolean(row.active) }));
 }
 /** Configuration must remain available even while the publishable catalog is empty/quarantined. */
-export async function configurableCarriers(env: Env) {
+export async function configurableCarriers(env: Env, tenantId?: string) {
   const all = await env.DB.prepare(
     'SELECT id,name,active FROM carriers WHERE active=1 ORDER BY name,id',
   ).all<{ id: string; name: string; active: number }>();
-  const publishable = new Set((await getCarriers(env)).map((carrier) => carrier.id));
+  const publishable = new Set(
+    (await getCarriers(env, undefined, false, tenantId)).map((carrier) => carrier.id),
+  );
   return all.results.map((row) => ({
     ...row,
     active: Boolean(row.active),
     selectable: publishable.has(row.id),
     unavailableReason: publishable.has(row.id)
       ? null
-      : 'Sin agencias verificadas y autorizadas para publicar. Puedes guardar tu preferencia; el formulario sólo ofrecerá destinos disponibles.',
+      : 'No hay destinos publicables para tu negocio. Puedes aportar un catálogo propio con permiso de uso o conservar esta preferencia mientras se autoriza el catálogo general.',
   }));
 }
 function searchable(column: string): string {
@@ -69,6 +76,7 @@ export async function agencyPage(
   includeInactive = false,
   facets = false,
   proximity?: Coordinates,
+  tenantId?: string,
 ) {
   if (proximity && !validCoordinates(proximity.latitude, proximity.longitude))
     proximityFailure(422, 'La ubicación no es válida.', 'GEO_COORDINATES_INVALID');
@@ -80,11 +88,11 @@ export async function agencyPage(
   const page = Math.floor(Math.max(1, Math.min(100000, Number(c.req.query('page')) || 1)));
   const pageSize = Math.floor(Math.max(1, Math.min(100, Number(c.req.query('pageSize')) || 50)));
   const browse = facets && c.req.query('browse') === '1';
-  const clauses = [includeInactive ? '1=1' : 'a.active=1 AND c.active=1'];
+  const clauses = [includeInactive ? 'a.catalog_tenant_id IS NULL' : 'a.active=1 AND c.active=1'];
   if (c.env.ENVIRONMENT === 'production' && !includeInactive) clauses.push('a.is_demo=0');
   const values: string[] = [];
   if (!includeInactive) {
-    const visible = csvPublicVisibility(c.env);
+    const visible = csvPublicVisibility(c.env, tenantId);
     clauses.push(
       visible.sql,
       trackingPickupVisibility,
@@ -216,12 +224,17 @@ export async function agencyPage(
       : {}),
   };
 }
-export async function initialCatalog(env: Env, enabled?: string[], includeInactive = false) {
-  const carriers = await getCarriers(env, enabled, includeInactive);
+export async function initialCatalog(
+  env: Env,
+  enabled?: string[],
+  includeInactive = false,
+  tenantId?: string,
+) {
+  const carriers = await getCarriers(env, enabled, includeInactive, tenantId);
   const where = includeInactive
-    ? '1=1'
+    ? 'a.catalog_tenant_id IS NULL'
     : 'a.active=1 AND c.active=1' + (env.ENVIRONMENT === 'production' ? ' AND a.is_demo=0' : '');
-  const visible = csvPublicVisibility(env);
+  const visible = csvPublicVisibility(env, tenantId);
   const visibilityClause = includeInactive
     ? ''
     : ' AND ' +

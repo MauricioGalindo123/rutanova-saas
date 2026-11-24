@@ -14,7 +14,7 @@ interface PlatformTenant {
   active: number;
   plan: string;
   used: number;
-  monthlyLimit: number;
+  monthlyLimit: number | null;
   userCount: number;
   subscriptionActive: number;
 }
@@ -23,7 +23,9 @@ interface Plan {
   name: string;
   price: number;
   annualPriceCents: number | null;
-  monthlyLimit: number;
+  monthlyLimit: number | null;
+  unlimitedShipments: boolean;
+  commerciallyAvailable: boolean;
   maxUsers: number;
   features: string[];
 }
@@ -137,7 +139,7 @@ export default function AdminPage() {
         name: fields.name,
         price: Number(fields.price),
         annualPriceCents: Math.round(Number(fields.annualPrice) * 100),
-        monthlyLimit: Number(fields.monthlyLimit),
+        ...(modal.monthlyLimit === null ? {} : { monthlyLimit: Number(fields.monthlyLimit) }),
         maxUsers: Number(fields.maxUsers),
       });
     if (ok) setModal(null);
@@ -207,7 +209,9 @@ export default function AdminPage() {
                             <small className="cell-sub">{t.slug}</small>
                           </td>
                           <td>
-                            {t.used} / {t.monthlyLimit}
+                            {t.monthlyLimit === null
+                              ? `${t.used} · Ilimitado`
+                              : `${t.used} / ${t.monthlyLimit}`}
                           </td>
                           <td>{t.userCount}</td>
                           <td>
@@ -222,11 +226,15 @@ export default function AdminPage() {
                                 })
                               }
                             >
-                              {overview.data!.plans.map((p) => (
-                                <option value={p.id} key={p.id}>
-                                  {p.name}
-                                </option>
-                              ))}
+                              {overview
+                                .data!.plans.filter(
+                                  (p) => p.commerciallyAvailable || p.id === t.plan,
+                                )
+                                .map((p) => (
+                                  <option value={p.id} key={p.id}>
+                                    {p.name}
+                                  </option>
+                                ))}
                             </select>
                           </td>
                           <td>
@@ -259,7 +267,10 @@ export default function AdminPage() {
                 <div className="plans-grid">
                   {overview.data.plans.map((p) => (
                     <article className="plan" key={p.id}>
-                      <h3>{p.name}</h3>
+                      <h3>
+                        {p.name}
+                        {!p.commerciallyAvailable && ' · Histórico'}
+                      </h3>
                       <div className="plan-price">
                         <small>S/</small>
                         {billingCycle === 'annual'
@@ -270,7 +281,10 @@ export default function AdminPage() {
                         <span>{billingCycle === 'annual' ? '/ año' : '/ mes'}</span>
                       </div>
                       <p>
-                        {p.monthlyLimit} registros mensuales · {p.maxUsers} usuarios
+                        {p.monthlyLimit === null
+                          ? 'Pedidos ilimitados'
+                          : `${p.monthlyLimit} pedidos válidos al mes`}{' '}
+                        · {p.maxUsers} usuarios
                       </p>
                       <p className="muted">
                         Capacidades: {p.features.join(', ') || 'Gestión básica'}
@@ -504,8 +518,10 @@ export default function AdminPage() {
                       type="number"
                       min={1}
                       max={1000000}
-                      required
-                      defaultValue={modal.monthlyLimit}
+                      required={modal.monthlyLimit !== null}
+                      disabled={modal.monthlyLimit === null}
+                      placeholder={modal.monthlyLimit === null ? 'Pedidos ilimitados' : undefined}
+                      defaultValue={modal.monthlyLimit ?? ''}
                     />
                   </Field>
                 </div>

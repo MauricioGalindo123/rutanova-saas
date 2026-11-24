@@ -3,7 +3,9 @@ export interface CommercialPlan {
   name: string;
   price: number;
   annualPriceCents?: number | null;
-  monthlyLimit: number;
+  monthlyLimit: number | null;
+  unlimitedShipments?: boolean;
+  commerciallyAvailable?: boolean;
   maxUsers: number;
   features: string[];
 }
@@ -15,7 +17,9 @@ const featureNames: Record<string, string> = {
 };
 export function planFeatures(plan: CommercialPlan): string[] {
   return [
-    plan.monthlyLimit + ' registros por mes',
+    plan.monthlyLimit === null || plan.unlimitedShipments
+      ? 'Pedidos ilimitados'
+      : plan.monthlyLimit + ' pedidos válidos por mes',
     plan.maxUsers === 1 ? '1 usuario' : 'Hasta ' + plan.maxUsers + ' usuarios',
     'Formulario personalizado',
     'Gestión de estados',

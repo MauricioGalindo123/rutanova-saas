@@ -1,5 +1,6 @@
-// Owner-approved commercial scope, 2026-11-21. Operator identity remains runtime-only.
-export const APPROVED_LEGAL_VERSION = '2026-11-21-commercial-v1';
+// Owner-approved changes to plans, optional preferences and business catalogues, 2026-11-23.
+// Publication and effective date require separate authorization. Identity remains runtime-only.
+export const APPROVED_LEGAL_VERSION = '2026-11-23-commercial-v2';
 export const APPROVED_LEGAL_DOCUMENTS = [
   {
     id: 'privacidad',
@@ -31,6 +32,12 @@ También se generan identificadores, versiones aceptadas, marcas de tiempo, sesi
 Los datos de cuentas se utilizan para crear y administrar el acceso, verificar el correo, recuperar contraseñas, asignar permisos e identificar al negocio. Los datos de la relación comercial permiten gestionar el plan, las solicitudes de contratación o renovación, la revisión manual de pagos y los períodos habilitados; los pilotos gratuitos, cuando existan, se gestionan separadamente. El soporte utiliza los datos necesarios para atender la consulta y conservar la evidencia de su atención. Los controles de seguridad sirven para prevenir abuso, investigar incidentes y proteger el aislamiento entre empresas. Los registros de aceptación sirven para acreditar los actos que efectivamente se registraron, con las limitaciones indicadas en TERMINOS.md.
 
 Por cuenta del negocio, los datos de pedidos permiten recibir, organizar y actualizar solicitudes, coordinar destinos y fechas, generar resúmenes y herramientas internas y preparar exportaciones autorizadas. Un registro no genera una guía oficial ni confirma transporte, pago o entrega. Las tarifas internas de delivery no se muestran al comprador; el costo se comunica posteriormente por el negocio.
+
+Si lo eliges expresamente, RutaNova puede recordar para ese negocio tu nombre, teléfono y las últimas preferencias de delivery, Shalom y Marvisur por separado. Para delivery conserva dirección y referencia; para agencias conserva el identificador del destino, cuya disponibilidad se revisa antes de sugerirlo. No incluye DNI ni otros documentos, notas administrativas o una fecha de pedido anterior. Puedes revisar y cambiar cada sugerencia antes de registrar una solicitud.
+
+El reconocimiento utiliza una cookie propia de seguridad, limitada al formulario de ese negocio y al dispositivo, con duración máxima de 30 días. No se habilita por defecto y no debes activarlo en equipos compartidos. Conocer el teléfono no permite recuperar datos: también se requiere el permiso del dispositivo. No existe verificación por SMS ni envío automático por WhatsApp. Desde otro dispositivo se completan los datos nuevamente. El permiso no se comparte entre empresas. La cookie es HttpOnly, Secure y SameSite Strict; no se almacenan datos personales en localStorage. La base conserva huellas del permiso y del teléfono y las preferencias necesarias, que siguen siendo datos personales protegidos por los permisos del sistema.
+
+«Olvidar datos guardados» revoca el permiso y elimina el perfil asociado; los pedidos anteriores y la auditoría siguen sujetos a sus finalidades y reglas propias. Los perfiles vencidos dejan de poder recuperarse. Su eliminación física se realiza con el mantenimiento autorizado o mediante una purga administrativa acotada; mientras no se ejecute, no se afirma que exista una eliminación automática inmediata. El cron permanece desactivado.
 
 Estas finalidades no incluyen una autorización general para publicidad, venta de bases, entrenamiento de modelos o usos ajenos al servicio. La base que legitime cada tratamiento y los consentimientos específicos que correspondan deben revisarse antes de utilizar datos reales. La aceptación conjunta de condiciones del flujo actual no debe presentarse como consentimiento para finalidades adicionales.
 
@@ -128,10 +135,11 @@ Los planes de referencia son:
 | Plan | Precio mensual | Precio anual | Registros mensuales | Usuarios |
 | --- | --- | --- | --- | --- |
 | Gratis | S/ 0 | S/ 0 | 30 | 1 administrador |
-| Pro | S/ 45 | S/ 465 | 500 | 1 administrador |
-| Empresa | S/ 79 | S/ 790 | 3000 | Hasta 10 usuarios |
+| Pro | S/ 45 | S/ 465 | Sin límite comercial mensual | Hasta 10 usuarios, sujetos a permisos |
 
-El precio anual corresponde al ciclo de doce meses, no a una cuota mensual. Sus límites de registros continúan siendo mensuales y no se convierten en una bolsa anual. Las demás funciones y permisos corresponden al plan presentado al negocio.
+El precio anual corresponde a doce meses. El cupo de Gratis se aplica cada mes y no constituye una bolsa anual. Pro no tiene un tope comercial mensual de pedidos; conserva los controles de seguridad, frecuencia de solicitudes y prevención del abuso. Empresa deja de ofrecerse para nuevas contrataciones. Las suscripciones, períodos y condiciones previamente contratados se conservan conforme a sus registros y condiciones aplicables. El acceso interno del propietario no constituye una oferta al público. Las demás funciones y permisos corresponden al plan presentado al negocio.
+
+Un pedido válido consume un cupo de Gratis cuando se registra correctamente. Los reintentos técnicos identificados como la misma solicitud y la edición de un pedido existente no consumen otro cupo. Un formulario sin enviar no es un pedido registrado ni se guarda como borrador en el servidor. Anular o eliminar posteriormente un pedido válido no devuelve automáticamente el cupo y no debe emplearse para eludir los límites del plan.
 
 Antes del pago deben confirmarse el plan, ciclo, importe total, fechas aplicables e instrucciones del operador. Los pagos se coordinan mediante Yape, Plin o transferencia conforme a esas instrucciones y se verifican manualmente. RutaNova no realiza un cargo automático desde la plataforma. Reportar un método, referencia o importe no prueba por sí solo que el dinero haya sido recibido ni activa el plan.
 
@@ -146,6 +154,8 @@ Debe utilizarse un correo propio verificable, mantener protegidas las credencial
 El negocio decide la información de sus pedidos y da instrucciones autorizadas dentro del servicio. RutaNova gestiona separadamente sus tratamientos propios de cuentas, soporte y seguridad. El aviso PRIVACIDAD.md describe datos y finalidades; TRATAMIENTO.md delimita el encargo, la confidencialidad y los procedimientos pendientes. La disponibilidad de un panel administrativo no concede autorización para usos ajenos al servicio.
 
 ## 5. Solicitudes, transportistas y delivery propio
+
+La importación técnica de un directorio no acredita que sus oficinas estén operativas ni concede derechos de redistribución. Los registros inconsistentes o sin datos esenciales no se ofrecen como destinos confirmados. El negocio puede aportar un catálogo para su propio formulario si declara y documenta que puede almacenarlo y mostrarlo con ese fin; debe mantener su exactitud y comunicar su revocación o vencimiento. La plataforma conserva la procedencia y los permisos declarados, sin presentarlos como una verificación física oficial.
 
 RutaNova **no es una transportista y no genera guías oficiales**. Una solicitud registrada no acredita despacho, recojo, disponibilidad de una agencia o entrega. Shalom y Expreso Marvisur son modalidades o referencias a transportistas según el catálogo y la configuración autorizados; su aparición no implica una relación de representación, certificación del catálogo ni permiso comercial inventado. Las condiciones del transporte y la entrega que el negocio coordine deben confirmarse con quien corresponda.
 
@@ -201,6 +211,10 @@ RutaNova puede actuar como responsable de tratamientos propios de cuentas, segur
 El presente borrador no identifica al negocio con datos inventados ni certifica sus permisos. El RUC opcional en el producto no sustituye la identificación y representación necesarias para formalizar el acuerdo que corresponda.
 
 ## 2. Datos, operaciones e instrucciones permitidas
+
+El negocio que habilite las preferencias de clientes frecuentes debe informar de su finalidad y ofrecer la opción voluntaria de recordarlas. RutaNova limita la recuperación a ese negocio y dispositivo, permite su revocación y conserva separadamente las preferencias de delivery, Shalom y Marvisur. No incluye documentos de identidad. El permiso tiene una duración máxima de 30 días; los perfiles vencidos dejan de recuperarse y su eliminación física requiere el mantenimiento autorizado o una purga administrativa acotada. La purga de perfiles vencidos no elimina los pedidos ni sus evidencias. La exportación de pedidos mantiene los permisos y la auditoría existentes; no añade una descarga pública de perfiles.
+
+El negocio puede aportar un catálogo para su propio formulario si declara y documenta que tiene permiso para almacenarlo y mostrarlo con ese fin. Debe mantener su exactitud y comunicar la revocación o el vencimiento de ese permiso. La importación no acredita operación actual ni derechos de redistribución de terceros; los registros inconsistentes o sin datos esenciales no se ofrecen como destinos confirmados. El origen y las autorizaciones declaradas se conservan sin presentarlos como una verificación física oficial.
 
 El encargo comprende, en la medida necesaria y habilitada, recepción y validación de solicitudes, almacenamiento por empresa, consulta, organización de estados, actualización autorizada, preparación de resúmenes, etiquetas PDF/QR y exportaciones y atención asistida de derechos o supresiones que procedan. Los datos y condiciones de obligatoriedad se detallan en PRIVACIDAD.md, sección 2; no deben recogerse datos sensibles o ajenos a esa coordinación.
 

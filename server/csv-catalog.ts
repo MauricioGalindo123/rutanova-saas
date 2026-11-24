@@ -3,6 +3,7 @@ import { analyzeCatalogWorkbook } from '../shared/catalog-workbook.ts';
 import type { WorkbookAgency } from '../shared/catalog-workbook.ts';
 import type { Env } from './types.ts';
 import { limaNow, validDate } from '../shared/fulfillment.ts';
+import { findUbigeoByNames } from '../shared/peru-ubigeo.ts';
 import {
   analyzeCatalogCsv,
   CatalogCsvError,
@@ -27,7 +28,10 @@ import {
 } from './production-workbook.ts';
 import type { ProductionWorkbookEnvironment } from './production-workbook.ts';
 
-type CsvEnv = Pick<Env, 'DB' | 'CSV_CATALOG_LICENSES'> &
+type CsvEnv = Pick<
+  Env,
+  'DB' | 'CSV_CATALOG_LICENSES' | 'LOGISTICS_CATALOG_CACHE_APPROVED' | 'LOGISTICS_LICENSE_REFERENCE'
+> &
   StagingWorkbookEnvironment &
   ProductionWorkbookEnvironment;
 interface Grant {
@@ -67,19 +71,58 @@ export function csvLicenseGrants(env: Pick<Env, 'CSV_CATALOG_LICENSES'>, today =
 }
 // Applied both to public lists and to direct submission validation, including revoked grants.
 export function csvPublicVisibility(
-  env: Pick<Env, 'CSV_CATALOG_LICENSES'> & StagingWorkbookEnvironment,
+  env: Pick<
+    Env,
+    'CSV_CATALOG_LICENSES' | 'LOGISTICS_CATALOG_CACHE_APPROVED' | 'LOGISTICS_LICENSE_REFERENCE'
+  > &
+    StagingWorkbookEnvironment,
+  tenantId?: string,
 ) {
   const grants = Object.entries(csvLicenseGrants(env)).map(([carrier, grant]) => ({
     carrier,
     reference: grant.reference,
   }));
   const staging = stagingWorkbookVisibility(env);
+  const trackingPermission =
+    env.LOGISTICS_CATALOG_CACHE_APPROVED === 'true' &&
+    Boolean(env.LOGISTICS_LICENSE_REFERENCE?.trim());
+  const trackingSql =
+    env.ENVIRONMENT !== 'production'
+      ? '1=1'
+      : "(a.external_provider IS NULL OR a.external_provider<>'tracking-peru'" +
+        (trackingPermission ? ' OR a.license_reference=?)' : ')');
+  const matchingGrant =
+    "EXISTS(SELECT 1 FROM json_each(?) g WHERE json_extract(g.value,'$.carrier')=a.carrier_id AND json_extract(g.value,'$.reference')=a.license_reference)";
+  const historical =
+    "(a.external_provider='manual-csv' AND json_extract(a.source_metadata,'$.productionHistory.sha256')='" +
+    PRODUCTION_WORKBOOK_SHA256 +
+    "' AND json_extract(a.source_metadata,'$.productionHistory.publicDisplayApproved')=1 AND json_extract(a.source_metadata,'$.productionHistory.structuralCandidate')=1 AND a.source_published=1 AND a.destination_suggested=1 AND a.requires_review=0 AND json_extract(a.services,'$.pickup')=1 AND a.catalog_verification<>'descartada' AND a.operational_status<>'cerrada' AND a.department<>'' AND a.province<>'' AND length(a.address)>=5 AND " +
+    matchingGrant +
+    ')';
   return {
     sql:
-      "(a.external_provider IS NULL OR a.external_provider<>'manual-csv' OR (a.catalog_verification='verificada' AND a.operational_status='activa' AND (a.source_metadata='{}' OR (a.source_published=1 AND a.destination_suggested=1 AND a.requires_review=0)) AND json_extract(a.services,'$.pickup')=1 AND a.department<>'' AND a.province<>'' AND length(a.address)>=5 AND a.consulted_at>=date('now','-5 hours','-90 days') AND (a.is_demo=1 OR EXISTS(SELECT 1 FROM json_each(?) g WHERE json_extract(g.value,'$.carrier')=a.carrier_id AND json_extract(g.value,'$.reference')=a.license_reference))) OR " +
+      '((a.catalog_tenant_id IS NULL AND ' +
+      trackingSql +
+      " AND (a.external_provider IS NULL OR a.external_provider<>'manual-csv' OR (a.catalog_verification='verificada' AND a.operational_status='activa' AND (a.source_metadata='{}' OR (a.source_published=1 AND a.destination_suggested=1 AND a.requires_review=0)) AND json_extract(a.services,'$.pickup')=1 AND a.department<>'' AND a.province<>'' AND length(a.address)>=5 AND a.consulted_at>=date('now','-5 hours','-90 days') AND (a.is_demo=1 OR " +
+      matchingGrant +
+      ')) OR ' +
+      historical +
+      ' OR ' +
       staging.sql +
+      '))' +
+      (tenantId
+        ? " OR (a.catalog_tenant_id=? AND a.external_provider='tenant-csv' AND json_extract(a.source_metadata,'$.structuralCandidate')=1 AND a.catalog_verification<>'descartada' AND a.operational_status='activa' AND json_extract(a.services,'$.pickup')=1 AND a.department<>'' AND a.province<>'' AND a.district<>'' AND length(a.address)>=5 AND a.consulted_at>=date('now','-5 hours','-90 days') AND EXISTS(SELECT 1 FROM tenant_catalog_grants tg WHERE tg.id=a.tenant_catalog_grant_id AND tg.tenant_id=a.catalog_tenant_id AND tg.active=1 AND tg.storage_approved=1 AND tg.public_display_approved=1 AND (tg.expires_on IS NULL OR tg.expires_on>=date('now','-5 hours'))))"
+        : '') +
       ')',
-    values: [JSON.stringify(grants), ...staging.values],
+    values: [
+      ...(env.ENVIRONMENT === 'production' && trackingPermission
+        ? [env.LOGISTICS_LICENSE_REFERENCE!.trim()]
+        : []),
+      JSON.stringify(grants),
+      JSON.stringify(grants),
+      ...staging.values,
+      ...(tenantId ? [tenantId] : []),
+    ],
   };
 }
 async function digest(value: string) {
@@ -94,7 +137,7 @@ export async function csvCatalogStatus(env: CsvEnv) {
     revision: number;
   }>();
   const runs = await env.DB.prepare(
-    'SELECT id,is_demo AS isDemo,record_count AS records,active_count AS active,revision,created_at AS createdAt FROM catalog_csv_imports ORDER BY revision DESC LIMIT 10',
+    'SELECT id,is_demo AS isDemo,record_count AS records,active_count AS active,revision,created_at AS createdAt FROM catalog_csv_imports WHERE tenant_id IS NULL ORDER BY revision DESC LIMIT 10',
   ).all();
   return {
     revision: state?.revision || 0,
@@ -103,7 +146,15 @@ export async function csvCatalogStatus(env: CsvEnv) {
     trackingPeruRequired: false,
   };
 }
-function eligible(row: CsvAgency & Partial<WorkbookAgency>, today: string) {
+function eligible(
+  row: CsvAgency & {
+    sourceMetadata?: unknown;
+    sourcePublished?: number | null;
+    destinationSuggested?: number | null;
+    requiresReview?: number | null;
+  },
+  today: string,
+) {
   return (
     (!row.sourceMetadata ||
       (row.sourcePublished === 1 && row.destinationSuggested === 1 && row.requiresReview === 0)) &&
@@ -131,6 +182,78 @@ export interface CsvImportOptions {
   confirm?: boolean;
   revision?: number;
   expectedDigest?: string;
+}
+export interface TenantCatalogAuthorization {
+  tenantId: string;
+  permissionReference: string;
+  storageApproved: true;
+  publicDisplayApproved: true;
+  expiresOn?: string;
+}
+export function tenantCatalogCandidate(row: CsvAgency, today = limaNow().date) {
+  return (
+    row.verificationStatus !== 'descartada' &&
+    row.operationalStatus === 'activa' &&
+    row.services.pickup === true &&
+    row.address.length >= 5 &&
+    Boolean(findUbigeoByNames(row)) &&
+    Date.parse(today) - Date.parse(row.consultedAt) <= 90 * 86400000
+  );
+}
+export async function assertTenantCatalogActor(
+  env: Pick<Env, 'DB'>,
+  actorId: string,
+  tenantId: string,
+) {
+  const actor = await env.DB.prepare(
+    "SELECT m.id FROM memberships m JOIN user u ON u.id=m.user_id JOIN tenants t ON t.id=m.tenant_id WHERE m.user_id=? AND m.tenant_id=? AND m.role='admin' AND m.active=1 AND u.email_verified=1 AND t.active=1",
+  )
+    .bind(actorId, tenantId)
+    .first();
+  if (!actor)
+    throw new CatalogCsvError(
+      'TENANT_CATALOG_FORBIDDEN',
+      'Sólo el administrador verificado de este negocio puede gestionar su catálogo.',
+    );
+}
+export async function importTenantCatalogCsv(
+  env: CsvEnv,
+  actorId: string,
+  options: Omit<CsvImportOptions, 'isDemo'>,
+  authorization: TenantCatalogAuthorization,
+) {
+  if (
+    !authorization ||
+    authorization.storageApproved !== true ||
+    authorization.publicDisplayApproved !== true ||
+    typeof authorization.permissionReference !== 'string' ||
+    authorization.permissionReference.trim().length < 10 ||
+    authorization.permissionReference.length > 500 ||
+    (authorization.expiresOn !== undefined &&
+      (!validDate(authorization.expiresOn) || authorization.expiresOn < limaNow().date))
+  )
+    throw new CatalogCsvError(
+      'TENANT_CATALOG_PERMISSION_REQUIRED',
+      'Declara el permiso para almacenar y mostrar este catálogo, con su referencia y vigencia.',
+    );
+  await assertTenantCatalogActor(env, actorId, authorization.tenantId);
+  return importNormalizedCatalog(
+    env,
+    actorId,
+    {
+      csv: options.csv,
+      isDemo: false,
+      dryRun: options.dryRun,
+      confirm: options.confirm,
+      revision: options.revision,
+      expectedDigest: options.expectedDigest,
+      tenantScope: {
+        ...authorization,
+        permissionReference: authorization.permissionReference.trim(),
+      },
+    },
+    analyzeCatalogCsv(options.csv, limaNow().date),
+  );
 }
 export async function importCatalogCsv(env: CsvEnv, actorId: string, options: CsvImportOptions) {
   // Project the CSV contract: runtime extra properties must never enable the XLSX-only gate.
@@ -239,27 +362,38 @@ async function importNormalizedCatalog(
     quarantine?: boolean;
     stagingTest?: boolean;
     productionHistory?: boolean;
+    tenantScope?: TenantCatalogAuthorization;
   },
   analysis: ImportAnalysis,
 ) {
   const today = limaNow().date,
     now = new Date().toISOString();
   const grants = csvLicenseGrants(env, today);
+  const tenantScope = options.tenantScope;
+  const provider = tenantScope ? 'tenant-csv' : 'manual-csv';
   const licenseContext = options.isDemo
     ? 'synthetic'
-    : options.productionHistory
-      ? 'PRODUCTION-HISTORICAL-QUARANTINE-NO-LICENSE'
-      : options.quarantine
-        ? 'LOCAL-QUARANTINE-NO-LICENSE'
-        : options.stagingTest
-          ? 'PRIVATE-STAGING-TEST-NO-LICENSE'
-          : CSV_CARRIERS.filter((carrier) =>
-              analysis.records.some((row) => row.carrierId === carrier),
-            ).map((carrier) => [
-              carrier,
-              grants[carrier]?.reference || null,
-              grants[carrier]?.expiresOn || null,
-            ]);
+    : tenantScope
+      ? {
+          tenantId: tenantScope.tenantId,
+          permissionReference: tenantScope.permissionReference,
+          storage: true,
+          publicDisplay: true,
+          expiresOn: tenantScope.expiresOn || null,
+        }
+      : options.productionHistory
+        ? 'PRODUCTION-HISTORICAL-QUARANTINE-NO-LICENSE'
+        : options.quarantine
+          ? 'LOCAL-QUARANTINE-NO-LICENSE'
+          : options.stagingTest
+            ? 'PRIVATE-STAGING-TEST-NO-LICENSE'
+            : CSV_CARRIERS.filter((carrier) =>
+                analysis.records.some((row) => row.carrierId === carrier),
+              ).map((carrier) => [
+                carrier,
+                grants[carrier]?.reference || null,
+                grants[carrier]?.expiresOn || null,
+              ]);
   const hash = await digest(
     JSON.stringify({
       csv: options.csv,
@@ -283,12 +417,19 @@ async function importNormalizedCatalog(
           'El modo DEMO exige nombres DEMO y fuentes example.test o example.invalid.',
           row.row,
         );
-    } else if (!grants[row.carrierId] || !officialHosts[row.carrierId].includes(host))
+    } else if (
+      !tenantScope &&
+      (!grants[row.carrierId] || !officialHosts[row.carrierId].includes(host))
+    )
       missing.add(row.carrierId);
   }
-  const state = await env.DB.prepare('SELECT revision FROM catalog_csv_state WHERE id=1').first<{
-    revision: number;
-  }>();
+  const state = tenantScope
+    ? (await env.DB.prepare('SELECT revision FROM tenant_catalog_state WHERE tenant_id=?')
+        .bind(tenantScope.tenantId)
+        .first<{ revision: number }>()) || { revision: 0 }
+    : await env.DB.prepare('SELECT revision FROM catalog_csv_state WHERE id=1').first<{
+        revision: number;
+      }>();
   if (!state)
     throw new CatalogCsvError(
       'CSV_MIGRATION_REQUIRED',
@@ -299,7 +440,16 @@ async function importNormalizedCatalog(
       const row = source as CsvAgency & Partial<WorkbookAgency>;
       return {
         ...row,
-        id: 'csv-' + (await digest(row.carrierId + '\0' + row.externalId)).slice(0, 40),
+        id:
+          (tenantScope ? 'tcsv-' : 'csv-') +
+          (
+            await digest(
+              (tenantScope ? tenantScope.tenantId + '\0' : '') +
+                row.carrierId +
+                '\0' +
+                row.externalId,
+            )
+          ).slice(0, 40),
         locationId:
           'loc-' +
           (await digest(row.department + '\0' + row.province + '\0' + row.district)).slice(0, 24),
@@ -307,10 +457,19 @@ async function importNormalizedCatalog(
           !options.quarantine &&
             (options.stagingTest
               ? stagingWorkbookCandidate(row as WorkbookAgency)
-              : eligible(row, today)),
+              : tenantScope
+                ? tenantCatalogCandidate(row, today)
+                : eligible(row, today)),
         ),
-        sourceMetadata:
-          options.productionHistory && row.sourceMetadata
+        sourceMetadata: tenantScope
+          ? {
+              tenantSupplied: true,
+              verificationClaim: row.verificationStatus,
+              operationalClaim: row.operationalStatus,
+              physicalVerificationByRutaNova: false,
+              structuralCandidate: tenantCatalogCandidate(row, today),
+            }
+          : options.productionHistory && row.sourceMetadata
             ? productionWorkbookMetadata(row as WorkbookAgency)
             : options.stagingTest && row.sourceMetadata
               ? stagingWorkbookMetadata(row.sourceMetadata)
@@ -319,27 +478,33 @@ async function importNormalizedCatalog(
         destinationSuggested: row.destinationSuggested ?? null,
         requiresReview: row.requiresReview ?? null,
         verificationStatus:
-          options.quarantine || options.stagingTest
-            ? ('pendiente' as const)
-            : row.verificationStatus,
+          tenantScope && row.verificationStatus === 'descartada'
+            ? ('descartada' as const)
+            : options.quarantine || options.stagingTest || tenantScope
+              ? ('pendiente' as const)
+              : row.verificationStatus,
         operationalStatus:
           options.stagingTest || options.productionHistory
             ? ('desconocido' as const)
             : row.operationalStatus,
         isDemo: Number(options.isDemo),
-        licenseReference: options.isDemo
-          ? 'SYNTHETIC-TEST-ONLY'
-          : options.quarantine || options.stagingTest
-            ? null
-            : grants[row.carrierId]?.reference || '',
+        licenseReference: tenantScope
+          ? tenantScope.permissionReference
+          : options.isDemo
+            ? 'SYNTHETIC-TEST-ONLY'
+            : options.quarantine || options.stagingTest
+              ? null
+              : grants[row.carrierId]?.reference || '',
       };
     }),
   );
   const carriers = [...new Set(payload.map((row) => row.carrierId))];
   const existing = await env.DB.prepare(
-    'SELECT id,carrier_id AS carrierId,name,address,external_provider AS externalProvider,external_id AS externalId,department,province,district,locality,source_url AS sourceUrl,consulted_at AS consultedAt,catalog_verification AS verificationStatus,operational_status AS operationalStatus,active,latitude,longitude,agency_reference AS reference,identifier_origin AS identifierOrigin,service_type AS serviceType,csv_notes AS notes,license_reference AS licenseReference,is_demo AS isDemo,services,source_metadata AS sourceMetadata,source_published AS sourcePublished,destination_suggested AS destinationSuggested,requires_review AS requiresReview FROM agencies WHERE carrier_id IN (SELECT value FROM json_each(?)) LIMIT 10001',
+    'SELECT id,carrier_id AS carrierId,name,address,external_provider AS externalProvider,external_id AS externalId,department,province,district,locality,source_url AS sourceUrl,consulted_at AS consultedAt,catalog_verification AS verificationStatus,operational_status AS operationalStatus,active,latitude,longitude,agency_reference AS reference,identifier_origin AS identifierOrigin,service_type AS serviceType,csv_notes AS notes,license_reference AS licenseReference,is_demo AS isDemo,services,source_metadata AS sourceMetadata,source_published AS sourcePublished,destination_suggested AS destinationSuggested,requires_review AS requiresReview FROM agencies WHERE carrier_id IN (SELECT value FROM json_each(?)) AND ' +
+      (tenantScope ? 'catalog_tenant_id=?' : 'catalog_tenant_id IS NULL') +
+      ' LIMIT 10001',
   )
-    .bind(JSON.stringify(carriers))
+    .bind(JSON.stringify(carriers), ...(tenantScope ? [tenantScope.tenantId] : []))
     .all<Existing>();
   if (existing.results.length > 10000)
     throw new CatalogCsvError(
@@ -357,6 +522,7 @@ async function importNormalizedCatalog(
     const previous = byId.get(row.id);
     // Legacy CSV updates cannot erase source exclusions/review flags on workbook-managed IDs.
     if (
+      !tenantScope &&
       previous &&
       !row.sourceMetadata &&
       previous.sourceMetadata &&
@@ -371,7 +537,7 @@ async function importNormalizedCatalog(
     if (
       previous &&
       (previous.carrierId !== row.carrierId ||
-        previous.externalProvider !== 'manual-csv' ||
+        previous.externalProvider !== provider ||
         previous.externalId !== row.externalId)
     )
       throw new CatalogCsvError(
@@ -429,9 +595,20 @@ async function importNormalizedCatalog(
   }
   const incoming = new Set(payload.map((row) => row.id));
   changes.absentKept = existing.results.filter(
-    (row) => row.externalProvider === 'manual-csv' && !incoming.has(row.id),
+    (row) => row.externalProvider === provider && !incoming.has(row.id),
   ).length;
-  const issues = [...analysis.issues];
+  const issues = analysis.issues.filter(
+    (issue) => !tenantScope || issue.code !== 'VERIFICATION_PENDING',
+  );
+  if (tenantScope)
+    for (const row of payload)
+      if (!row.active)
+        issues.push({
+          row: row.row,
+          code: 'TENANT_SOURCE_NOT_SELECTABLE',
+          message:
+            'Se conserva sin publicar: requiere ubicación oficial completa, dirección, recojo afirmado, estado activo y una consulta vigente; no se exige una visita física.',
+        });
   for (const row of payload)
     if (Date.parse(today) - Date.parse(row.consultedAt) > 90 * 86400000)
       issues.push({
@@ -479,6 +656,13 @@ async function importNormalizedCatalog(
     activeRecords: payload.filter((row) => row.active).length,
     pendingRecords: payload.filter((row) => !row.active).length,
     isDemo: options.isDemo,
+    ...(tenantScope
+      ? {
+          tenantScoped: true,
+          permissionDeclaredByBusiness: true,
+          operationallyVerifiedByRutaNova: false,
+        }
+      : {}),
     records: payload.slice(0, 20).map((row) => ({
       id: row.externalId,
       carrierId: row.carrierId,
@@ -519,9 +703,15 @@ async function importNormalizedCatalog(
     sourcePublished: row.sourcePublished ?? null,
     destinationSuggested: row.destinationSuggested ?? null,
     requiresReview: row.requiresReview ?? null,
+    catalogTenantId: tenantScope?.tenantId || null,
+    tenantCatalogGrantId: tenantScope ? runId : null,
   }));
   const encoded = JSON.stringify(boundedPayload);
-  if (new TextEncoder().encode(encoded).length > 2 * 1024 * 1024)
+  // The pinned historical workbook preserves 47 original columns per agency.
+  // Expanded metadata is bounded separately from its much smaller XLSX upload;
+  // D1 statements below still receive chunks under 500 KB in one transaction.
+  const maximumPayloadBytes = (options.productionHistory ? 4 : 2) * 1024 * 1024;
+  if (new TextEncoder().encode(encoded).length > maximumPayloadBytes)
     throw new CatalogCsvError(
       'CSV_TOO_LARGE',
       'Reduce el archivo y conserva sus identificadores para importar por lotes.',
@@ -559,6 +749,8 @@ async function importNormalizedCatalog(
     ['source_published', 'sourcePublished'],
     ['destination_suggested', 'destinationSuggested'],
     ['requires_review', 'requiresReview'],
+    ['catalog_tenant_id', 'catalogTenantId'],
+    ['tenant_catalog_grant_id', 'tenantCatalogGrantId'],
   ];
   const columns = fields
     .map(([column]) => column)
@@ -567,16 +759,18 @@ async function importNormalizedCatalog(
     .map(([, key]) => "json_extract(j.value,'$." + key + "')")
     .concat([
       "(SELECT id FROM locations WHERE department=json_extract(j.value,'$.department') AND province=json_extract(j.value,'$.province') AND district=json_extract(j.value,'$.district'))",
-      "'manual-csv'",
-      options.productionHistory
-        ? "'Excel histórico en cuarentena de producción; sin autorización de exhibición comercial ni verificación operativa'"
-        : options.quarantine
-          ? "'Excel local en cuarentena; sin autorización comercial'"
-          : options.stagingTest
-            ? "'Excel para prueba privada de staging; sin autorización comercial ni verificación operativa'"
-            : analysis.workbookSummary
-              ? "'Excel manual autorizado'"
-              : "'CSV manual verificado'",
+      "'" + provider + "'",
+      tenantScope
+        ? "'Catálogo aportado y autorizado por este negocio; datos declarados, operación pendiente de confirmación'"
+        : options.productionHistory
+          ? "'Excel histórico en cuarentena de producción; sin autorización de exhibición comercial ni verificación operativa'"
+          : options.quarantine
+            ? "'Excel local en cuarentena; sin autorización comercial'"
+            : options.stagingTest
+              ? "'Excel para prueba privada de staging; sin autorización comercial ni verificación operativa'"
+              : analysis.workbookSummary
+                ? "'Excel manual autorizado'"
+                : "'CSV manual verificado'",
       '?',
       '?',
     ]);
@@ -592,7 +786,9 @@ async function importNormalizedCatalog(
     gate +
     ' ON CONFLICT(id) DO UPDATE SET ' +
     updates.join(',') +
-    " WHERE agencies.carrier_id=excluded.carrier_id AND agencies.external_provider='manual-csv' AND agencies.external_id=excluded.external_id";
+    " WHERE agencies.carrier_id=excluded.carrier_id AND agencies.external_provider='" +
+    provider +
+    "' AND agencies.external_id=excluded.external_id AND agencies.catalog_tenant_id IS excluded.catalog_tenant_id";
   const chunks: string[] = [];
   let group: string[] = [],
     groupBytes = 2;
@@ -617,8 +813,22 @@ async function importNormalizedCatalog(
     );
   try {
     await env.DB.batch([
+      ...(tenantScope
+        ? [
+            env.DB.prepare(
+              "INSERT INTO tenant_catalog_state(tenant_id,revision) SELECT ?,0 WHERE EXISTS(SELECT 1 FROM memberships m JOIN user u ON u.id=m.user_id JOIN tenants t ON t.id=m.tenant_id WHERE m.user_id=? AND m.tenant_id=? AND m.role='admin' AND m.active=1 AND u.email_verified=1 AND t.active=1) ON CONFLICT(tenant_id) DO NOTHING",
+            ).bind(tenantScope.tenantId, actorId, tenantScope.tenantId),
+          ]
+        : []),
       env.DB.prepare(
-        'INSERT INTO catalog_csv_imports(id,digest,is_demo,revision,actor_id,record_count,active_count,license_references,created_at) SELECT ?,?,?,revision+1,?,?,?,?,? FROM catalog_csv_state WHERE id=1 AND revision=?' +
+        'INSERT INTO catalog_csv_imports(id,digest,is_demo,revision,actor_id,record_count,active_count,license_references,created_at,tenant_id) SELECT ?,?,?,revision+1,?,?,?,?,?,? FROM ' +
+          (tenantScope
+            ? 'tenant_catalog_state WHERE tenant_id=?'
+            : 'catalog_csv_state WHERE id=1') +
+          ' AND revision=?' +
+          (tenantScope
+            ? " AND EXISTS(SELECT 1 FROM memberships m JOIN user u ON u.id=m.user_id JOIN tenants t ON t.id=m.tenant_id WHERE m.user_id=? AND m.tenant_id=? AND m.role='admin' AND m.active=1 AND u.email_verified=1 AND t.active=1)"
+            : '') +
           (options.productionHistory
             ? " AND EXISTS(SELECT 1 FROM production_meta WHERE id=1 AND purpose='rutanova-production-v1') AND EXISTS(SELECT 1 FROM user WHERE id=? AND role='superadmin' AND email_verified=1)"
             : ''),
@@ -633,25 +843,59 @@ async function importNormalizedCatalog(
           options.quarantine || options.stagingTest
             ? {}
             : Object.fromEntries(
-                carriers.map((c) => [c, options.isDemo ? 'SYNTHETIC' : grants[c]?.reference]),
+                carriers.map((c) => [
+                  c,
+                  tenantScope
+                    ? tenantScope.permissionReference
+                    : options.isDemo
+                      ? 'SYNTHETIC'
+                      : grants[c]?.reference,
+                ]),
               ),
         ),
         now,
+        tenantScope?.tenantId || null,
+        ...(tenantScope ? [tenantScope.tenantId] : []),
         options.revision,
+        ...(tenantScope ? [actorId, tenantScope.tenantId] : []),
         ...(options.productionHistory ? [actorId] : []),
       ),
+      ...(tenantScope
+        ? [
+            env.DB.prepare(
+              'INSERT INTO tenant_catalog_grants(id,tenant_id,permission_reference,storage_approved,public_display_approved,declared_by,expires_on,created_at) SELECT ?,?,?,1,1,?,?,? WHERE ' +
+                gate,
+            ).bind(
+              runId,
+              tenantScope.tenantId,
+              tenantScope.permissionReference,
+              actorId,
+              tenantScope.expiresOn || null,
+              now,
+              runId,
+            ),
+          ]
+        : []),
       ...chunks.flatMap((chunk) => [
         env.DB.prepare(locationSql).bind(chunk, runId),
         env.DB.prepare(upsertSql).bind(now, now, chunk, runId),
       ]),
       env.DB.prepare(
-        'UPDATE catalog_csv_state SET revision=revision+1 WHERE id=1 AND revision=? AND ' + gate,
-      ).bind(options.revision, runId),
+        'UPDATE ' +
+          (tenantScope
+            ? 'tenant_catalog_state SET revision=revision+1 WHERE tenant_id=?'
+            : 'catalog_csv_state SET revision=revision+1 WHERE id=1') +
+          ' AND revision=? AND ' +
+          gate,
+      ).bind(...(tenantScope ? [tenantScope.tenantId] : []), options.revision, runId),
       env.DB.prepare(
-        "INSERT INTO audit_events(id,actor_id,action,resource_id,metadata) SELECT ?,?,'catalog.csv_import',?,? WHERE " +
+        "INSERT INTO audit_events(id,tenant_id,actor_id,action,resource_id,metadata) SELECT ?,?,?,'" +
+          (tenantScope ? 'catalog.tenant_csv_import' : 'catalog.csv_import') +
+          "',?,? WHERE " +
           gate,
       ).bind(
         crypto.randomUUID(),
+        tenantScope?.tenantId || null,
         actorId,
         runId,
         JSON.stringify({

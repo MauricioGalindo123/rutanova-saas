@@ -5,6 +5,7 @@ import { formatScheduledDate, type Shipment, type Status, statusLabels } from '.
 import type { ShipmentList } from './ShipmentsPage';
 import { useAuth } from './context';
 import { urgency } from '../shared/operations';
+import { useMobileMenu } from './lib/accessibility';
 const columns: { status: Status; title: string }[] = [
   { status: 'recibido', title: 'Pendientes' },
   { status: 'preparacion', title: 'En preparación' },
@@ -20,6 +21,7 @@ interface Props {
   canSelect: boolean;
   canWrite: boolean;
   busy: boolean;
+  touchMode?: boolean;
   onSelect: (id: string, checked: boolean) => void;
   onOpen: (s: Shipment) => void;
   onStatus: (s: Shipment, status: Status) => Promise<void>;
@@ -74,7 +76,7 @@ function Column({
               <article
                 className="rn-shipment-card"
                 key={s.id}
-                draggable={props.canWrite && !props.busy}
+                draggable={props.canWrite && !props.busy && !props.touchMode}
                 data-shipment-id={s.id}
                 onDragEnd={() => {
                   if (props.dragging) props.dragging.current = null;
@@ -86,7 +88,7 @@ function Column({
                 }}
               >
                 <div className="rn-card-top">
-                  {props.canWrite && (
+                  {props.canWrite && !props.touchMode && (
                     <button
                       className="icon-button rn-drag-handle"
                       aria-label={'Arrastrar ' + s.reference}
@@ -166,24 +168,45 @@ function Column({
 }
 export default function ShipmentBoard(props: Props) {
   const dragging = useRef<Shipment | null>(null);
+  const mobile = useMobileMenu();
+  const [mobileColumn, setMobileColumn] = useState('recibido');
   const counts = useLoad<{ counts: Record<string, number> }>(
     '/api/shipments/counts?' + props.query,
   );
   const status = new URLSearchParams(props.query).get('status');
+  const visibleStatus = status || (mobile ? mobileColumn : '');
   return (
     <>
       {counts.error && <Notice kind="error">{counts.error}</Notice>}
       <p className="footnote">
         Puedes mover tarjetas en computadora o usar «Cambiar estado» desde cualquier dispositivo.
       </p>
+      {mobile && !status && (
+        <label className="rn-board-mobile-filter">
+          Ver estado
+          <select
+            aria-label="Estado del tablero"
+            value={mobileColumn}
+            onChange={(event) => setMobileColumn(event.target.value)}
+          >
+            {columns.map((column) => (
+              <option key={column.status} value={column.status}>
+                {column.title} ({counts.data?.counts[column.status] || 0})
+              </option>
+            ))}
+            <option value="">Todas las columnas</option>
+          </select>
+        </label>
+      )}
       <div className="rn-board">
         {columns
-          .filter((c) => !status || c.status === status)
+          .filter((c) => !visibleStatus || c.status === visibleStatus)
           .map((c) => (
             <Column
               key={c.status + props.query + props.version}
               {...props}
               dragging={dragging}
+              touchMode={mobile}
               state={c.status}
               title={c.title}
               counts={counts.data?.counts[c.status] || 0}

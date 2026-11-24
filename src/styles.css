@@ -1208,7 +1208,7 @@ legend {
 }
 .plans-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
 }
 .plan {
@@ -4414,36 +4414,99 @@ th {
   }
 }
 
-
-
 /* Accessibility refinements scoped to working screens; approved landing stays intact. */
 .app-content .filters input,
-.app-content .filters select { font-size: 12px; min-height: 38px; }
-.modal { overscroll-behavior: contain; }
+.app-content .filters select {
+  font-size: 12px;
+  min-height: 38px;
+}
+.modal {
+  overscroll-behavior: contain;
+}
 .field [aria-invalid='true'],
-.v2-calendar-trigger[aria-invalid='true'] { border-color: #b91c1c; }
-.form-error-summary:focus { outline: 3px solid var(--amber); outline-offset: 4px; }
-.labels-search { padding: 0 22px 18px; }
-.labels-selection { padding: 12px 22px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.public-page .agency-page-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 12px; }
+.v2-calendar-trigger[aria-invalid='true'] {
+  border-color: #b91c1c;
+}
+.form-error-summary:focus {
+  outline: 3px solid var(--amber);
+  outline-offset: 4px;
+}
+.labels-search {
+  padding: 0 22px 18px;
+}
+.labels-selection {
+  padding: 12px 22px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.public-page .agency-page-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  font-size: 12px;
+}
 @media (max-width: 700px) {
-  .app-content .filters input, .app-content .filters select { font-size: 13px; }
-  .labels-search { padding: 0 17px 17px; }
-  .labels-selection { padding: 12px 17px; }
-  .public-page input, .public-page select, .public-page textarea { font-size: 16px; }
+  .app-content .filters input,
+  .app-content .filters select {
+    font-size: 13px;
+  }
+  .labels-search {
+    padding: 0 17px 17px;
+  }
+  .labels-selection {
+    padding: 12px 17px;
+  }
+  .public-page input,
+  .public-page select,
+  .public-page textarea {
+    font-size: 16px;
+  }
 }
 
-.verification-page { display: block; }
-.verification-page .auth-box { margin: 0 auto; }
+.verification-page {
+  display: block;
+}
+.verification-page .auth-box {
+  margin: 0 auto;
+}
 
-.privacy-requests { margin-top: 24px; }
-.privacy-request { border-bottom: 1px solid var(--line); }
-.privacy-request h3, .privacy-request p { margin-bottom: 10px; }
-.privacy-request-details { white-space: pre-wrap; overflow-wrap: anywhere; }
-.legal-contact { margin: 24px 0; display: grid; gap: 10px; }
+.privacy-requests {
+  margin-top: 24px;
+}
+.privacy-request {
+  border-bottom: 1px solid var(--line);
+}
+.privacy-request h3,
+.privacy-request p {
+  margin-bottom: 10px;
+}
+.privacy-request-details {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.legal-contact {
+  margin: 24px 0;
+  display: grid;
+  gap: 10px;
+}
 
 /* Readable supporting copy within work screens, without changing landing composition. */
-.app-content :is(th, .cell-sub, .recipient-cell small, .pagination, .footnote, .subtle-note, .carrier-total span, .quick-links small, .stat-card > small, .section-heading p),
+.app-content
+  :is(
+    th,
+    .cell-sub,
+    .recipient-cell small,
+    .pagination,
+    .footnote,
+    .subtle-note,
+    .carrier-total span,
+    .quick-links small,
+    .stat-card > small,
+    .section-heading p
+  ),
 .modal .field small,
 .app-content .field small,
 .public-page :is(.field small, .public-disclaimer, .public-help, .public-footer) {
@@ -4451,25 +4514,56 @@ th {
   color: #667085;
 }
 .app-content :is(td, .recipient-cell strong, .cell-title, .badge, .stat-card span),
-.app-layout :is(.workspace-box small, .topbar-user small, .plan-meter > div, .plan-meter > div strong, .plan-meter a) {
+.app-layout
+  :is(
+    .workspace-box small,
+    .topbar-user small,
+    .plan-meter > div,
+    .plan-meter > div strong,
+    .plan-meter a
+  ) {
   font-size: 12px;
 }
 .app-content .muted,
-.app-content .section-heading > .text-link { color: #667085; }
+.app-content .section-heading > .text-link {
+  color: #667085;
+}
 .app-layout .workspace-box small,
-.app-layout .nav-section-label { color: #9ca3af; font-size: 12px; }
-.app-layout .app-footer { color: #667085; font-size: 12px; }
+.app-layout .nav-section-label {
+  color: #9ca3af;
+  font-size: 12px;
+}
+.app-layout .app-footer {
+  color: #667085;
+  font-size: 12px;
+}
 @media (max-width: 700px) {
   .app-layout .icon-button,
   .modal .icon-button,
   .app-content .filters :is(input, select),
   .app-sidebar nav a,
-  .public-page .v2-calendar-grid button { min-height: 44px; }
+  .public-page .v2-calendar-grid button {
+    min-height: 44px;
+  }
 }
 
-.rutanova-promotion { margin-top: 24px; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; color: #111827; }
-.rutanova-promotion p { margin: 8px 0 14px; font-size: 13px; line-height: 1.6; color: #667085; }
-.rutanova-promotion .button-row { flex-wrap: wrap; }
+.rutanova-promotion {
+  margin-top: 24px;
+  padding: 20px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+  color: #111827;
+}
+.rutanova-promotion p {
+  margin: 8px 0 14px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #667085;
+}
+.rutanova-promotion .button-row {
+  flex-wrap: wrap;
+}
 
 /* Mapa integrado RutaNova */
 
@@ -4524,5 +4618,93 @@ th {
 @media (max-width: 600px) {
   .hero .hero-visual-map .hero-map-image {
     width: 120%;
+  }
+}
+
+/* Working screens: keep touch controls readable without changing brand or layout. */
+.app-content,
+.app-content .panel,
+.app-content .form-grid > *,
+.shipment-toolbar .search-input,
+.app-layout .plan-meter > div > strong {
+  min-width: 0;
+}
+.app-layout .plan-meter > div > strong {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.app-content .table-scroll {
+  max-width: 100%;
+  overscroll-behavior-x: contain;
+}
+.app-content .table-scroll:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: -3px;
+}
+@media (max-width: 700px) {
+  .app-sidebar {
+    padding-top: max(22px, env(safe-area-inset-top));
+    padding-bottom: max(17px, env(safe-area-inset-bottom));
+    overscroll-behavior-y: contain;
+  }
+  .app-content :is(input:not([type='checkbox']):not([type='radio']), select, textarea),
+  .modal :is(input:not([type='checkbox']):not([type='radio']), select, textarea),
+  .auth-box .field :is(input, select, textarea),
+  .auth-box .form-grid .field input {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .app-layout .icon-button,
+  .modal .icon-button {
+    min-width: 44px;
+  }
+  .app-content :is(.button, .text-link),
+  .modal :is(.button, .text-link),
+  .auth-box .button {
+    min-height: 44px;
+    white-space: normal;
+  }
+  .app-content .text-link,
+  .modal .text-link {
+    display: inline-flex;
+    align-items: center;
+  }
+  .app-content .button-row,
+  .modal .button-row,
+  .app-content .section-heading {
+    flex-wrap: wrap;
+  }
+  .app-content .pagination {
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .app-content .pagination button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .app-topbar .topbar-actions {
+    flex-shrink: 0;
+    gap: 8px;
+  }
+  .app-topbar .topbar-title strong {
+    max-width: min(150px, calc(100vw - 204px));
+  }
+  .modal {
+    max-height: calc(100dvh - 30px);
+    scroll-padding-bottom: 24px;
+  }
+  .app-footer {
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: max(17px, env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 430px) {
+  .auth-box .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app-content .filters > :is(input, select) {
+    width: 100%;
+    max-width: 100%;
   }
 }

@@ -21,6 +21,7 @@
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "rutanova-files" }],
   "vars": {
     "ENVIRONMENT": "development",
+    "CUSTOMER_MEMORY_ENABLED": "true",
     "RETENTION_MODE": "dry-run",
     "RUTANOVA_COMMERCIAL_WHATSAPP": "51924868826",
     "APP_ORIGIN": "http://localhost:5180",

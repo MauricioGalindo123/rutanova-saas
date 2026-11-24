@@ -21,8 +21,10 @@ export interface Env {
   TRACKING_PERU_API_KEY?: string;
   TRACKING_DIRECT_MODE?: 'off' | 'synthetic' | 'live';
   TRACKING_DIRECT_AUTHORIZATION?: string;
+  TRACKING_SYNC_AUTHORIZATION?: string;
   CSV_CATALOG_LICENSES?: string;
   LOGISTICS_CATALOG_CACHE_APPROVED?: string;
+  CUSTOMER_MEMORY_ENABLED?: 'true' | 'false';
   LOGISTICS_LICENSE_REFERENCE?: string;
   RUTANOVA_COMMERCIAL_WHATSAPP?: string;
   STAGING_RESTRICTED?: 'true' | 'false';
@@ -58,7 +60,8 @@ export interface Principal {
     name: string;
     maxUsers: number;
     features: string[];
-    monthlyLimit: number;
+    monthlyLimit: number | null;
+    unlimitedShipments: boolean;
     used: number;
     price: number;
     active: number;

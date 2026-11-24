@@ -329,7 +329,7 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
         <div className="center-intro">
           <span className="eyebrow orange-text">CRECE A TU RITMO</span>
           <h2>Un plan para cada etapa.</h2>
-          <p>Empieza gratis. Encuentra más capacidad cuando tu negocio la necesite.</p>
+          <p>Empieza con 30 pedidos válidos al mes. Con Pro, gestiona pedidos ilimitados.</p>
           <BillingCyclePicker value={billingCycle} onChange={setBillingCycle} />
         </div>
         {plans.error && (
@@ -392,7 +392,8 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
         <p className="plans-note">
           Planes de pago: contratación por WhatsApp. Yape, Plin o transferencia según las
           instrucciones del operador. El plan se activa sólo tras verificar el pago y aprobarlo
-          manualmente. No hay cobro automático.
+          manualmente. No hay cobro automático. Pro conserva las protecciones técnicas contra abuso
+          aunque no tenga un límite mensual comercial.
         </p>
       </section>
       <section className="faq-section wrap">

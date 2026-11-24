@@ -92,7 +92,7 @@ test(
       PRODUCTION_RELEASE_MODE: 'commercial',
       PAID_SUBSCRIPTIONS_ENABLED: 'true',
       PRODUCTION_LEGAL_APPROVED: 'true',
-      PRODUCTION_LEGAL_VERSION: '2026-11-21-commercial-v1',
+      PRODUCTION_LEGAL_VERSION: '2026-11-23-commercial-v2',
       PRODUCTION_LEGAL_EFFECTIVE_AT: '2026-11-20T17:00:00.000Z',
       LEGAL_OPERATOR_NAME: 'Operador ficticio',
       LEGAL_OPERATOR_ADDRESS: 'Dirección ficticia',
@@ -239,7 +239,7 @@ test(
       const b = await register('commercial-b@example.test', '198.19.42.2');
       assert.notEqual(a.tenant.id, b.tenant.id);
       const aMonthly = await request(a, 'pro', 'monthly', 'SYNTHETIC-A-1', 4500);
-      const bAnnual = await request(b, 'empresa', 'annual', 'SYNTHETIC-B-1', 79000);
+      const bAnnual = await request(b, 'pro', 'annual', 'SYNTHETIC-B-1', 46500);
       assert.equal((await api('/api/billing', { cookie: a.cookie })).body.requests.length, 1);
       assert.equal(
         (await api('/api/billing', { cookie: b.cookie })).body.requests[0].id,
@@ -318,9 +318,11 @@ test(
       const meA = (await api('/api/me', { cookie: operator.cookie })).body,
         meB = (await api('/api/me', { cookie: b.cookie })).body;
       assert.equal(meA.subscription.used, 7);
-      assert.equal(meA.subscription.monthlyLimit, 500);
+      assert.equal(meA.subscription.monthlyLimit, null);
+      assert.equal(meA.subscription.unlimitedShipments, true);
       assert.equal(meB.subscription.used, 0);
-      assert.equal(meB.subscription.monthlyLimit, 3000);
+      assert.equal(meB.subscription.monthlyLimit, null);
+      assert.equal(meB.subscription.unlimitedShipments, true);
       assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM manual_subscription_periods').get().n, 3);
       assert.equal(
         sqlite.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='billing.approved'").get()

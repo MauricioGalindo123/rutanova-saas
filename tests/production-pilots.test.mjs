@@ -16,7 +16,10 @@ function fixture() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys=ON');
   for (const name of readdirSync(new URL('../migrations-production/', import.meta.url))
-    .filter((name) => /^\d{4}_.+\.sql$/.test(name))
+    // These tests exercise the original beta SQL admission contract. Migration
+    // 0019 deliberately transitions production to commercial admission; its
+    // removal of the pilot-only trigger is covered by two-commercial-plans.
+    .filter((name) => /^\d{4}_.+\.sql$/.test(name) && Number(name.slice(0, 4)) < 19)
     .sort())
     db.exec(readFileSync(new URL('../migrations-production/' + name, import.meta.url), 'utf8'));
   db.exec(

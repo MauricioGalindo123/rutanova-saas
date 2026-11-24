@@ -5,6 +5,66 @@ import { Miniflare, Log, LogLevel, Response, convertV4MiniflareOptions } from 'm
 import { fileURLToPath } from 'node:url';
 
 test(
+  'cliente de agencias funciona en workerd sin seguir redirects ni enviar credenciales fuera del proveedor',
+  { timeout: 30000 },
+  async () => {
+    const bundle = await build({
+      stdin: {
+        resolveDir: fileURLToPath(new URL('../', import.meta.url)),
+        contents: `import {TrackingPeruClient} from './server/logistics.ts';export default{async fetch(){try{return Response.json(await new TrackingPeruClient('synthetic-logistics-secret').carriers());}catch(error){return Response.json({code:error.code},{status:503});}}};`,
+      },
+      bundle: true,
+      write: false,
+      platform: 'browser',
+      format: 'esm',
+      target: 'es2022',
+      logLevel: 'silent',
+    });
+    let status = 200,
+      calls = 0;
+    const mf = new Miniflare(
+      convertV4MiniflareOptions({
+        name: 'catalog-outbound-runtime-test',
+        script: bundle.outputFiles[0].text,
+        modules: true,
+        compatibilityDate: '2026-10-28',
+        compatibilityFlags: ['nodejs_compat'],
+        host: '127.0.0.1',
+        port: 0,
+        cf: false,
+        log: new Log(LogLevel.NONE),
+        outboundService: async (request) => {
+          calls++;
+          assert.equal(request.url, 'https://api.tracking-peru.com/v1/carriers');
+          assert.equal(request.method, 'GET');
+          assert.equal(request.headers.get('X-API-Key'), 'synthetic-logistics-secret');
+          return Response.json(
+            { carriers: [{ id: 'shalom', enabled: true }] },
+            { status, headers: { Location: 'https://untrusted.example.test/key' } },
+          );
+        },
+      }),
+    );
+    try {
+      let result = await mf.dispatchFetch('https://app.example.test/catalog');
+      const successBody = await result.text();
+      assert.equal(result.status, 200, successBody);
+      assert.deepEqual(JSON.parse(successBody), [{ id: 'shalom', enabled: true }]);
+      assert.equal(calls, 1);
+      for (status of [302, 307, 429, 500]) {
+        const previous = calls;
+        result = await mf.dispatchFetch('https://app.example.test/catalog');
+        assert.equal(result.status, 503);
+        assert.doesNotMatch(await result.text(), /synthetic-logistics-secret|untrusted/);
+        assert.equal(calls, previous + 1);
+      }
+    } finally {
+      await mf.dispose();
+    }
+  },
+);
+
+test(
   'workerd valida Turnstile y envía correo sin seguir redirects ni transmitir secretos a otro host',
   { timeout: 30000 },
   async () => {

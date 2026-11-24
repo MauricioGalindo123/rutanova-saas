@@ -1,0 +1,29 @@
+export interface CustomerMemoryDelivery {
+  department: string;
+  province: string;
+  district: string;
+  deliveryZoneId: string;
+  deliveryAddress: string;
+  deliveryReference: string;
+}
+export interface CustomerMemoryAgency {
+  id: string;
+  carrierId: string;
+  name: string;
+  department: string;
+  province: string;
+  district: string;
+  address: string;
+  locality: string;
+  active: boolean;
+  isDemo: boolean;
+  source: string;
+  updatedAt: string;
+  verificationStatus?: string;
+  operationalStatus?: string;
+}
+export interface CustomerMemorySuggestion {
+  common: { recipientName: string; phone: string };
+  delivery: CustomerMemoryDelivery | null;
+  agencies: { shalom?: CustomerMemoryAgency; marvisur?: CustomerMemoryAgency };
+}

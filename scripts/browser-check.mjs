@@ -42,7 +42,9 @@ await context.route('https://wa.me/**', async (route) => {
   assert.equal(persisted.status(), 200);
   const list = await persisted.json();
   assert.ok(
-    list.shipments.some((row) => message.includes(row.reference)),
+    list.shipments.some(
+      (row) => message.includes(row.recipientName) && message.includes(row.phone),
+    ),
     'El resumen solo se abre después de persistir el registro.',
   );
   interceptedMessages.push(message);
@@ -190,11 +192,9 @@ try {
   assert.deepEqual(configured.tenant.fulfillment.dispatchSchedule.blockedDates, [limaDate()]);
   assert.deepEqual(configured.tenant.enabledCarriers, ['shalom']);
   // Lima is an opt-in tenant setting, independent of historic zone prices and other regions.
-  const limaSettings = page
-    .locator('details')
-    .filter({
-      has: page.locator('summary').filter({ hasText: 'Cobertura opcional: provincia de Lima' }),
-    });
+  const limaSettings = page.locator('details').filter({
+    has: page.locator('summary').filter({ hasText: 'Cobertura opcional: provincia de Lima' }),
+  });
   await limaSettings.locator('summary').click();
   await page
     .getByRole('button', { name: 'Habilitar toda la provincia de Lima', exact: true })

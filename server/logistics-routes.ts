@@ -14,6 +14,7 @@ import type { AppEnvironment } from './types';
 import {
   advanceCatalogSync,
   logisticsReady,
+  catalogSyncPolicyStatus,
   LogisticsError,
   logisticsCarriers,
   startCatalogSync,
@@ -184,6 +185,7 @@ export function registerLogistics(app: Hono<AppEnvironment>) {
     ).all();
     return c.json({
       configured: logisticsReady(c.env),
+      syncAuthorization: catalogSyncPolicyStatus(c.env),
       keyConfigured: Boolean(c.env.TRACKING_PERU_API_KEY),
       cacheApproved:
         c.env.LOGISTICS_CATALOG_CACHE_APPROVED === 'true' &&

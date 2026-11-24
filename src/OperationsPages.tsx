@@ -448,10 +448,11 @@ export function SubscriptionPage() {
           <span>PLAN ACTUAL</span>
           <h2>{s.name}</h2>
           <p>
-            {s.used} de {s.monthlyLimit} registros usados este mes. La cuota de pedidos sigue siendo
-            mensual, también con contratación anual.
+            {s.monthlyLimit === null
+              ? `${s.used} pedidos registrados este mes · Pedidos ilimitados.`
+              : `${s.used} de ${s.monthlyLimit} pedidos válidos usados este mes. La cuota de Gratis se renueva mensualmente.`}
           </p>
-          <progress value={s.used} max={s.monthlyLimit} />
+          {s.monthlyLimit !== null && <progress value={s.used} max={s.monthlyLimit} />}
         </div>
         <span className="demo-tag">Activación manual</span>
       </section>

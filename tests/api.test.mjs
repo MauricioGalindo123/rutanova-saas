@@ -506,7 +506,7 @@ test('superadministrador gestiona catálogo y planes sin cobrar y queda auditado
     await api(`/api/admin/tenants/${a.tenant.id}/subscription`, {
       method: 'PATCH',
       cookie: a.cookie,
-      data: { plan: 'empresa' },
+      data: { plan: 'pro' },
     }),
   );
   const carrier = good(
@@ -1192,14 +1192,10 @@ test('V2: wa.me usa registro persistido, codifica Unicode y omite DNI y enlaces 
   assert.equal(link.pathname, '/51999444555');
   const message = link.searchParams.get('text');
   assert.equal(message, result.whatsapp.message);
-  for (const expected of [
-    saved.reference,
-    saved.recipientName,
-    saved.phone,
-    a.tenant.name,
-    'Shalom',
-  ])
+  for (const expected of [saved.recipientName, saved.phone, saved.agencyName, 'Shalom'])
     assert.ok(message.includes(expected), `Falta ${expected} en resumen persistido.`);
+  assert.ok(!message.includes(saved.reference));
+  assert.ok(!message.includes(a.tenant.name));
   assert.ok(!message.includes('87654321'));
   assert.ok(!message.includes('DNI'));
   assert.ok(!/https?:\/\//.test(message));
@@ -1274,7 +1270,8 @@ test('V2: delivery conserva null, cero e importe internamente y confirma costo p
     assert.equal(saved.deliveryAddress, 'Dirección sintética 123');
     assert.equal(saved.deliveryFeeCents, fee);
     assert.equal(Object.hasOwn(created.shipment, 'deliveryFeeCents'), false);
-    assert.ok(created.whatsapp.message.includes(pending));
+    assert.ok(created.whatsapp.message.includes('📦 NUEVO ENVÍO (DELIVERY)'));
+    assert.ok(!created.whatsapp.message.includes(pending));
     assert.doesNotMatch(created.whatsapp.message, /S\/|12[.,]50|0[.,]00|Agencia:/);
     assert.equal(new URL(created.whatsapp.url).searchParams.get('text'), created.whatsapp.message);
     const recovered = good(
@@ -1978,7 +1975,6 @@ test('planes públicos y administración usan los mismos valores persistidos sin
   const changed = {
     name: 'Pro QA sintético',
     price: before.price + 1,
-    monthlyLimit: before.monthlyLimit + 1,
     maxUsers: before.maxUsers,
     features: before.features,
   };
@@ -1990,12 +1986,14 @@ test('planes públicos y administración usan los mismos valores persistidos sin
     );
     assert.deepEqual(publicPlan, adminPlan);
     for (const [key, value] of Object.entries(changed)) assert.deepEqual(publicPlan[key], value);
+    assert.equal(publicPlan.monthlyLimit, null);
+    assert.equal(publicPlan.unlimitedShipments, true);
     good(
       await api('/api/admin/plans/pro', { method: 'PATCH', cookie: b.cookie, data: { price: 0 } }),
       403,
     );
   } finally {
-    const { id, ...original } = before;
+    const { id, monthlyLimit, ...original } = before;
     good(await api('/api/admin/plans/pro', { method: 'PATCH', cookie: a.cookie, data: original }));
   }
 });
@@ -2985,7 +2983,7 @@ test('lanzamiento: API de pago manual no activa por reporte, aísla negocios y a
       method: 'POST',
       cookie: owner.cookie,
       headers: { 'Idempotency-Key': randomUUID() },
-      data: { planId: 'empresa', months: 1 },
+      data: { planId: 'pro', months: 1 },
     }),
   ).body;
   const requestId = request.id || request.request?.id;
@@ -2995,7 +2993,7 @@ test('lanzamiento: API de pago manual no activa por reporte, aísla negocios y a
     await api('/api/billing/requests/' + requestId + '/payment', {
       method: 'POST',
       cookie: other.cookie,
-      data: { method: 'yape', reference: 'synthetic-' + randomUUID(), amountCents: 7900 },
+      data: { method: 'yape', reference: 'synthetic-' + randomUUID(), amountCents: 4500 },
     }),
     404,
   );
@@ -3003,7 +3001,7 @@ test('lanzamiento: API de pago manual no activa por reporte, aísla negocios y a
     await api('/api/billing/requests/' + requestId + '/payment', {
       method: 'POST',
       cookie: owner.cookie,
-      data: { method: 'yape', reference: 'synthetic-' + randomUUID(), amountCents: 7900 },
+      data: { method: 'yape', reference: 'synthetic-' + randomUUID(), amountCents: 4500 },
     }),
   );
   assert.equal(
@@ -3026,10 +3024,7 @@ test('lanzamiento: API de pago manual no activa por reporte, aísla negocios y a
       },
     }),
   );
-  assert.equal(
-    good(await api('/api/me', { cookie: owner.cookie })).body.subscription.plan,
-    'empresa',
-  );
+  assert.equal(good(await api('/api/me', { cookie: owner.cookie })).body.subscription.plan, 'pro');
   assert.equal(
     Boolean(good(await api('/api/me', { cookie: owner.cookie })).body.subscription.active),
     true,

@@ -1,0 +1,474 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync, readdirSync } from 'node:fs';
+import { Hono } from 'hono';
+import { registerHooks } from 'node:module';
+import { defaultFulfillment, limaNow } from '../shared/fulfillment.ts';
+const localSource = new URL('../', import.meta.url).href;
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (
+      context.parentURL?.startsWith(localSource) &&
+      /^\.\.?\//.test(specifier) &&
+      !/\.[^/]+$/.test(specifier)
+    )
+      return nextResolve(specifier + '.ts', context);
+    return nextResolve(specifier, context);
+  },
+});
+const { registerFulfillment } = await import('../server/fulfillment.ts');
+const { purgeExpiredCustomerMemory } = await import('../server/customer-memory-retention.ts');
+
+function fixture(t, { enabled = true } = {}) {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys=ON');
+  for (const name of readdirSync(new URL('../migrations/', import.meta.url))
+    .filter((n) => n.endsWith('.sql'))
+    .sort())
+    db.exec(readFileSync(new URL('../migrations/' + name, import.meta.url), 'utf8'));
+  const fulfillment = defaultFulfillment();
+  fulfillment.delivery.enabled = true;
+  fulfillment.delivery.zones = [
+    {
+      id: 'memory-miraflores',
+      department: 'LIMA',
+      province: 'LIMA',
+      district: 'MIRAFLORES',
+      ubigeo: '150122',
+      feeCents: null,
+    },
+  ];
+  for (const id of ['a', 'b']) {
+    db.prepare(
+      'INSERT INTO tenants(id,name,slug,phone,enabled_carriers,fulfillment_settings) VALUES(?,?,?,?,?,?)',
+    ).run(
+      id,
+      'Negocio sintético ' + id,
+      'memory-' + id,
+      '999111222',
+      '["shalom","marvisur"]',
+      JSON.stringify(fulfillment),
+    );
+    db.prepare('INSERT INTO subscriptions(tenant_id,plan_id) VALUES(?,?)').run(id, 'empresa');
+  }
+  db.prepare('INSERT INTO locations(id,department,province,district) VALUES(?,?,?,?)').run(
+    'memory-location',
+    'LIMA',
+    'LIMA',
+    'MIRAFLORES',
+  );
+  for (const carrier of ['shalom', 'marvisur'])
+    db.prepare(
+      'INSERT INTO agencies(id,carrier_id,name,location_id,department,province,district,address,source,services) VALUES(?,?,?,?,?,?,?,?,?,?)',
+    ).run(
+      'memory-' + carrier,
+      carrier,
+      'DEMO ' + carrier,
+      'memory-location',
+      'LIMA',
+      'LIMA',
+      'MIRAFLORES',
+      'Dirección sintética 456',
+      'https://example.test/catalog',
+      '{"pickup":true}',
+    );
+  let memoryReadHook = null,
+    batchQueue = Promise.resolve();
+  const prepare = (sql) => {
+    let values = [];
+    return {
+      bind(...args) {
+        values = args;
+        return this;
+      },
+      async first() {
+        const row = db.prepare(sql).get(...values) || null;
+        if (
+          memoryReadHook &&
+          sql.startsWith(
+            'SELECT id,phone_hash,preferences_json,expires_at FROM customer_device_preferences',
+          )
+        )
+          await memoryReadHook();
+        return row;
+      },
+      async all() {
+        return { results: db.prepare(sql).all(...values) };
+      },
+      async run() {
+        return { meta: db.prepare(sql).run(...values) };
+      },
+    };
+  };
+  const DB = {
+    prepare,
+    batch(statements) {
+      const task = batchQueue.then(async () => {
+        db.exec('BEGIN');
+        try {
+          const results = [];
+          for (const statement of statements) results.push(await statement.all());
+          db.exec('COMMIT');
+          return results;
+        } catch (error) {
+          db.exec('ROLLBACK');
+          throw error;
+        }
+      });
+      batchQueue = task.catch(() => {});
+      return task;
+    },
+  };
+  const env = {
+    DB,
+    ENVIRONMENT: 'development',
+    APP_ORIGIN: 'https://memory.example.test',
+    BETTER_AUTH_SECRET: 'synthetic-memory-signing-secret-longer-than-32-characters',
+    CUSTOMER_MEMORY_ENABLED: enabled ? 'true' : 'false',
+    TURNSTILE_SITE_KEY: 'synthetic-site',
+    TURNSTILE_SECRET_KEY: 'synthetic-secret',
+  };
+  const app = new Hono();
+  registerFulfillment(app);
+  let clock = Date.now(),
+    challengeCalls = 0;
+  t.mock.method(Date, 'now', () => clock);
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    assert.equal(String(input), 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
+    assert.equal(options.redirect, 'manual');
+    challengeCalls++;
+    return Response.json({ success: true, hostname: 'memory.example.test', action: 'shipment' });
+  });
+  const request = (route, options = {}) =>
+    app.request(
+      env.APP_ORIGIN + route,
+      {
+        ...options,
+        headers: {
+          Origin: env.APP_ORIGIN,
+          ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+          ...options.headers,
+        },
+      },
+      env,
+    );
+  const lookup = async (phone = '999222333', cookie = '', tenant = 'a') => {
+    const response = await request('/api/public/memory-' + tenant + '/customer-memory', {
+      method: 'POST',
+      headers: { Cookie: cookie },
+      body: JSON.stringify({ phone }),
+    });
+    return { response, data: await response.json() };
+  };
+  async function submit({
+    tenant = 'a',
+    method = 'delivery',
+    remember = true,
+    cookie = '',
+    recipient = 'Prueba sintética memoria',
+    key = crypto.randomUUID(),
+    address = 'Dirección ficticia 123',
+  } = {}) {
+    const ticket = await (await request('/api/public/memory-' + tenant + '/challenge')).json();
+    clock += 1500;
+    const payload = {
+      recipientName: recipient,
+      phone: '999222333',
+      department: 'LIMA',
+      province: 'LIMA',
+      district: 'MIRAFLORES',
+      deliveryMethod: method === 'delivery' ? 'delivery' : 'agency',
+      scheduledDate: limaNow(new Date(Date.now() + 86400000)).date,
+      privacyAccepted: true,
+      formToken: ticket.formToken,
+      turnstileToken: 'synthetic-token',
+      ...(remember ? { rememberCustomer: true } : {}),
+      ...(method === 'delivery'
+        ? {
+            deliveryZoneId: 'memory-miraflores',
+            deliveryAddress: address,
+            deliveryReference: 'Referencia ficticia',
+          }
+        : {
+            carrierId: method,
+            agencyId: 'memory-' + method,
+            documentType: 'DNI',
+            documentNumber: '00000001',
+          }),
+    };
+    const response = await request('/api/public/memory-' + tenant + '/shipments', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': key, Cookie: cookie },
+      body: JSON.stringify(payload),
+    });
+    const data = await response.json();
+    assert.equal(response.status, 201, JSON.stringify(data));
+    return {
+      response,
+      data,
+      payload,
+      key,
+      cookie: (response.headers.get('set-cookie') || '').split(';')[0],
+    };
+  }
+  t.after(() => db.close());
+  return {
+    db,
+    env,
+    request,
+    lookup,
+    submit,
+    challengeCalls: () => challengeCalls,
+    onMemoryRead: (callback) => {
+      memoryReadHook = callback;
+    },
+    advance: (ms) => {
+      clock += ms;
+    },
+  };
+}
+test('permiso de dispositivo nace sólo después de pedido protegido; teléfono solo nunca revela preferencias', async (t) => {
+  const f = fixture(t);
+  assert.deepEqual((await f.lookup()).data, { available: false });
+  const order = await f.submit();
+  assert.equal(order.data.customerRemembered, true);
+  assert.match(order.response.headers.get('set-cookie'), /HttpOnly/);
+  assert.match(order.response.headers.get('set-cookie'), /Secure/);
+  assert.match(order.response.headers.get('set-cookie'), /SameSite=Strict/);
+  assert.match(order.response.headers.get('set-cookie'), /Path=\/api\/public\/memory-a/);
+  assert.equal(f.challengeCalls(), 1);
+  assert.deepEqual((await f.lookup()).data, { available: false });
+  assert.deepEqual(
+    (await f.lookup('999222333', '__Secure-rutanova-customer=' + '0'.repeat(64))).data,
+    { available: false },
+  );
+  const recovered = await f.lookup('999222333', order.cookie);
+  assert.equal(recovered.data.available, true);
+  assert.equal(recovered.data.profile.delivery.deliveryAddress, 'Dirección ficticia 123');
+  assert.equal(recovered.response.headers.get('cache-control'), 'private, no-store');
+  assert.deepEqual((await f.lookup('999444555', order.cookie)).data, { available: false });
+  const raw = f.db.prepare('SELECT * FROM customer_device_preferences').get();
+  assert.equal(raw.token_hash.length, 64);
+  assert.notEqual(raw.token_hash, order.cookie.split('=')[1]);
+  assert.doesNotMatch(JSON.stringify(raw), /00000001|documentNumber|document_type/);
+});
+test('delivery, Shalom y Marvisur conservan preferencias independientes y revalidan disponibilidad actual', async (t) => {
+  const f = fixture(t);
+  let current = await f.submit();
+  current = await f.submit({ method: 'shalom', cookie: current.cookie });
+  current = await f.submit({ method: 'marvisur', cookie: current.cookie });
+  let result = (await f.lookup('999222333', current.cookie)).data.profile;
+  assert.equal(result.delivery.deliveryAddress, 'Dirección ficticia 123');
+  assert.equal(result.agencies.shalom.id, 'memory-shalom');
+  assert.equal(result.agencies.marvisur.id, 'memory-marvisur');
+  await f.submit({ cookie: current.cookie, address: 'Dirección ficticia nueva 789' });
+  result = (await f.lookup('999222333', current.cookie)).data.profile;
+  assert.equal(result.delivery.deliveryAddress, 'Dirección ficticia nueva 789');
+  assert.equal(result.agencies.shalom.id, 'memory-shalom');
+  f.db.prepare('UPDATE agencies SET active=0 WHERE id=?').run('memory-shalom');
+  result = (await f.lookup('999222333', current.cookie)).data.profile;
+  assert.equal(result.agencies.shalom, undefined);
+  assert.equal(result.agencies.marvisur.id, 'memory-marvisur');
+  const settings = JSON.parse(
+    f.db.prepare('SELECT fulfillment_settings FROM tenants WHERE id=?').get('a')
+      .fulfillment_settings,
+  );
+  settings.delivery.zones[0].enabled = false;
+  settings.delivery.enabled = false;
+  f.db
+    .prepare('UPDATE tenants SET fulfillment_settings=? WHERE id=?')
+    .run(JSON.stringify(settings), 'a');
+  assert.equal((await f.lookup('999222333', current.cookie)).data.profile.delivery, null);
+});
+test('mismo teléfono en dos negocios no comparte datos ni permite reutilizar credencial entre empresas', async (t) => {
+  const f = fixture(t);
+  const a = await f.submit({ recipient: 'Prueba cliente negocio A' });
+  assert.deepEqual((await f.lookup('999222333', a.cookie, 'b')).data, { available: false });
+  const b = await f.submit({
+    tenant: 'b',
+    recipient: 'Prueba cliente negocio B',
+    cookie: a.cookie,
+    address: 'Dirección ficticia B 321',
+  });
+  assert.equal(
+    (await f.lookup('999222333', b.cookie, 'b')).data.profile.common.recipientName,
+    'Prueba cliente negocio B',
+  );
+  assert.equal(
+    (await f.lookup('999222333', a.cookie)).data.profile.common.recipientName,
+    'Prueba cliente negocio A',
+  );
+  assert.deepEqual((await f.lookup('999222333', b.cookie)).data, { available: false });
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM customer_device_preferences').get().n, 2);
+});
+test('sin consentimiento no se guarda perfil; reintento idempotente no expide permisos nuevos ni consume otro cupo', async (t) => {
+  const f = fixture(t);
+  const first = await f.submit({ remember: false });
+  assert.equal(first.response.headers.get('set-cookie'), null);
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM customer_device_preferences').get().n, 0);
+  const order = await f.submit();
+  const retried = await f.request('/api/public/memory-a/shipments', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': order.key },
+    body: JSON.stringify(order.payload),
+  });
+  assert.equal(retried.status, 200);
+  assert.equal(retried.headers.get('set-cookie'), null);
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM customer_device_preferences').get().n, 1);
+  assert.equal(f.db.prepare('SELECT used FROM monthly_usage WHERE tenant_id=?').get('a').used, 2);
+  assert.equal(f.challengeCalls(), 2);
+});
+test('permisos vencidos, revocación, otro dispositivo, CSRF y abuso fallan cerrados sin revelar números', async (t) => {
+  const f = fixture(t);
+  const order = await f.submit();
+  const denied = await f.request('/api/public/memory-a/customer-memory', {
+    method: 'POST',
+    headers: { Origin: 'https://evil.example.test', Cookie: order.cookie },
+    body: JSON.stringify({ phone: '999222333' }),
+  });
+  assert.equal(denied.status, 403);
+  f.db
+    .prepare('UPDATE customer_device_preferences SET expires_at=?')
+    .run('2000-01-01T00:00:00.000Z');
+  assert.deepEqual((await f.lookup('999222333', order.cookie)).data, { available: false });
+  const forgotten = await f.request('/api/public/memory-a/customer-memory', {
+    method: 'DELETE',
+    headers: { Cookie: order.cookie },
+  });
+  assert.equal(forgotten.status, 200);
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM customer_device_preferences').get().n, 0);
+  assert.deepEqual((await f.lookup('999222333', order.cookie)).data, { available: false });
+  assert.equal(
+    f.db
+      .prepare(
+        "SELECT COUNT(*) n FROM audit_events WHERE action='customer_memory.forgotten' AND tenant_id='a'",
+      )
+      .get().n,
+    1,
+  );
+  let last;
+  for (let i = 0; i < 13; i++) last = await f.lookup('999111222');
+  assert.equal(last.response.status, 429);
+  assert.doesNotMatch(JSON.stringify(last.data), /Prueba sintética|Dirección ficticia|999222333/);
+});
+test('producción conserva feature apagada hasta aprobación: ningún perfil, cookie o acceso al endpoint', async (t) => {
+  const f = fixture(t, { enabled: false });
+  const response = await f.lookup();
+  assert.equal(response.response.status, 404);
+  const order = await f.submit();
+  assert.equal(order.data.customerRemembered, false);
+  assert.equal(order.response.headers.get('set-cookie'), null);
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM customer_device_preferences').get().n, 0);
+});
+
+test('pedidos simultáneos preservan preferencias independientes y un olvido concurrente no se revierte', async (t) => {
+  const f = fixture(t);
+  const initial = await f.submit();
+  let arrived = 0,
+    release;
+  const barrier = new Promise((done) => {
+    release = done;
+  });
+  f.onMemoryRead(async () => {
+    if (++arrived === 2) {
+      f.onMemoryRead(null);
+      release();
+    }
+    await barrier;
+  });
+  await Promise.all([
+    f.submit({ method: 'shalom', cookie: initial.cookie }),
+    f.submit({ method: 'marvisur', cookie: initial.cookie }),
+  ]);
+  const profile = (await f.lookup('999222333', initial.cookie)).data.profile;
+  assert.equal(profile.agencies.shalom.id, 'memory-shalom');
+  assert.equal(profile.agencies.marvisur.id, 'memory-marvisur');
+  assert.equal(profile.delivery.deliveryAddress, 'Dirección ficticia 123');
+  let reached, continueUpdate;
+  const ready = new Promise((done) => {
+      reached = done;
+    }),
+    hold = new Promise((done) => {
+      continueUpdate = done;
+    });
+  f.onMemoryRead(async () => {
+    f.onMemoryRead(null);
+    reached();
+    await hold;
+  });
+  const pending = f.submit({ method: 'shalom', cookie: initial.cookie });
+  await ready;
+  const forgotten = await f.request('/api/public/memory-a/customer-memory', {
+    method: 'DELETE',
+    headers: { Cookie: initial.cookie },
+  });
+  assert.equal(forgotten.status, 200);
+  continueUpdate();
+  const result = await pending;
+  assert.equal(result.data.customerRemembered, false);
+  assert.equal(result.response.headers.get('set-cookie'), null);
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM customer_device_preferences').get().n, 0);
+});
+
+test('purga acotada de vencidos respeta negocio, perfil vigente, pedidos y auditoría previa', async (t) => {
+  const f = fixture(t);
+  await f.submit();
+  await f.submit({ tenant: 'b' });
+  f.db
+    .prepare(
+      "UPDATE customer_device_preferences SET expires_at='2000-01-01T00:00:00.000Z' WHERE tenant_id='a'",
+    )
+    .run();
+  const before = f.db.prepare('SELECT COUNT(*) n FROM audit_events').get().n;
+  assert.deepEqual(await purgeExpiredCustomerMemory(f.env.DB, { tenantId: 'a', dryRun: true }), {
+    expired: 1,
+    purged: 0,
+    more: true,
+    dryRun: true,
+  });
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM customer_device_preferences').get().n, 2);
+  assert.deepEqual(
+    await purgeExpiredCustomerMemory(f.env.DB, { tenantId: 'a', dryRun: false, batchSize: 1 }),
+    { expired: 1, purged: 1, more: false, dryRun: false },
+  );
+  assert.equal(
+    f.db.prepare("SELECT COUNT(*) n FROM customer_device_preferences WHERE tenant_id='b'").get().n,
+    1,
+  );
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM shipments').get().n, 2);
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM audit_events').get().n, before + 1);
+  const audit = f.db
+    .prepare("SELECT metadata FROM audit_events WHERE action='customer_memory.expired_purged'")
+    .get();
+  assert.doesNotMatch(audit.metadata, /999222333|Dirección|Prueba/);
+  assert.deepEqual(f.db.prepare('PRAGMA foreign_key_check').all(), []);
+});
+
+test('fallar Turnstile no crea ni renueva un permiso de recuperación de datos', async (t) => {
+  const f = fixture(t);
+  const first = await f.submit();
+  const original = f.db
+    .prepare('SELECT preferences_json,expires_at FROM customer_device_preferences')
+    .get();
+  const ticket = await (await f.request('/api/public/memory-a/challenge')).json();
+  f.advance(1500);
+  const response = await f.request('/api/public/memory-a/shipments', {
+    method: 'POST',
+    headers: { Cookie: first.cookie, 'Idempotency-Key': crypto.randomUUID() },
+    body: JSON.stringify({
+      ...first.payload,
+      recipientName: 'Prueba no autorizada',
+      formToken: ticket.formToken,
+      turnstileToken: undefined,
+    }),
+  });
+  assert.equal(response.status, 422);
+  assert.equal(response.headers.get('set-cookie'), null);
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM shipments').get().n, 1);
+  assert.deepEqual(
+    f.db.prepare('SELECT preferences_json,expires_at FROM customer_device_preferences').get(),
+    original,
+  );
+  assert.equal(f.challengeCalls(), 1);
+});

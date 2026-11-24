@@ -338,36 +338,54 @@ export interface SummaryShipment {
   province: string;
   district: string;
   scheduledDate?: string | null;
+  deliveryAddress?: string | null;
+  deliveryReference?: string | null;
   status: string;
 }
-export function buildShipmentSummary(tenantName: string, s: SummaryShipment): string {
-  const labels: Record<string, string> = {
-    recibido: 'Recibido',
-    preparacion: 'En preparación',
-    empaquetado: 'Empaquetado',
-    despachado: 'Despachado',
-    cancelado: 'Cancelado',
-  };
+export function shortShipmentDate(date?: string | null): string {
+  if (!date || !validDate(date)) return 'Fecha por confirmar';
+  // A scheduled date is a Peru calendar day, never a browser-local timestamp.
+  const day = new Date(date + 'T12:00:00Z');
+  const weekday = new Intl.DateTimeFormat('es-PE', {
+    weekday: 'long',
+    timeZone: TIME_ZONE,
+  }).format(day);
+  return `${weekday} ${date.slice(8, 10)}/${date.slice(5, 7)}`;
+}
+export function buildShipmentSummary(_tenantName: string, s: SummaryShipment): string {
+  const text = (value?: string | null) => (value || '').trim().replace(/[\r\n]+/g, ' ');
   const delivery = s.deliveryMethod === 'delivery';
+  const carrier = /marvisur/i.test(s.carrierName || '')
+    ? 'Marvisur'
+    : /shalom/i.test(s.carrierName || '')
+      ? 'Shalom'
+      : text(s.carrierName) || 'Agencia';
+  const destination = [s.district, s.province, s.department]
+    .map(text)
+    .filter(
+      (value, index, values) =>
+        value &&
+        !values
+          .slice(0, index)
+          .some(
+            (previous) => previous.toLocaleLowerCase('es-PE') === value.toLocaleLowerCase('es-PE'),
+          ),
+    )
+    .join(' · ');
   return [
-    'RUTANOVA — REGISTRO DE ENVÍO',
-    '',
-    `Empresa: ${tenantName}`,
-    `Código: ${s.reference}`,
-    `Cliente: ${s.recipientName}`,
-    `Teléfono: ${s.phone}`,
-    `Método: ${delivery ? 'Delivery propio' : s.carrierName || 'Envío por agencia'}`,
-    `Departamento: ${s.department}`,
-    `Provincia: ${s.province}`,
-    `Distrito: ${s.district}`,
-    delivery ? `Zona de entrega: ${s.district}` : `Agencia: ${s.agencyName || 'Sin agencia'}`,
-    ...(delivery ? [DELIVERY_COST_PENDING] : []),
-    `${delivery ? 'Entrega programada (sujeta a confirmación)' : 'Fecha de despacho a la transportista'}: ${formatScheduledDate(s.scheduledDate)}`,
-    `Estado: ${labels[s.status] || s.status}`,
-    '',
-    'Los datos del envío han sido registrados en RutaNova.',
-    'El mensaje debe enviarse manualmente en WhatsApp.',
-  ].join('\n');
+    `📦 NUEVO ENVÍO (${delivery ? 'DELIVERY' : carrier.toLocaleUpperCase('es-PE')})`,
+    `👤 ${text(s.recipientName)}`,
+    `📱 ${text(s.phone)}`,
+    `📍 ${delivery ? text(s.district) : destination}`,
+    ...(delivery
+      ? [
+          ...(text(s.deliveryAddress) ? [`🏠 ${text(s.deliveryAddress)}`] : []),
+          ...(text(s.deliveryReference) ? [`🗺️ Ref: ${text(s.deliveryReference)}`] : []),
+        ]
+      : [`🏢 Agencia: ${text(s.agencyName) || 'Por confirmar'}`]),
+    `🚚 ${delivery ? 'Delivery' : carrier}`,
+    `📅 ${shortShipmentDate(s.scheduledDate)}`,
+  ].join('\n\n');
 }
 export function buildWhatsAppUrl(countryCode: string, number: string, message: string): string {
   return `https://wa.me/${normalizeWhatsApp(countryCode, number)}?text=${encodeURIComponent(message)}`;
