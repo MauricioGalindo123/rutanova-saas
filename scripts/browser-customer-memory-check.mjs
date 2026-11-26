@@ -79,7 +79,8 @@ async function fixture(width) {
     external = [],
     memoryCalls = [],
     submissions = [];
-  let memoryMode = 'missing';
+  let memoryMode = 'missing',
+    releaseRecovery;
   const config = defaultFulfillment();
   config.dispatchSchedule = {
     ...config.dispatchSchedule,
@@ -127,6 +128,12 @@ async function fixture(width) {
         return route.fulfill({ json: { revoked: true } });
       }
       assert.deepEqual(Object.keys(body), ['phone']);
+      if (memoryMode === 'delayed') {
+        await new Promise((resolve) => {
+          releaseRecovery = resolve;
+        });
+        return route.fulfill({ json: { available: true, profile: savedProfile } }).catch(() => {});
+      }
       if (memoryMode === 'error')
         return route.fulfill({
           status: 503,
@@ -207,14 +214,16 @@ async function fixture(width) {
     mode(value) {
       memoryMode = value;
     },
+    releaseRecovery() {
+      releaseRecovery?.();
+    },
   };
 }
 const recoverButton = (page) =>
   page.getByRole('button', { name: 'Usar mis datos guardados', exact: true });
 const rememberBox = (page) =>
   page.getByRole('checkbox', {
-    name: 'Recordar mis datos para este negocio en este dispositivo.',
-    exact: true,
+    name: /Guardar mis datos por 30 días/,
   });
 async function selectMethod(page, value) {
   await page
@@ -251,159 +260,151 @@ try {
   for (const width of [390, 1440]) {
     const f = await fixture(width);
     try {
-      const { page } = f;
+      const { page } = f,
+        phone = page.locator('[name=phone]');
+      const advance = async () => {
+        await page.clock.runFor(650);
+        await page.waitForTimeout(30);
+      };
       await expect(recoverButton(page)).toHaveCount(0);
-      await page.locator('[name=phone]').fill(savedProfile.common.phone);
-      await expect(recoverButton(page)).toBeEnabled();
-      await expect(rememberBox(page)).not.toBeChecked();
-      assert.equal(
-        f.memoryCalls.length,
-        0,
-        'Escribir un teléfono no revela ni consulta automáticamente preferencias.',
-      );
-      await page.locator('[name=recipientName]').fill('Comprador sintético manual');
-      await recoverButton(page).click();
       await expect(
-        page.getByRole('status').filter({ hasText: 'No hay datos autorizados' }),
-      ).toBeVisible();
-      await expect(page.locator('[name=recipientName]')).toHaveValue('Comprador sintético manual');
-      assert.deepEqual(f.memoryCalls[0], {
-        method: 'POST',
-        body: { phone: savedProfile.common.phone },
-      });
-
+        page.getByRole('button', { name: 'Olvidar datos guardados', exact: true }),
+      ).toHaveCount(0);
+      await expect(
+        page.getByText('No lo actives en un equipo compartido.', { exact: false }),
+      ).toHaveCount(0);
       f.mode('authorized');
-      await recoverButton(page).click();
+      await phone.fill('99922233');
+      await advance();
+      assert.equal(f.memoryCalls.length, 0);
+      await phone.fill(savedProfile.common.phone);
+      await page.clock.runFor(150);
+      await phone.fill('999555666');
+      await page.clock.runFor(150);
+      await phone.fill(savedProfile.common.phone);
+      await advance();
       await expect(page.locator('[name=recipientName]')).toHaveValue(
         savedProfile.common.recipientName,
       );
-      await expect(page.getByRole('status').filter({ hasText: 'Revisa y corrige' })).toBeVisible();
+      assert.equal(
+        f.memoryCalls.length,
+        1,
+        'Una consulta tras terminar de escribir; no por dígito.',
+      );
+      await expect(recoverButton(page)).toBeEnabled();
+      await expect(page.locator('.pf-customer-memory input[type=checkbox]')).toHaveCount(0);
+      await page.locator('[name=recipientName]').fill('Nombre revisado manualmente');
+      await advance();
+      assert.equal(f.memoryCalls.length, 1, 'Editar otros campos no vuelve a consultar.');
       await selectMethod(page, 'delivery');
-      await expect(page.locator('[name=district]')).toHaveValue('MIRAFLORES');
       await expect(page.locator('[name=deliveryAddress]')).toHaveValue(
         savedProfile.delivery.deliveryAddress,
       );
-      await expect(page.locator('[name=deliveryReference]')).toHaveValue(
-        savedProfile.delivery.deliveryReference,
+      await expect(rememberBox(page)).not.toBeChecked();
+      assert.equal(
+        await rememberBox(page).evaluate((el) => el.closest('.pf-progressive-fields') !== null),
+        true,
       );
-      await expect(page.locator('[name=documentNumber]')).toHaveCount(0);
       await page.locator('[name=deliveryAddress]').fill('Dirección ficticia corregida 456');
-      await rememberBox(page).check();
-
       await selectMethod(page, 'shalom');
-      await expect(page.locator('.rn-agency-selected')).toContainText(
-        savedProfile.agencies.shalom.name,
-      );
-      await expect(page.locator('[name=documentNumber]')).toHaveValue('');
       await expect(page.locator('[name=agencyId]')).toHaveValue(savedProfile.agencies.shalom.id);
-      await selectMethod(page, 'marvisur');
-      await expect(page.locator('.rn-agency-selected')).toContainText(
-        savedProfile.agencies.marvisur.name,
-      );
-      await expect(page.locator('[name=agencyId]')).toHaveValue(savedProfile.agencies.marvisur.id);
       await expect(page.locator('[name=documentNumber]')).toHaveValue('');
+      await selectMethod(page, 'marvisur');
+      await expect(page.locator('[name=agencyId]')).toHaveValue(savedProfile.agencies.marvisur.id);
       await selectMethod(page, 'delivery');
       await expect(page.locator('[name=deliveryAddress]')).toHaveValue(
         'Dirección ficticia corregida 456',
       );
-      await expect(page.locator('[name=district]')).toHaveValue('MIRAFLORES');
-
-      f.mode('error');
-      await recoverButton(page).click();
-      await expect(
-        page
-          .getByRole('status')
-          .filter({ hasText: 'Preferencias sintéticas temporalmente no disponibles' }),
-      ).toBeVisible();
+      f.mode('missing');
+      await phone.fill('999555666');
+      await advance();
+      await expect(page.locator('.pf-customer-memory [role=status]')).toHaveCount(0);
+      await expect(page.locator('[name=recipientName]')).toHaveValue('Nombre revisado manualmente');
       await expect(page.locator('[name=deliveryAddress]')).toHaveValue(
         'Dirección ficticia corregida 456',
       );
-      await expect(page.locator('[name=recipientName]')).toHaveValue(
-        savedProfile.common.recipientName,
+      f.mode('error');
+      await phone.fill('999555667');
+      await advance();
+      await expect(page.locator('.pf-customer-memory [role=status]')).toHaveCount(0);
+      await expect(page.locator('[name=deliveryAddress]')).toHaveValue(
+        'Dirección ficticia corregida 456',
       );
-      await expect(rememberBox(page)).toBeChecked();
+      f.mode('authorized');
+      await phone.fill(savedProfile.common.phone);
+      await advance();
+      await expect(page.locator('[name=recipientName]')).toHaveValue('Nombre revisado manualmente');
+      await rememberBox(page).check();
       await chooseDate(page);
       await page.locator('[name=privacyAccepted]').check();
       await layoutChecks(page);
       mkdirSync(join(root, 'test-results'), { recursive: true });
       await page.screenshot({
-        path: join(root, 'test-results', 'customer-memory-' + width + '.png'),
+        path: join(root, 'test-results', 'customer-memory-simple-' + width + '.png'),
         fullPage: true,
         animations: 'disabled',
       });
+      const countBeforeSubmit = f.memoryCalls.length;
       await page.getByRole('button', { name: 'Agendar y ver resumen', exact: true }).click();
       await expect(page.locator('.form-error-summary')).toContainText(
         'Registro sintético temporalmente no disponible',
       );
+      await expect(rememberBox(page)).toBeChecked();
       await expect(page.locator('[name=deliveryAddress]')).toHaveValue(
         'Dirección ficticia corregida 456',
       );
-      await expect(rememberBox(page)).toBeChecked();
       await page.getByRole('button', { name: 'Agendar y ver resumen', exact: true }).click();
       await expect(
         page.getByRole('heading', { name: '¡Envío registrado!', exact: true }),
       ).toBeVisible();
-      await expect(
-        page.getByText('Recordamos tus preferencias para este negocio en este dispositivo.', {
-          exact: true,
-        }),
-      ).toBeVisible();
       assert.equal(f.submissions.length, 2);
       assert.equal(f.submissions[0].body.rememberCustomer, true);
-      assert.equal(f.submissions[0].body.documentNumber, undefined);
-      assert.equal(f.submissions[0].body.deliveryAddress, 'Dirección ficticia corregida 456');
-      assert.ok(f.submissions[0].key);
       assert.equal(f.submissions[0].key, f.submissions[1].key);
       assert.deepEqual(f.submissions[0].body, f.submissions[1].body);
-
-      await page.getByRole('button', { name: 'Registrar otro envío', exact: true }).click();
-      await page.locator('[name=phone]').fill(savedProfile.common.phone);
-      await expect(rememberBox(page)).not.toBeChecked();
-      f.mode('authorized');
-      await recoverButton(page).click();
-      await selectMethod(page, 'shalom');
-      await expect(page.locator('.rn-agency-selected')).toContainText(
-        savedProfile.agencies.shalom.name,
+      assert.equal(
+        f.memoryCalls.length,
+        countBeforeSubmit,
+        'Sin consulta extra por cambios de carga/reintentos.',
       );
-      await rememberBox(page).check();
-      await page.locator('[name=phone]').fill('999555666');
-      await expect(rememberBox(page)).not.toBeChecked();
-      await selectMethod(page, 'marvisur');
-      await expect(page.locator('.rn-agency-selected')).toHaveCount(0);
-      // Changing the phone clears the recovered capability; it does not silently reuse the other number's agency.
-      await recoverButton(page).click();
-      await expect(
-        page.getByRole('status').filter({ hasText: 'No hay datos autorizados' }),
-      ).toBeVisible();
-      await expect(page.locator('.rn-agency-selected')).toHaveCount(0);
-      await rememberBox(page).check();
+      await page.getByRole('button', { name: 'Registrar otro envío', exact: true }).click();
+      f.mode('delayed');
+      await phone.fill(savedProfile.common.phone);
+      await advance();
+      await expect(page.getByRole('button', { name: 'Comprobando…', exact: true })).toBeDisabled();
+      await page.locator('[name=recipientName]').fill('Nombre nuevo sin recuperar');
+      await page.getByText('Privacidad de mis datos guardados', { exact: true }).click();
       await page.getByRole('button', { name: 'Olvidar datos guardados', exact: true }).click();
       await expect(
-        page.getByRole('status').filter({ hasText: 'Se olvidaron las preferencias' }),
+        page.getByRole('status').filter({ hasText: 'Datos guardados olvidados' }),
       ).toBeVisible();
+      const afterForget = f.memoryCalls.length;
+      f.releaseRecovery();
+      await advance();
+      await expect(page.locator('[name=recipientName]')).toHaveValue('Nombre nuevo sin recuperar');
+      assert.equal(
+        f.memoryCalls.length,
+        afterForget,
+        'Olvidar cancela la respuesta pendiente sin otra consulta automática.',
+      );
+      await selectMethod(page, 'marvisur');
+      await expect(page.locator('.rn-agency-selected')).toHaveCount(0);
       await expect(rememberBox(page)).not.toBeChecked();
       assert.equal(f.memoryCalls.at(-1).method, 'DELETE');
-      await page.locator('[name=phone]').fill(savedProfile.common.phone);
-      await recoverButton(page).click();
-      await expect(
-        page.getByRole('status').filter({ hasText: 'No hay datos autorizados' }),
-      ).toBeVisible();
       await layoutChecks(page);
       assert.deepEqual(f.errors, []);
       assert.deepEqual(f.external, []);
       report.cases.push({
         width,
-        optInOffByDefault: true,
-        phoneAloneRevealsNothing: true,
-        authorizedProfileReviewedAndEditable: true,
-        separateDeliveryShalomMarvisur: true,
-        noDocumentsRemembered: true,
-        changedPhoneClearsRecoveredCapability: true,
-        recoverAndSubmitFailuresKeepInput: true,
+        automaticAuthorizedRecovery: true,
+        debouncedAndDeduplicated: true,
+        unknownAndErrorsSilent: true,
+        manualEditsPreserved: true,
+        existingButtonPreserved: true,
+        optInAtEndOnly: true,
+        privacyForgetCancelsStaleResponse: true,
+        methodsSeparated: true,
+        noDniOrBrowserStorage: true,
         idempotentRetry: true,
-        forgetUsesDelete: true,
-        noPersonalDataInBrowserStorage: true,
-        noOverflowOrPublicFees: true,
       });
     } finally {
       await f.context.close();

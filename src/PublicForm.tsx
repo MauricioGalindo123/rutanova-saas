@@ -1,6 +1,6 @@
 import PublicAgencyPicker from './PublicAgencyPicker';
 import PublicDeliveryPicker from './PublicDeliveryPicker';
-import CustomerMemoryControls from './CustomerMemoryControls';
+import CustomerMemoryControls, { CustomerMemoryPrivacyControls } from './CustomerMemoryControls';
 import type { CustomerMemorySuggestion } from '../shared/customer-memory';
 import {
   allowedRecipientDocuments,
@@ -185,6 +185,7 @@ export default function PublicForm({
   const [deliveryReference, setDeliveryReference] = useState('');
   const [memoryProfile, setMemoryProfile] = useState<CustomerMemorySuggestion | null>(null);
   const [rememberCustomer, setRememberCustomer] = useState(false);
+  const [memoryResetKey, setMemoryResetKey] = useState(0);
   const [memorySaved, setMemorySaved] = useState<boolean | null>(null);
   const [receipt, setReceipt] = useState<PublicShipmentReceipt | null>(null);
   const [agencyFilters, setAgencyFilters] = useState({ ...emptyAgencyFilters });
@@ -684,9 +685,20 @@ export default function PublicForm({
     if (memoryProfile && memoryProfile.common.phone === nationalWhatsAppInput(phone))
       applyRememberedMethod(next, memoryProfile);
   }
-  function applyRememberedMethod(next: string, profile: CustomerMemorySuggestion) {
+  function applyRememberedMethod(
+    next: string,
+    profile: CustomerMemorySuggestion,
+    preserveSelection = false,
+  ) {
     if (next === 'delivery' && profile.delivery) {
       const saved = profile.delivery;
+      if (
+        preserveSelection &&
+        location.district &&
+        [location.department, location.province, location.district].join('/') !==
+          [saved.department, saved.province, saved.district].join('/')
+      )
+        return;
       setLocation({
         ...emptyLocation,
         department: saved.department,
@@ -697,14 +709,14 @@ export default function PublicForm({
       setDeliveryReference((current) => current || saved.deliveryReference);
     } else if (next === 'shalom' || next === 'marvisur') {
       const saved = profile.agencies[next];
-      if (saved) chooseAgency(saved);
+      if (saved && (!preserveSelection || !selectedAgency)) chooseAgency(saved);
     }
   }
-  function useRememberedProfile(profile: CustomerMemorySuggestion) {
+  function useRememberedProfile(profile: CustomerMemorySuggestion, automatic = false) {
     if (profile.common.phone !== nationalWhatsAppInput(phone)) return;
     setMemoryProfile(profile);
-    setRecipientName(profile.common.recipientName);
-    applyRememberedMethod(method, profile);
+    setRecipientName((current) => (automatic && current ? current : profile.common.recipientName));
+    applyRememberedMethod(method, profile, automatic);
   }
   function chooseAgency(agency: Agency) {
     geolocationAttempt.current++;
@@ -1130,15 +1142,13 @@ export default function PublicForm({
                       </small>
                     )}
                   </label>
-                  {!demoMode && data.customerMemoryEnabled && phoneReady && (
+                  {!demoMode && data.customerMemoryEnabled && (
                     <CustomerMemoryControls
                       slug={slug || ''}
                       phone={phone}
                       disabled={busy}
-                      remember={rememberCustomer}
-                      onRemember={setRememberCustomer}
+                      resetKey={memoryResetKey}
                       onRecovered={useRememberedProfile}
-                      onForgot={() => setMemoryProfile(null)}
                     />
                   )}
                   <div hidden={!phoneReady}>
@@ -1471,6 +1481,20 @@ export default function PublicForm({
                       <input name="website" autoComplete="off" tabIndex={-1} />
                     </label>
                   </div>
+                  {!demoMode && data.customerMemoryEnabled && (
+                    <label className="check-label">
+                      <input
+                        type="checkbox"
+                        checked={rememberCustomer}
+                        disabled={busy}
+                        onChange={(event) => setRememberCustomer(event.target.checked)}
+                      />
+                      <span>
+                        Guardar mis datos por 30 días para mi próximo pedido en este dispositivo
+                        (opcional).
+                      </span>
+                    </label>
+                  )}
                   <label className="check-label">
                     <input name="privacyAccepted" type="checkbox" required disabled={busy} />
                     <span>
@@ -1515,6 +1539,18 @@ export default function PublicForm({
               </form>
             )}
           </>
+        )}
+        {!demoMode && data.customerMemoryEnabled && (
+          <CustomerMemoryPrivacyControls
+            key={slug}
+            slug={slug || ''}
+            disabled={busy}
+            onForgot={() => {
+              setMemoryProfile(null);
+              setRememberCustomer(false);
+              setMemoryResetKey((value) => value + 1);
+            }}
+          />
         )}
         <RutaNovaPromotion />
         {!demoMode && (

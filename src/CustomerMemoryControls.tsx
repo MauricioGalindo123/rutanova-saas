@@ -7,113 +7,157 @@ export default function CustomerMemoryControls({
   slug,
   phone,
   disabled,
-  remember,
-  onRemember,
+  resetKey,
   onRecovered,
-  onForgot,
 }: {
   slug: string;
   phone: string;
   disabled: boolean;
-  remember: boolean;
-  onRemember: (value: boolean) => void;
-  onRecovered: (profile: CustomerMemorySuggestion) => void;
-  onForgot: () => void;
+  resetKey: number;
+  onRecovered: (profile: CustomerMemorySuggestion, automatic?: boolean) => void;
 }) {
   const [pending, setPending] = useState(false),
     [message, setMessage] = useState('');
-  const current = useRef(0);
+  const current = useRef(0),
+    request = useRef<AbortController | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const lastAutomatic = useRef(''),
+    previousReset = useRef(resetKey),
+    recovered = useRef(onRecovered);
   useEffect(() => {
-    current.current++;
-    setPending(false);
-    setMessage('');
-  }, [slug, phone]);
+    recovered.current = onRecovered;
+  }, [onRecovered]);
   useEffect(
     () => () => {
+      clearTimeout(timer.current);
       current.current++;
+      request.current?.abort();
     },
     [],
   );
-  const ready = validBuyerWhatsApp(phone);
-  async function recover() {
-    if (!ready || pending || disabled) return;
+  const number = phone.replace(/\D/g, '').replace(/^51(?=9\d{8}$)/, '');
+  const key = slug + ':' + number,
+    ready = Boolean(slug) && validBuyerWhatsApp(number);
+  async function recover(automatic = false) {
+    if (!ready || disabled || (!automatic && pending)) return;
+    clearTimeout(timer.current);
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
     const attempt = ++current.current;
+    lastAutomatic.current = key;
     setPending(true);
     setMessage('');
     try {
       const result = await api<{ available: boolean; profile?: CustomerMemorySuggestion }>(
         '/api/public/' + encodeURIComponent(slug) + '/customer-memory',
-        { method: 'POST', body: json({ phone }), cache: 'no-store' },
+        {
+          method: 'POST',
+          body: json({ phone: number }),
+          cache: 'no-store',
+          signal: controller.signal,
+        },
       );
-      if (attempt !== current.current) return;
+      if (attempt !== current.current || controller.signal.aborted) return;
       if (result.available && result.profile) {
-        onRecovered(result.profile);
-        setMessage('Datos recuperados. Revisa y corrige lo necesario antes de agendar.');
-      } else
-        setMessage(
-          'No hay datos autorizados para este número en este dispositivo. Puedes completar el formulario normalmente.',
-        );
-    } catch (error) {
-      if (attempt === current.current) setMessage((error as Error).message);
+        recovered.current(result.profile, automatic);
+        setMessage('Datos completados. Revisa que estén correctos.');
+      }
+    } catch {
+      // Optional recognition must never block or erase a manually completed form.
+      if (!automatic && attempt === current.current && !controller.signal.aborted)
+        setMessage('Puedes completar tus datos normalmente.');
     } finally {
       if (attempt === current.current) setPending(false);
     }
   }
+  useEffect(() => {
+    current.current++;
+    request.current?.abort();
+    setPending(false);
+    setMessage('');
+    if (previousReset.current !== resetKey) {
+      previousReset.current = resetKey;
+      lastAutomatic.current = key;
+      return;
+    }
+    if (lastAutomatic.current !== key) lastAutomatic.current = '';
+    if (!ready || disabled || lastAutomatic.current === key) return;
+    timer.current = setTimeout(() => {
+      void recover(true);
+    }, 500);
+    return () => {
+      clearTimeout(timer.current);
+      current.current++;
+      request.current?.abort();
+    };
+  }, [key, disabled, resetKey]);
+  if (!ready) return null;
+  return (
+    <div className="pf-customer-memory">
+      <button
+        type="button"
+        className="button secondary small"
+        disabled={disabled || pending}
+        onClick={() => void recover()}
+      >
+        {pending ? 'Comprobando…' : 'Usar mis datos guardados'}
+      </button>
+      {message && <p role="status">{message}</p>}
+    </div>
+  );
+}
+
+export function CustomerMemoryPrivacyControls({
+  slug,
+  disabled,
+  onForgot,
+}: {
+  slug: string;
+  disabled: boolean;
+  onForgot: () => void;
+}) {
+  const [pending, setPending] = useState(false),
+    [message, setMessage] = useState('');
+  const current = useRef(0);
+  useEffect(
+    () => () => {
+      current.current++;
+    },
+    [slug],
+  );
   async function forget() {
-    if (pending || disabled) return;
-    const attempt = ++current.current;
+    if (disabled || pending) return;
     setPending(true);
     setMessage('');
+    const attempt = ++current.current;
     try {
       await api('/api/public/' + encodeURIComponent(slug) + '/customer-memory', {
         method: 'DELETE',
         cache: 'no-store',
       });
-      if (attempt === current.current) {
-        onForgot();
-        onRemember(false);
-        setMessage('Se olvidaron las preferencias de este negocio en este dispositivo.');
-      }
-    } catch (error) {
-      if (attempt === current.current) setMessage((error as Error).message);
+      if (attempt !== current.current) return;
+      onForgot();
+      setMessage('Datos guardados olvidados. Tus pedidos se conservan.');
+    } catch {
+      if (attempt === current.current)
+        setMessage('No pudimos olvidar los datos. Inténtalo nuevamente.');
     } finally {
       if (attempt === current.current) setPending(false);
     }
   }
   return (
-    <div className="pf-customer-memory">
-      <div className="button-row">
-        <button
-          type="button"
-          className="button secondary small"
-          disabled={!ready || disabled || pending}
-          onClick={recover}
-        >
-          {pending ? 'Comprobando…' : 'Usar mis datos guardados'}
-        </button>
-        <button
-          type="button"
-          className="button ghost small"
-          disabled={disabled || pending}
-          onClick={forget}
-        >
-          Olvidar datos guardados
-        </button>
-      </div>
-      <label className="check-label">
-        <input
-          type="checkbox"
-          checked={remember}
-          disabled={disabled || pending}
-          onChange={(event) => onRemember(event.target.checked)}
-        />
-        <span>Recordar mis datos para este negocio en este dispositivo.</span>
-      </label>
-      <small>
-        No lo actives en un equipo compartido. El permiso dura 30 días; no recordamos DNI ni
-        documentos. En otro dispositivo completarás tus datos nuevamente.
-      </small>
+    <details className="public-help">
+      <summary>Privacidad de mis datos guardados</summary>
+      <button
+        type="button"
+        className="button ghost small"
+        disabled={disabled || pending}
+        onClick={forget}
+      >
+        {pending ? 'Olvidando…' : 'Olvidar datos guardados'}
+      </button>
       {message && <p role="status">{message}</p>}
-    </div>
+    </details>
   );
 }
