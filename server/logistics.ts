@@ -1,12 +1,15 @@
 import { z } from 'zod';
 import type { Env } from './types';
+import { isCarrierEnabled } from './carrier-policy.ts';
+import { reserveTrackingRequest } from './tracking-quota.ts';
+import { TrackingError, trackingLiveApproval } from './tracking-domain.ts';
 import {
   DirectQuotaError,
   reserveDirectRequest,
   directQuotaCooldown,
 } from './direct-logistics-quota.ts';
 
-export const logisticsCarriers = ['shalom', 'marvisur'] as const;
+export const logisticsCarriers = ['shalom', 'marvisur', 'olva'] as const;
 export type LogisticsCarrier = (typeof logisticsCarriers)[number];
 export const TRACKING_PERU_ORIGIN = 'https://api.tracking-peru.com';
 // A provider listing or active flag does not establish destination pickup capability.
@@ -154,11 +157,22 @@ export class TrackingPeruClient {
     this.request = (input, options) => request(input, options);
     if (!key.trim()) throw new LogisticsError('LOGISTICS_KEY_MISSING');
   }
-  private async get(path: string) {
+  private async send(path: string, payload?: Record<string, string>) {
     let response: Response;
     try {
       response = await this.request(TRACKING_PERU_ORIGIN + path, {
         headers: { 'X-API-Key': this.key, Accept: 'application/json' },
+        ...(payload
+          ? {
+              method: 'POST',
+              body: JSON.stringify(payload),
+              headers: {
+                'X-API-Key': this.key,
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+              },
+            }
+          : {}),
         // workerd supports manual/follow. A redirect is rejected below without forwarding the key.
         redirect: 'manual',
         signal: AbortSignal.timeout(15000),
@@ -195,9 +209,36 @@ export class TrackingPeruClient {
       throw new LogisticsError('PROVIDER_INVALID_RESPONSE');
     }
   }
+  private get(path: string) {
+    return this.send(path);
+  }
+  /** These are the only documented tracking operations; no remote cancellation is assumed. */
+  async tracking(carrier: string, number: string, code?: string) {
+    return this.get(
+      '/v1/tracking?' + new URLSearchParams({ carrier, number, ...(code ? { code } : {}) }),
+    );
+  }
+  async subscribeTracking(carrier: string, number: string, code?: string) {
+    return this.send('/v1/tracking/subscriptions', { carrier, number, ...(code ? { code } : {}) });
+  }
+  async registerTrackingWebhook(url: string) {
+    return this.send('/v1/webhooks', { url });
+  }
   async carriers() {
     const value = z
-      .object({ carriers: z.array(z.object({ id: z.string(), enabled: z.boolean().optional() })) })
+      .object({
+        carriers: z.array(
+          z.object({
+            id: z.string(),
+            enabled: z.boolean().optional(),
+            requires_code: z.boolean().optional(),
+            verified: z
+              .object({ level: z.enum(['live', 'code_derived', 'contract_only', 'none']) })
+              .passthrough()
+              .optional(),
+          }),
+        ),
+      })
       .safeParse(await this.get('/v1/carriers'));
     if (!value.success) throw new LogisticsError('PROVIDER_INVALID_RESPONSE');
     return value.data.carriers;
@@ -331,7 +372,17 @@ function configured(env: Env, at = new Date()) {
   if (!env.TRACKING_PERU_API_KEY?.trim()) throw new LogisticsError('LOGISTICS_KEY_MISSING');
   if (env.LOGISTICS_CATALOG_CACHE_APPROVED !== 'true' || !env.LOGISTICS_LICENSE_REFERENCE?.trim())
     throw new LogisticsError('LOGISTICS_LICENSE_NOT_APPROVED');
-  return syncApproval(env, at);
+  const approval = syncApproval(env, at);
+  if (env.ENVIRONMENT === 'production') {
+    if (env.TRACKING_CATALOG_SYNC_ENABLED !== 'true' || env.TRACKING_PROVIDER_ENABLED !== 'true')
+      throw new LogisticsError('LOGISTICS_SYNC_DISABLED');
+    try {
+      trackingLiveApproval(env, at);
+    } catch {
+      throw new LogisticsError('LOGISTICS_SYNC_PLAN_APPROVAL_REQUIRED');
+    }
+  }
+  return approval;
 }
 export async function startCatalogSync(
   env: Env,
@@ -340,6 +391,7 @@ export async function startCatalogSync(
   at = new Date(),
 ) {
   const approval = configured(env, at);
+  if (!isCarrierEnabled(env, carrier)) throw new LogisticsError('PROVIDER_CARRIER_UNAVAILABLE');
   const active = await env.DB.prepare(
     "SELECT * FROM catalog_sync_runs WHERE provider='tracking-peru' AND carrier_id=? AND status IN ('pending','running','retrying')",
   )
@@ -395,6 +447,14 @@ export async function advanceCatalogSync(
     if (!current) throw new LogisticsError('SYNC_NOT_FOUND');
     return current;
   }
+  if (!isCarrierEnabled(env, run.carrier_id)) {
+    await env.DB.prepare(
+      "UPDATE catalog_sync_runs SET status='failed',error_code='PROVIDER_CARRIER_UNAVAILABLE',lease_id=NULL,lease_until=NULL WHERE id=? AND lease_id=?",
+    )
+      .bind(runId, leaseId)
+      .run();
+    throw new LogisticsError('PROVIDER_CARRIER_UNAVAILABLE');
+  }
   try {
     const gate = await env.DB.prepare(
       "INSERT INTO catalog_provider_gate(provider,next_request_at) VALUES ('tracking-peru',?) ON CONFLICT(provider) DO UPDATE SET next_request_at=excluded.next_request_at WHERE next_request_at<=? RETURNING provider",
@@ -413,7 +473,8 @@ export async function advanceCatalogSync(
     }
     const guardedRequest: typeof fetch = approval
       ? async (input, options) => {
-          await reserveDirectRequest(env.DB, approval.balance, at.getTime());
+          if (env.ENVIRONMENT === 'production') await reserveTrackingRequest(env, 'catalog', at);
+          else await reserveDirectRequest(env.DB, approval.balance, at.getTime());
           const response = await request(input, options);
           if (response.status === 429)
             await directQuotaCooldown(
@@ -529,7 +590,7 @@ export async function advanceCatalogSync(
     const safe =
       error instanceof LogisticsError
         ? error
-        : error instanceof DirectQuotaError
+        : error instanceof DirectQuotaError || error instanceof TrackingError
           ? new LogisticsError(error.code, error.retryAfterSeconds)
           : new LogisticsError('CATALOG_SYNC_FAILED');
     const retry = safe.retryAfterSeconds > 0 && run.attempts < 3;

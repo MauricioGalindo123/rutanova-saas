@@ -2,6 +2,7 @@ import CsvCatalogImportPanel from './CsvCatalogImportPanel';
 import { useEffect, useRef, useState } from 'react';
 import { api, json } from './lib/api';
 import { Notice, useLoad } from './components';
+import { carrierDisplayName } from '../shared/carriers';
 interface CatalogState {
   configured: boolean;
   keyConfigured: boolean;
@@ -31,7 +32,11 @@ interface Step {
   errorCode: string | null;
   nextAttemptAt: string | null;
 }
-export default function LogisticsCatalogPanel() {
+export default function LogisticsCatalogPanel({
+  syncCarriers = ['shalom', 'marvisur'],
+}: {
+  syncCarriers?: string[];
+}) {
   const catalog = useLoad<CatalogState>('/api/admin/logistics');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -127,7 +132,7 @@ export default function LogisticsCatalogPanel() {
             . El operador debe completar estos requisitos de forma segura.
           </Notice>
         )}
-        {['shalom', 'marvisur'].map((carrier) => {
+        {syncCarriers.map((carrier) => {
           const latest = catalog.data?.runs.find((run) => run.carrierId === carrier);
           return latest?.status === 'failed' ? (
             <Notice kind="error" key={carrier}>
@@ -137,7 +142,7 @@ export default function LogisticsCatalogPanel() {
           ) : null;
         })}
         <div className="button-row">
-          {['shalom', 'marvisur'].map((carrier) => (
+          {syncCarriers.map((carrier) => (
             <button
               type="button"
               className="button secondary small"
@@ -145,7 +150,7 @@ export default function LogisticsCatalogPanel() {
               disabled={busy || !catalog.data?.configured}
               onClick={() => sync(carrier)}
             >
-              Sincronizar {carrier === 'shalom' ? 'Shalom' : 'Marvisur'}
+              Sincronizar {carrierDisplayName(carrier)}
             </button>
           ))}
           {busy && (

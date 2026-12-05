@@ -71,15 +71,17 @@ test('XLSX es un paquete válido con hoja, estilos, filtros y cabecera fija', ()
   assert.equal(text('P1'), 'Número de documento');
 });
 
-test('documentos de Shalom y Marvisur conservan ceros y contenido completo como texto', () => {
+test('documentos de agencias conservan ceros y contenido completo como texto', () => {
   const records = [
     { carrierName: 'Shalom', documentType: 'DNI', documentNumber: '00123456' },
     { carrierName: 'Expreso Marvisur', documentType: 'CE', documentNumber: '000123456' },
     { carrierName: 'Shalom', documentType: 'PASAPORTE', documentNumber: 'AB0001234567890123456' },
     { carrierName: 'Expreso Marvisur', documentType: 'RUC', documentNumber: '00123456789' },
+    { carrierName: 'Olva Courier', documentType: 'DNI', documentNumber: '00123456' },
   ];
   const book = inspect(records.map((record) => ({ ...sample, ...record })));
   for (const [index, record] of records.entries()) {
+    assert.equal(book.text('H' + (index + 2)), record.carrierName);
     assert.equal(book.text('O' + (index + 2)), record.documentType);
     assert.equal(book.text('P' + (index + 2)), record.documentNumber);
     for (const column of ['O', 'P']) {

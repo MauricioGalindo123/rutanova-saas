@@ -2,6 +2,7 @@ import { hashPassword } from 'better-auth/crypto';
 import { reserveAuthMail } from './auth-guards';
 import { agencyPage, getCarriers } from './catalog';
 import { readAgencyWorkbook } from './excel-import';
+import { isCarrierEnabled } from './carrier-policy.ts';
 import type { Hono } from 'hono';
 import { z } from 'zod';
 import { createAuth } from './auth';
@@ -72,6 +73,14 @@ async function agencyStatements(
   input: z.infer<typeof agencySchema>,
   agencyId: string,
 ) {
+  if (!isCarrierEnabled(c.env, input.carrierId))
+    fail(422, 'Transportista no habilitado.', 'CARRIER_NOT_ENABLED');
+  if (input.carrierId === 'olva' && input.active && !input.isDemo)
+    fail(
+      403,
+      'La publicación de agencias reales de Olva Courier requiere un catálogo autorizado compatible.',
+      'OLVA_CATALOG_NOT_CERTIFIED',
+    );
   const prior = await c.env.DB.prepare(
     'SELECT carrier_id AS carrierId,external_provider AS provider FROM agencies WHERE id=?',
   )

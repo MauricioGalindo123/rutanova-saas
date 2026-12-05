@@ -19,6 +19,18 @@ export interface Env {
   LEGAL_CONTACT_EMAIL?: string;
   LEGAL_CONTACT_URL?: string;
   TRACKING_PERU_API_KEY?: string;
+  OLVA_ENABLED?: 'true' | 'false';
+  TRACKING_PROVIDER_ENABLED?: 'true' | 'false';
+  TRACKING_MANUAL_ENABLED?: 'true' | 'false';
+  TRACKING_AUTOMATIC_ENABLED?: 'true' | 'false';
+  TRACKING_WEBHOOKS_ENABLED?: 'true' | 'false';
+  TRACKING_PUBLIC_ENABLED?: 'true' | 'false';
+  TRACKING_WEBHOOK_SECRET?: string;
+  TRACKING_WEBHOOK_TOLERANCE_SECONDS?: string;
+  TRACKING_LIVE_AUTHORIZATION?: string;
+  TRACKING_HISTORY_RETENTION_DAYS?: string;
+  TRACKING_CATALOG_SYNC_ENABLED?: 'true' | 'false';
+  TRACKING_CATALOG_WEEKLY_ENABLED?: 'true' | 'false';
   TRACKING_DIRECT_MODE?: 'off' | 'synthetic' | 'live';
   TRACKING_DIRECT_AUTHORIZATION?: string;
   TRACKING_SYNC_AUTHORIZATION?: string;

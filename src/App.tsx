@@ -7,6 +7,7 @@ const EmailVerificationPage = lazy(() =>
   import('./AuthPages').then((module) => ({ default: module.EmailVerificationPage })),
 );
 const PublicForm = lazy(() => import('./PublicForm'));
+const PublicTrackingPage = lazy(() => import('./PublicTrackingPage'));
 const DashboardLayout = lazy(() => import('./DashboardLayout'));
 const DashboardHome = lazy(() => import('./DashboardHome'));
 const ShipmentsPage = lazy(() => import('./ShipmentsPage'));
@@ -54,6 +55,7 @@ export default function App() {
         <Route path="/verificar-correo" element={<EmailVerificationPage />} />
         <Route path="/comprobacion" element={<AccessCheckPage />} />
         <Route path="/form/:slug" element={<PublicForm />} />
+        <Route path="/seguimiento/:token" element={<PublicTrackingPage />} />
         <Route path="/form/:slug/privacidad" element={<PrivacyRequestPage />} />
         <Route path="/legal/:document" element={<LegalPage />} />
         <Route path="/app" element={<DashboardLayout />}>

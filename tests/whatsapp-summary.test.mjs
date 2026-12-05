@@ -70,6 +70,8 @@ test('WhatsApp delivery usa el modelo corto, destino real y referencia opcional 
 for (const [carrierName, carrier] of [
   ['Shalom', 'Shalom'],
   ['Expreso Marvisur', 'Marvisur'],
+  ['Olva Courier', 'Olva Courier'],
+  ['OlvaCourier', 'Olva Courier'],
 ]) {
   test(`WhatsApp ${carrier} conserva su agencia específica y omite información de delivery`, () => {
     const message = buildShipmentSummary('Empresa privada', {

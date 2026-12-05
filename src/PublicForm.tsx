@@ -2,6 +2,7 @@ import PublicAgencyPicker from './PublicAgencyPicker';
 import PublicDeliveryPicker from './PublicDeliveryPicker';
 import CustomerMemoryControls, { CustomerMemoryPrivacyControls } from './CustomerMemoryControls';
 import type { CustomerMemorySuggestion } from '../shared/customer-memory';
+import { isAgencyCarrier } from '../shared/carriers';
 import {
   allowedRecipientDocuments,
   recipientDocumentRules,
@@ -707,7 +708,7 @@ export default function PublicForm({
       });
       setDeliveryAddress((current) => current || saved.deliveryAddress);
       setDeliveryReference((current) => current || saved.deliveryReference);
-    } else if (next === 'shalom' || next === 'marvisur') {
+    } else if (isAgencyCarrier(next)) {
       const saved = profile.agencies[next];
       if (saved && (!preserveSelection || !selectedAgency)) chooseAgency(saved);
     }

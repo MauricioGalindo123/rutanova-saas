@@ -37,7 +37,9 @@ import { DirectLogisticsError } from './direct-logistics.ts';
 import { replaceLogo, getLogo } from './logo-storage';
 import { stagingGate, privateStagingResponse } from './staging-gate';
 import { registerLogistics } from './logistics-routes';
-import { agencyPage, getCarriers, configurableCarriers } from './catalog';
+import { registerTracking } from './tracking-routes';
+import { publicTrackingApiRequest, trackingWebhookRequest } from './tracking-access';
+import { agencyPage, getCarriers, configurableCarriers, shipmentCarrierFilters } from './catalog';
 import { registerManualSubscriptions } from './manual-subscriptions';
 import { registerTenantCatalog } from './tenant-catalog';
 import { registerHistoricalCatalogPublication } from './historical-catalog';
@@ -110,7 +112,7 @@ app.use(
   cors({
     origin: (origin, c) => (allowedOrigins(c.env).includes(origin) ? origin : ''),
     credentials: true,
-    allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Idempotency-Key'],
     exposeHeaders: ['Content-Disposition', 'X-Request-Id'],
     maxAge: 600,
@@ -127,7 +129,10 @@ app.use('/api/*', async (c, next) => {
   c.set('requestId', id());
   c.header('X-Request-Id', c.get('requestId'));
   c.header('Cache-Control', 'no-store');
-  if (!['GET', 'HEAD', 'OPTIONS'].includes(c.req.method)) {
+  if (
+    !['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) &&
+    !trackingWebhookRequest(c.req.method, c.req.path)
+  ) {
     const origin = c.req.header('origin');
     if (
       (origin && !allowedOrigins(c.env).includes(origin)) ||
@@ -186,7 +191,7 @@ app.use('/api/*', async (c, next) => {
   const privacyRoute = /^\/api\/public\/[^/]+\/(?:privacy-config|privacy-requests)$/.test(
     c.req.path,
   );
-  if (slug && !privacyRoute) {
+  if (slug && !privacyRoute && !publicTrackingApiRequest(c.req.method, c.req.path)) {
     const tenant = await c.env.DB.prepare('SELECT id FROM tenants WHERE slug=? AND active=1')
       .bind(slug)
       .first<{ id: string }>();
@@ -777,6 +782,10 @@ app.get('/api/logos/:tenantId', async (c) => {
 });
 app.get('/api/catalog/carriers', async (c) => {
   const current = await principal(c);
+  if (c.req.query('scope') === 'history') {
+    await authorize(c, 'shipments:read');
+    return c.json({ carriers: await shipmentCarrierFilters(c.env, current.tenant.id) });
+  }
   if (c.req.query('scope') === 'configuration') {
     await authorize(c, undefined, true);
     return c.json({ carriers: await configurableCarriers(c.env, current.tenant.id) });
@@ -1115,6 +1124,7 @@ app.get('/api/exports/shipments.csv', async (c) => {
 registerManagement(app);
 registerProductionRoutes(app);
 registerLogistics(app);
+registerTracking(app);
 app.notFound((c) => c.json({ error: 'Ruta no encontrada.' }, 404));
 export { app };
 export default {

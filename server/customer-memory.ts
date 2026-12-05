@@ -3,6 +3,8 @@ import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { csvPublicVisibility } from './csv-catalog.ts';
 import { trackingPickupVisibility } from './logistics.ts';
+import { isCarrierEnabled } from './carrier-policy.ts';
+import { agencyCarrierIds, isAgencyCarrier, type AgencyCarrierId } from '../shared/carriers';
 import { authorize, body, fail, hash, id, rateLimit, tenantFulfillment } from './lib';
 import { purgeExpiredCustomerMemory } from './customer-memory-retention';
 import { validBuyerWhatsApp } from '../shared/shipment-input';
@@ -52,7 +54,7 @@ interface StoredPreferences {
   version: 1;
   common: CustomerMemorySuggestion['common'];
   delivery?: NonNullable<CustomerMemorySuggestion['delivery']>;
-  agencies: { shalom?: string; marvisur?: string };
+  agencies: Partial<Record<AgencyCarrierId, string>>;
 }
 interface MemoryRow {
   id: string;
@@ -104,10 +106,11 @@ async function storedFor(c: AppContext, tenant: TenantRow, phone?: string) {
 async function availableAgency(
   c: AppContext,
   tenant: TenantRow,
-  carrier: 'shalom' | 'marvisur',
+  carrier: AgencyCarrierId,
   agencyId: string,
 ) {
-  if (!JSON.parse(tenant.enabled_carriers).includes(carrier)) return null;
+  if (!isCarrierEnabled(c.env, carrier) || !JSON.parse(tenant.enabled_carriers).includes(carrier))
+    return null;
   const visibility = csvPublicVisibility(c.env, tenant.id);
   const query = `SELECT a.id,a.carrier_id AS carrierId,a.name,a.department,a.province,a.district,a.address,COALESCE(a.locality,'') AS locality,a.active,a.is_demo AS isDemo,a.source,a.updated_at AS updatedAt,a.catalog_verification AS verificationStatus,a.operational_status AS operationalStatus FROM agencies a JOIN carriers c ON c.id=a.carrier_id WHERE a.id=? AND a.carrier_id=? AND a.active=1 AND c.active=1 AND ${visibility.sql} AND ${trackingPickupVisibility} AND (a.external_provider IS NULL OR a.external_provider<>'tracking-peru-direct')${c.env.ENVIRONMENT === 'production' ? ' AND a.is_demo=0' : ''}`;
   const row = await c.env.DB.prepare(query)
@@ -132,16 +135,18 @@ async function safeSuggestion(
         zone.province === delivery.province &&
         zone.district === delivery.district,
     );
-  const [shalom, marvisur] = await Promise.all([
-    stored.agencies.shalom ? availableAgency(c, tenant, 'shalom', stored.agencies.shalom) : null,
-    stored.agencies.marvisur
-      ? availableAgency(c, tenant, 'marvisur', stored.agencies.marvisur)
-      : null,
-  ]);
+  const agencies: CustomerMemorySuggestion['agencies'] = {};
+  await Promise.all(
+    agencyCarrierIds.map(async (carrier) => {
+      const agencyId = stored.agencies[carrier];
+      const agency = agencyId ? await availableAgency(c, tenant, carrier, agencyId) : null;
+      if (agency) agencies[carrier] = agency;
+    }),
+  );
   return {
     common: stored.common,
     delivery: zone ? delivery! : null,
-    agencies: { ...(shalom ? { shalom } : {}), ...(marvisur ? { marvisur } : {}) },
+    agencies,
   };
 }
 export function registerCustomerMemory(app: Hono<AppEnvironment>) {
@@ -255,7 +260,8 @@ export async function rememberCustomerAfterShipment(
       deliveryReference: saved.delivery_reference || '',
     };
   else if (
-    (saved.carrier_id === 'shalom' || saved.carrier_id === 'marvisur') &&
+    saved.carrier_id &&
+    isAgencyCarrier(saved.carrier_id) &&
     saved.agency_id &&
     (await availableAgency(c, tenant, saved.carrier_id, saved.agency_id))
   )
@@ -274,7 +280,8 @@ export async function rememberCustomerAfterShipment(
       methodPath = '$.delivery';
       methodValue = value.delivery;
     } else if (
-      (saved.carrier_id === 'shalom' || saved.carrier_id === 'marvisur') &&
+      saved.carrier_id &&
+      isAgencyCarrier(saved.carrier_id) &&
       value.agencies[saved.carrier_id]
     ) {
       methodPath = '$.agencies.' + saved.carrier_id;

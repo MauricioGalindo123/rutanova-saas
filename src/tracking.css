@@ -1,0 +1,130 @@
+.tracking-panel {
+  border-top: 1px solid var(--line);
+  margin-top: 24px;
+  padding-top: 20px;
+}
+.tracking-panel h3 {
+  margin: 0 0 8px;
+}
+.tracking-form {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+}
+.tracking-form label,
+.tracking-actions label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.tracking-form input,
+.tracking-form select,
+.tracking-actions input {
+  min-height: 44px;
+  min-width: 0;
+  width: 100%;
+}
+.tracking-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+}
+.tracking-actions .button {
+  min-height: 44px;
+  white-space: normal;
+  text-align: center;
+}
+.tracking-actions label,
+.tracking-actions form {
+  flex-basis: 100%;
+}
+.tracking-history {
+  margin: 16px 0;
+  padding-left: 24px;
+}
+.tracking-history li {
+  padding: 0 0 20px 8px;
+  overflow-wrap: anywhere;
+}
+.tracking-history span,
+.tracking-history small {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+}
+.tracking-public {
+  max-width: 680px;
+  margin: auto;
+  padding: 24px 16px;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.tracking-public header,
+.tracking-public footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 12px 0 24px;
+}
+.tracking-public footer {
+  align-items: flex-start;
+  font-size: 13px;
+  color: var(--muted);
+}
+.tracking-public .panel {
+  margin-bottom: 20px;
+  padding: 24px;
+}
+.tracking-public .button {
+  font-size: 16px;
+}
+.tracking-business img {
+  object-fit: contain;
+  border-radius: var(--radius);
+}
+.tracking-public h1 {
+  font-size: clamp(24px, 6vw, 32px);
+  line-height: 1.25;
+}
+.tracking-status {
+  padding: 18px;
+  border-radius: var(--radius);
+  background: var(--orange-soft);
+  color: var(--orange-ink);
+}
+.tracking-status h2 {
+  font-size: 24px;
+  margin: 0;
+}
+.tracking-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 14px;
+}
+.tracking-metrics div {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.tracking-metrics dt {
+  color: var(--muted);
+}
+.tracking-metrics dd {
+  margin: 6px 0 0;
+  font-weight: 600;
+}
+.tracking-public button:focus-visible,
+.tracking-public a:focus-visible {
+  outline: 3px solid var(--orange);
+  outline-offset: 3px;
+}
+@media (max-width: 430px) {
+  .tracking-actions > .button {
+    width: 100%;
+  }
+  .tracking-public .panel {
+    padding: 20px 16px;
+  }
+}

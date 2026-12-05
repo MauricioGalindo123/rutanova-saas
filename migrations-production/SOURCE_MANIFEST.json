@@ -170,6 +170,22 @@
       "productionSha256": "6b62c1e26ee8270974f5fd8578ea8f127479413ad1001d065cb39b026a68dc0a",
       "byteIdentical": true,
       "difference": null
+    },
+    {
+      "source": "migrations/0022_olva.sql",
+      "production": "migrations-production/0022_olva.sql",
+      "sourceSha256": "38dfb063d18e702331fb67904b069d92a9baeba014e8ac26f95296d3eccee127",
+      "productionSha256": "38dfb063d18e702331fb67904b069d92a9baeba014e8ac26f95296d3eccee127",
+      "byteIdentical": true,
+      "difference": null
+    },
+    {
+      "source": "migrations/0023_tracking.sql",
+      "production": "migrations-production/0023_tracking.sql",
+      "sourceSha256": "4bf2dd094f2b0024a7707191f7d07209dc6a3d7650df690824cabbfcf4f425c8",
+      "productionSha256": "4bf2dd094f2b0024a7707191f7d07209dc6a3d7650df690824cabbfcf4f425c8",
+      "byteIdentical": true,
+      "difference": null
     }
   ],
   "hashFormat": "sha256-git-lf-v1"

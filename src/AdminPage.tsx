@@ -1,4 +1,5 @@
 import LogisticsCatalogPanel from './LogisticsCatalogPanel';
+import TrackingIntegrationsPanel from './TrackingIntegrationsPanel';
 import ManualSubscriptionsAdminPanel from './ManualSubscriptionsAdminPanel';
 import { useState, type FormEvent } from 'react';
 import { Save, Plus, Upload } from 'lucide-react';
@@ -178,12 +179,13 @@ export default function AdminPage() {
               ))}
             </div>
             <div className="tabs">
-              {['empresas', 'planes', 'transportistas', 'agencias'].map((t) => (
+              {['empresas', 'planes', 'transportistas', 'agencias', 'integraciones'].map((t) => (
                 <button className={tab === t ? 'active' : ''} key={t} onClick={() => setTab(t)}>
                   {t}
                 </button>
               ))}
             </div>
+            {tab === 'integraciones' && <TrackingIntegrationsPanel />}
             {tab === 'empresas' && (
               <section className="panel">
                 <div className="section-heading">

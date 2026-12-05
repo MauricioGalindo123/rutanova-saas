@@ -1,4 +1,5 @@
 import ShipmentBoard from './ShipmentBoard';
+import TrackingPanel from './TrackingPanel';
 import './operations.css';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -185,6 +186,7 @@ function ShipmentDetail({
               </p>
             </>
           )}
+          <TrackingPanel shipment={data.shipment} canWrite={canWrite} />
           <form className="form-stack" onSubmit={submit}>
             <Field label="Destinatario">
               <input
@@ -315,7 +317,7 @@ export default function ShipmentsPage() {
   const list = useLoad<ShipmentList>(q === search ? '/api/shipments?' + query : null);
   const { data, error, reload } = list;
   const loading = list.loading || q !== search;
-  const catalog = useLoad<{ carriers: Carrier[] }>('/api/catalog/carriers');
+  const catalog = useLoad<{ carriers: Carrier[] }>('/api/catalog/carriers?scope=history');
   const canWrite = session!.membership.permissions.includes('shipments:write');
   const canExport =
     session!.membership.permissions.includes('exports:read') &&

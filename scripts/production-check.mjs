@@ -52,6 +52,20 @@ const variableNames = new Set([
   'RETENTION_MODE',
   'REMINDERS_JOB_ENABLED',
   'TRACKING_DIRECT_MODE',
+  'TRACKING_PROVIDER_ENABLED',
+  'TRACKING_CATALOG_SYNC_ENABLED',
+  'TRACKING_CATALOG_WEEKLY_ENABLED',
+  'TRACKING_SYNC_OPERATOR_ID',
+  'TRACKING_MANUAL_ENABLED',
+  'TRACKING_AUTOMATIC_ENABLED',
+  'TRACKING_WEBHOOKS_ENABLED',
+  'TRACKING_PUBLIC_ENABLED',
+  'OLVA_ENABLED',
+  'TRACKING_HISTORY_RETENTION_DAYS',
+  'TRACKING_WEBHOOK_TOLERANCE_SECONDS',
+  'TRACKING_LIVE_AUTHORIZATION',
+  'TRACKING_SYNC_AUTHORIZATION',
+  'LOGISTICS_LICENSE_REFERENCE',
   'LOGISTICS_CATALOG_CACHE_APPROVED',
   'CUSTOMER_MEMORY_ENABLED',
   'RUTANOVA_COMMERCIAL_WHATSAPP',
@@ -192,7 +206,17 @@ export function inspectProductionConfig(
     vars.RETENTION_MODE !== 'dry-run' ||
     vars.REMINDERS_JOB_ENABLED !== 'false' ||
     vars.TRACKING_DIRECT_MODE !== 'off' ||
-    vars.LOGISTICS_CATALOG_CACHE_APPROVED !== 'false'
+    vars.LOGISTICS_CATALOG_CACHE_APPROVED !== 'false' ||
+    [
+      'TRACKING_PROVIDER_ENABLED',
+      'TRACKING_CATALOG_SYNC_ENABLED',
+      'TRACKING_CATALOG_WEEKLY_ENABLED',
+      'TRACKING_MANUAL_ENABLED',
+      'TRACKING_AUTOMATIC_ENABLED',
+      'TRACKING_WEBHOOKS_ENABLED',
+      'TRACKING_PUBLIC_ENABLED',
+      'OLVA_ENABLED',
+    ].some((key) => vars[key] !== undefined && vars[key] !== 'false')
   )
     errors.push('PRODUCTION_DISABLED_SERVICES');
   if (
@@ -214,13 +238,13 @@ export function inspectProductionMigrations({
     manifest.version !== 1 ||
     manifest.hashFormat !== 'sha256-git-lf-v1' ||
     manifest.purpose !== PRODUCTION_TARGET.purpose ||
-    manifest.entries?.length !== 21
+    manifest.entries?.length !== 23
   )
     errors.push('PRODUCTION_MIGRATION_MANIFEST');
   const files = readdirSync(directory)
     .filter((name) => name.endsWith('.sql'))
     .sort();
-  if (files.length !== 21 || manifest.entries?.length !== files.length)
+  if (files.length !== 23 || manifest.entries?.length !== files.length)
     errors.push('PRODUCTION_MIGRATION_COUNT');
   for (const entry of manifest.entries || []) {
     const name = basename(entry.production);
@@ -306,7 +330,7 @@ export function rehearseProductionMigrations() {
       foreignKeyViolations === 0 &&
       Object.values(counts).every((n) => n === 0) &&
       purpose === PRODUCTION_TARGET.purpose &&
-      JSON.stringify(carriers) === '["marvisur","shalom"]';
+      JSON.stringify(carriers) === '["marvisur","olva","shalom"]';
     return {
       safe,
       integrity,

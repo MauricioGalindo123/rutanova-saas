@@ -45,6 +45,9 @@ writeFileSync(
       APP_ORIGIN: origin,
       BETTER_AUTH_URL: origin,
       BETTER_AUTH_SECRET: authSecret,
+      // This legacy integration fixture explicitly exercises synthetic Olva records.
+      // Runtime defaults and production remain OFF, covered by olva-existing-flows.
+      OLVA_ENABLED: 'true',
     },
   }),
 );

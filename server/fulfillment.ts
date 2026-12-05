@@ -9,6 +9,7 @@ import {
 } from './direct-logistics.ts';
 import { trackingPickupVisibility, logisticsCarriers } from './logistics.ts';
 import { csvPublicVisibility } from './csv-catalog.ts';
+import { isCarrierEnabled } from './carrier-policy.ts';
 import { stagingWorkbookAvailable } from './staging-workbook.ts';
 import { agencyPage } from './catalog';
 import { submissionProtection, verifySubmission, protectPublicQuota } from './public-protection';
@@ -115,7 +116,10 @@ export async function validateAgency(
   },
 ) {
   if (!data.carrierId || !data.agencyId) fail(422, 'Selecciona transportista y agencia.');
-  if (!(JSON.parse(tenant.enabled_carriers) as string[]).includes(data.carrierId))
+  if (
+    !isCarrierEnabled(c.env, data.carrierId) ||
+    !(JSON.parse(tenant.enabled_carriers) as string[]).includes(data.carrierId)
+  )
     fail(422, 'Transportista no habilitado.');
   const csvVisible = csvPublicVisibility(c.env, tenant.id);
   const agency = await c.env.DB.prepare(

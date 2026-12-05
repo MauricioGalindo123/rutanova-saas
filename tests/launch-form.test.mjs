@@ -39,6 +39,12 @@ test('documentos: DNI8 obligatorio Shalom; Marvisur permite documentos documenta
   assert.equal(recipientDocumentError('marvisur', 'PASAPORTE', 'AB123456'), null);
   assert.ok(recipientDocumentError('marvisur', 'PASAPORTE', 'AB@12345'));
   assert.equal(recipientDocumentError('delivery'), null);
+  assert.deepEqual(allowedRecipientDocuments('olva'), []);
+  assert.equal(
+    recipientDocumentError('olva'),
+    null,
+    'No se inventa un documento obligatorio para Olva.',
+  );
 });
 test('cobertura Lima43 es opcional, excluye Callao, preserva IDs/tarifas y otras regiones', () => {
   assert.equal(LIMA_DISTRICTS.length, 43);

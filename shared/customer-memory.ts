@@ -1,3 +1,5 @@
+import type { AgencyCarrierId } from './carriers';
+
 export interface CustomerMemoryDelivery {
   department: string;
   province: string;
@@ -25,5 +27,5 @@ export interface CustomerMemoryAgency {
 export interface CustomerMemorySuggestion {
   common: { recipientName: string; phone: string };
   delivery: CustomerMemoryDelivery | null;
-  agencies: { shalom?: CustomerMemoryAgency; marvisur?: CustomerMemoryAgency };
+  agencies: Partial<Record<AgencyCarrierId, CustomerMemoryAgency>>;
 }

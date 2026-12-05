@@ -359,7 +359,9 @@ export function buildShipmentSummary(_tenantName: string, s: SummaryShipment): s
     ? 'Marvisur'
     : /shalom/i.test(s.carrierName || '')
       ? 'Shalom'
-      : text(s.carrierName) || 'Agencia';
+      : /olva/i.test(s.carrierName || '')
+        ? 'Olva Courier'
+        : text(s.carrierName) || 'Agencia';
   const destination = [s.district, s.province, s.department]
     .map(text)
     .filter(

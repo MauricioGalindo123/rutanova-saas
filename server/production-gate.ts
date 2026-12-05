@@ -122,7 +122,7 @@ export async function productionFetch(
     !['/favicon.svg', '/rutanova-mapa-integrado.webp'].includes(url.pathname)
   ) {
     if (
-      !/^\/(?:$|login$|registro$|recuperar$|restablecer$|verificar-correo$|comprobacion$|app(?:\/[^.]*)?$|form\/[a-z0-9-]+(?:\/privacidad)?$|legal\/(?:privacidad|terminos|tratamiento)$)/.test(
+      !/^\/(?:$|login$|registro$|recuperar$|restablecer$|verificar-correo$|comprobacion$|app(?:\/[^.]*)?$|form\/[a-z0-9-]+(?:\/privacidad)?$|seguimiento\/[a-f0-9]{64}$|legal\/(?:privacidad|terminos|tratamiento)$)/.test(
         url.pathname,
       )
     )

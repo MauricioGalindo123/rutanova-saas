@@ -5,6 +5,7 @@ function proximityFailure(status: 422 | 503, message: string, code: string): nev
 }
 import { trackingPickupVisibility } from './logistics.ts';
 import { csvPublicVisibility } from './csv-catalog.ts';
+import { carrierVisibilitySql } from './carrier-policy.ts';
 import type { Env } from './types';
 import type { AppContext } from './lib';
 export async function getCarriers(
@@ -13,7 +14,7 @@ export async function getCarriers(
   includeInactive = false,
   tenantId?: string,
 ) {
-  const where = [includeInactive ? '1=1' : 'active=1'];
+  const where = [includeInactive ? '1=1' : 'active=1', carrierVisibilitySql(env, 'id')];
   const values: string[] = [];
   if (env.ENVIRONMENT === 'production' && !includeInactive)
     where.push(
@@ -37,10 +38,27 @@ export async function getCarriers(
     .all<{ id: string; name: string; active: number }>();
   return rows.results.map((row) => ({ ...row, active: Boolean(row.active) }));
 }
+/** Keep filters usable for existing orders even when a carrier is unavailable for new orders. */
+export async function shipmentCarrierFilters(env: Env, tenantId: string) {
+  const [current, historical] = await Promise.all([
+    getCarriers(env, undefined, false, tenantId),
+    env.DB.prepare(
+      'SELECT DISTINCT c.id,c.name,c.active FROM carriers c JOIN shipments s ON s.carrier_id=c.id WHERE s.tenant_id=? ORDER BY c.name,c.id',
+    )
+      .bind(tenantId)
+      .all<{ id: string; name: string; active: number }>(),
+  ]);
+  const carriers = new Map(current.map((carrier) => [carrier.id, carrier]));
+  for (const row of historical.results)
+    carriers.set(row.id, { ...row, active: Boolean(row.active) });
+  return [...carriers.values()].sort((a, b) => a.name.localeCompare(b.name, 'es-PE'));
+}
 /** Configuration must remain available even while the publishable catalog is empty/quarantined. */
 export async function configurableCarriers(env: Env, tenantId?: string) {
   const all = await env.DB.prepare(
-    'SELECT id,name,active FROM carriers WHERE active=1 ORDER BY name,id',
+    'SELECT id,name,active FROM carriers WHERE active=1 AND ' +
+      carrierVisibilitySql(env, 'id') +
+      ' ORDER BY name,id',
   ).all<{ id: string; name: string; active: number }>();
   const publishable = new Set(
     (await getCarriers(env, undefined, false, tenantId)).map((carrier) => carrier.id),
@@ -88,7 +106,10 @@ export async function agencyPage(
   const page = Math.floor(Math.max(1, Math.min(100000, Number(c.req.query('page')) || 1)));
   const pageSize = Math.floor(Math.max(1, Math.min(100, Number(c.req.query('pageSize')) || 50)));
   const browse = facets && c.req.query('browse') === '1';
-  const clauses = [includeInactive ? 'a.catalog_tenant_id IS NULL' : 'a.active=1 AND c.active=1'];
+  const clauses = [
+    includeInactive ? 'a.catalog_tenant_id IS NULL' : 'a.active=1 AND c.active=1',
+    carrierVisibilitySql(c.env, 'a.carrier_id'),
+  ];
   if (c.env.ENVIRONMENT === 'production' && !includeInactive) clauses.push('a.is_demo=0');
   const values: string[] = [];
   if (!includeInactive) {
@@ -231,9 +252,13 @@ export async function initialCatalog(
   tenantId?: string,
 ) {
   const carriers = await getCarriers(env, enabled, includeInactive, tenantId);
-  const where = includeInactive
-    ? 'a.catalog_tenant_id IS NULL'
-    : 'a.active=1 AND c.active=1' + (env.ENVIRONMENT === 'production' ? ' AND a.is_demo=0' : '');
+  const where =
+    (includeInactive
+      ? 'a.catalog_tenant_id IS NULL'
+      : 'a.active=1 AND c.active=1' +
+        (env.ENVIRONMENT === 'production' ? ' AND a.is_demo=0' : '')) +
+    ' AND ' +
+    carrierVisibilitySql(env, 'a.carrier_id');
   const visible = csvPublicVisibility(env, tenantId);
   const visibilityClause = includeInactive
     ? ''

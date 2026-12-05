@@ -660,6 +660,22 @@ test('Shalom con recojo desconocido o falso no se publica ni se interpreta activ
 const productionApproval = (env, at, changes = {}) => ({
   ...env,
   ENVIRONMENT: 'production',
+  TRACKING_PROVIDER_ENABLED: 'true',
+  TRACKING_CATALOG_SYNC_ENABLED: 'true',
+  TRACKING_LIVE_AUTHORIZATION: JSON.stringify({
+    approved: true,
+    contractVerified: true,
+    planVerified: true,
+    lifecycleApproved: true,
+    plan: 'plus',
+    reference: 'Synthetic explicit Plus preparation approval',
+    balance: {
+      id: 'synthetic-sync-budget',
+      remaining: 300,
+      checkedAt: at.toISOString(),
+      reference: 'Panel sintético: saldo confirmado exclusivamente para esta prueba',
+    },
+  }),
   TRACKING_SYNC_AUTHORIZATION: JSON.stringify({
     storageApproved: true,
     publicDisplayApproved: true,
@@ -718,6 +734,12 @@ test('sincronización autorizada respeta intervalo semanal y conserva la última
     );
     assert.equal(calls.length, 2);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM tracking_direct_attempts').get().n, 2);
+    assert.equal(
+      db
+        .prepare("SELECT COUNT(*) n FROM tracking_provider_attempts WHERE operation='catalog'")
+        .get().n,
+      2,
+    );
     const nextDay = new Date(at.getTime() + 86400000);
     await assert.rejects(
       startCatalogSync(productionApproval(env, nextDay), 'shalom', 'operator', nextDay),

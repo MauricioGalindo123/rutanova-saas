@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Field, Notice, Spinner, useLoad } from './components';
 import { api, json } from './lib/api';
+import { carrierDisplayName } from '../shared/carriers';
 
 interface CatalogState {
   total: number;
@@ -295,7 +296,7 @@ export default function TenantCatalogPanel({ onChange }: { onChange: () => void 
                 <tbody>
                   {state.data.agencies.map((agency) => (
                     <tr key={agency.id}>
-                      <td>{agency.carrierId === 'marvisur' ? 'Marvisur' : 'Shalom'}</td>
+                      <td>{carrierDisplayName(agency.carrierId)}</td>
                       <td>
                         {agency.name}
                         <small className="cell-sub">{agency.externalId}</small>

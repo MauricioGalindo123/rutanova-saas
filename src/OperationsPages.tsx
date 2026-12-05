@@ -228,7 +228,7 @@ export function LabelsPage() {
 }
 export function ExportsPage() {
   const { session } = useAuth();
-  const catalog = useLoad<{ carriers: Carrier[] }>('/api/catalog/carriers');
+  const catalog = useLoad<{ carriers: Carrier[] }>('/api/catalog/carriers?scope=history');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);

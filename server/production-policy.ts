@@ -1,6 +1,7 @@
 import type { Env } from './types.ts';
 import { legalEffectiveAt } from './legal-documents.ts';
 import { APPROVED_LEGAL_VERSION } from '../shared/approved-legal.ts';
+import { trackingProductionReady } from './tracking-production.ts';
 
 export const PRODUCTION_ORIGIN = 'https://rutanova-app.rutanova-saas.workers.dev';
 export const PLANNED_PRODUCTION_ORIGIN = 'https://app.rutanova.org.pe';
@@ -95,8 +96,7 @@ export function productionReady(env: Env) {
       (env.PAID_SUBSCRIPTIONS_ENABLED === 'false' ||
         (commercialMode(env) && env.PAID_SUBSCRIPTIONS_ENABLED === 'true')) &&
       env.TRACKING_DIRECT_MODE !== 'live' &&
-      !env.TRACKING_PERU_API_KEY &&
-      env.LOGISTICS_CATALOG_CACHE_APPROVED !== 'true' &&
+      trackingProductionReady(env) &&
       env.RETENTION_MODE === 'dry-run' &&
       env.REMINDERS_JOB_ENABLED !== 'true'
     );

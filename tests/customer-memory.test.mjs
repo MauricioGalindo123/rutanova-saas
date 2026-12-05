@@ -20,7 +20,7 @@ registerHooks({
 const { registerFulfillment } = await import('../server/fulfillment.ts');
 const { purgeExpiredCustomerMemory } = await import('../server/customer-memory-retention.ts');
 
-function fixture(t, { enabled = true } = {}) {
+function fixture(t, { enabled = true, olva = false } = {}) {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys=ON');
   for (const name of readdirSync(new URL('../migrations/', import.meta.url))
@@ -47,7 +47,7 @@ function fixture(t, { enabled = true } = {}) {
       'Negocio sintético ' + id,
       'memory-' + id,
       '999111222',
-      '["shalom","marvisur"]',
+      JSON.stringify(['shalom', 'marvisur', ...(olva ? ['olva'] : [])]),
       JSON.stringify(fulfillment),
     );
     db.prepare('INSERT INTO subscriptions(tenant_id,plan_id) VALUES(?,?)').run(id, 'empresa');
@@ -58,7 +58,7 @@ function fixture(t, { enabled = true } = {}) {
     'LIMA',
     'MIRAFLORES',
   );
-  for (const carrier of ['shalom', 'marvisur'])
+  for (const carrier of ['shalom', 'marvisur', 'olva'])
     db.prepare(
       'INSERT INTO agencies(id,carrier_id,name,location_id,department,province,district,address,source,services) VALUES(?,?,?,?,?,?,?,?,?,?)',
     ).run(
@@ -126,6 +126,7 @@ function fixture(t, { enabled = true } = {}) {
     APP_ORIGIN: 'https://memory.example.test',
     BETTER_AUTH_SECRET: 'synthetic-memory-signing-secret-longer-than-32-characters',
     CUSTOMER_MEMORY_ENABLED: enabled ? 'true' : 'false',
+    OLVA_ENABLED: olva ? 'true' : 'false',
     TURNSTILE_SITE_KEY: 'synthetic-site',
     TURNSTILE_SECRET_KEY: 'synthetic-secret',
   };
@@ -301,6 +302,30 @@ test('mismo teléfono en dos negocios no comparte datos ni permite reutilizar cr
   );
   assert.deepEqual((await f.lookup('999222333', b.cookie)).data, { available: false });
   assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM customer_device_preferences').get().n, 2);
+});
+test('Olva recuerda su agencia sin sobrescribir otros métodos y se oculta cuando deja de estar habilitado', async (t) => {
+  const f = fixture(t, { olva: true });
+  let current = await f.submit();
+  current = await f.submit({ method: 'shalom', cookie: current.cookie });
+  current = await f.submit({ method: 'marvisur', cookie: current.cookie });
+  current = await f.submit({ method: 'olva', cookie: current.cookie });
+  let result = (await f.lookup('999222333', current.cookie)).data.profile;
+  assert.equal(result.agencies.olva.id, 'memory-olva');
+  assert.equal(result.agencies.shalom.id, 'memory-shalom');
+  assert.equal(result.agencies.marvisur.id, 'memory-marvisur');
+  assert.equal(result.delivery.deliveryAddress, 'Dirección ficticia 123');
+  const raw = f.db.prepare('SELECT preferences_json FROM customer_device_preferences').get();
+  assert.doesNotMatch(raw.preferences_json, /00000001|documentNumber|document_type/);
+  assert.deepEqual((await f.lookup('999222333', current.cookie, 'b')).data, { available: false });
+  f.env.OLVA_ENABLED = 'false';
+  result = (await f.lookup('999222333', current.cookie)).data.profile;
+  assert.equal(result.agencies.olva, undefined);
+  assert.equal(result.agencies.marvisur.id, 'memory-marvisur');
+  assert.deepEqual(
+    f.db.prepare('SELECT preferences_json FROM customer_device_preferences').get(),
+    raw,
+    'La desactivación no borra la preferencia histórica.',
+  );
 });
 test('sin consentimiento no se guarda perfil; reintento idempotente no expide permisos nuevos ni consume otro cupo', async (t) => {
   const f = fixture(t);
