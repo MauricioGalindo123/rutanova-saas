@@ -37,6 +37,8 @@ const allowedSourceModules = new Set([
   'src/lib/plans.ts',
   'src/lib/accessibility.ts',
   'shared/fulfillment.ts',
+  // Public carrier identifiers only; provider clients and catalog data remain excluded.
+  'shared/carriers.ts',
   'shared/calendar-date.ts',
   'shared/plan-pricing.ts',
   'src/BillingCyclePicker.tsx',
