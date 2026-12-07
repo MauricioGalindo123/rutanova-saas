@@ -295,13 +295,22 @@ test('sincronización conserva referencias y snapshots históricos ante cambios 
   }
 });
 
-test('duplicados idénticos se deduplican y duplicados contradictorios no publican cambios parciales', async () => {
+test('duplicados que dejan un catálogo incompleto o contradictorio no publican cambios parciales', async () => {
   const { db, env } = fixture();
   try {
     let run = await startCatalogSync(env, 'shalom', 'operator');
-    let state = await complete(env, run, provider([sample(1), sample(1)]));
+    let state = await complete(env, run, provider([sample(1)]));
     assert.equal(state.status, 'completed');
     assert.equal(state.unique_count, 1);
+    run = await startCatalogSync(env, 'shalom', 'operator');
+    state = await complete(
+      env,
+      run,
+      provider([sample(1), sample(1)]),
+      Date.parse('2026-11-05T15:30:00Z'),
+    );
+    assert.equal(state.status, 'failed');
+    assert.equal(state.error_code, 'PROVIDER_CATALOG_INCOMPLETE');
     run = await startCatalogSync(env, 'shalom', 'operator');
     state = await complete(
       env,
@@ -680,6 +689,8 @@ const productionApproval = (env, at, changes = {}) => ({
   TRACKING_SYNC_AUTHORIZATION: JSON.stringify({
     storageApproved: true,
     publicDisplayApproved: true,
+    planVerified: true,
+    plan: 'basic',
     permissionReference: env.LOGISTICS_LICENSE_REFERENCE,
     minimumIntervalHours: 168,
     balance: {
@@ -692,7 +703,7 @@ const productionApproval = (env, at, changes = {}) => ({
   }),
 });
 
-test('sin permisos y plan/saldo válidos la sincronización productiva no crea trabajos ni consulta al proveedor', async () => {
+test('sin permisos o plan válido la sincronización productiva no crea trabajos ni consulta al proveedor', async () => {
   const { db, env } = fixture(),
     at = new Date('2026-11-23T12:00:00Z');
   try {
@@ -703,10 +714,8 @@ test('sin permisos y plan/saldo válidos la sincronización productiva no crea t
       productionApproval(env, at, { storageApproved: false }),
       productionApproval(env, at, { publicDisplayApproved: false }),
       productionApproval(env, at, { permissionReference: 'Otra autorización sintética' }),
-      productionApproval(env, at, { balance: { ...policy.balance, remaining: 0 } }),
-      productionApproval(env, at, {
-        balance: { ...policy.balance, checkedAt: '2026-11-24T12:00:00Z' },
-      }),
+      productionApproval(env, at, { planVerified: false }),
+      productionApproval(env, at, { plan: 'free' }),
       productionApproval(env, at, {
         balance: { ...policy.balance, reference: env.TRACKING_PERU_API_KEY },
       }),
@@ -722,16 +731,6 @@ test('sin permisos y plan/saldo válidos la sincronización productiva no crea t
       await assert.rejects(
         startCatalogSync(candidate, 'shalom', 'operator', at),
         /LOGISTICS_SYNC_DISABLED/,
-      );
-    const expired = JSON.parse(valid.TRACKING_LIVE_AUTHORIZATION);
-    expired.balance.checkedAt = '2026-10-21T12:00:00Z';
-    for (const candidate of [
-      { ...valid, TRACKING_LIVE_AUTHORIZATION: '{}' },
-      { ...valid, TRACKING_LIVE_AUTHORIZATION: JSON.stringify(expired) },
-    ])
-      await assert.rejects(
-        startCatalogSync(candidate, 'shalom', 'operator', at),
-        /LOGISTICS_SYNC_PLAN_APPROVAL_REQUIRED/,
       );
     assert.equal(db.prepare('SELECT COUNT(*) n FROM catalog_sync_runs').get().n, 0);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM tracking_direct_attempts').get().n, 0);

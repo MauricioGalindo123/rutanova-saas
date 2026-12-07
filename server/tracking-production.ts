@@ -12,8 +12,13 @@ export function trackingProductionReady(env: Env) {
     env.LOGISTICS_CATALOG_CACHE_APPROVED === 'true';
   if (!requested) return true;
   try {
-    // Expired/exhausted operational balances block provider calls, never unrelated order registration.
-    trackingLiveApproval(env, new Date(), false);
+    const catalogRequested =
+      env.TRACKING_CATALOG_SYNC_ENABLED === 'true' ||
+      env.LOGISTICS_CATALOG_CACHE_APPROVED === 'true';
+    const liveTrackingRequested =
+      env.TRACKING_AUTOMATIC_ENABLED === 'true' || env.TRACKING_WEBHOOKS_ENABLED === 'true';
+    // Catalogue-only releases do not assert guide lifecycle or a billable monthly balance.
+    if (liveTrackingRequested || !catalogRequested) trackingLiveApproval(env, new Date(), false);
     if (
       env.TRACKING_AUTOMATIC_ENABLED === 'true' &&
       (env.TRACKING_WEBHOOKS_ENABLED !== 'true' || !env.TRACKING_WEBHOOK_SECRET?.trim())
@@ -25,6 +30,8 @@ export function trackingProductionReady(env: Env) {
     )
       return (
         env.TRACKING_CATALOG_SYNC_ENABLED === 'true' &&
+        env.TRACKING_PROVIDER_ENABLED === 'true' &&
+        Boolean(env.TRACKING_PERU_API_KEY?.trim()) &&
         env.LOGISTICS_CATALOG_CACHE_APPROVED === 'true' &&
         (env.LOGISTICS_LICENSE_REFERENCE || '').trim().length >= 10 &&
         catalogSyncPolicyStatus(env).ready

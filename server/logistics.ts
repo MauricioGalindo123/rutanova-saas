@@ -1,8 +1,13 @@
 import { z } from 'zod';
 import type { Env } from './types';
 import { isCarrierEnabled } from './carrier-policy.ts';
-import { reserveTrackingRequest, settleTrackingRequest } from './tracking-quota.ts';
-import { TrackingError, trackingLiveApproval } from './tracking-domain.ts';
+import {
+  reserveTrackingRequest,
+  settleTrackingRequest,
+  trackingCatalogApproval,
+} from './tracking-quota.ts';
+import { TrackingError } from './tracking-domain.ts';
+import { limaNow } from '../shared/fulfillment.ts';
 import {
   DirectQuotaError,
   reserveDirectRequest,
@@ -342,13 +347,14 @@ const syncApprovalSchema = z
 function syncApproval(env: Env, at: Date) {
   if (env.ENVIRONMENT !== 'production' && !env.TRACKING_SYNC_AUTHORIZATION) return null;
   try {
+    if (env.ENVIRONMENT === 'production') return trackingCatalogApproval(env);
     const value = syncApprovalSchema.parse(JSON.parse(env.TRACKING_SYNC_AUTHORIZATION || '{}'));
     const checked = Date.parse(value.balance.checkedAt);
     if (
       value.permissionReference !== env.LOGISTICS_LICENSE_REFERENCE?.trim() ||
       !Number.isFinite(checked) ||
       checked > at.getTime() ||
-      (env.ENVIRONMENT !== 'production' && at.getTime() - checked > 86400000) ||
+      at.getTime() - checked > 86400000 ||
       (env.TRACKING_PERU_API_KEY && JSON.stringify(value).includes(env.TRACKING_PERU_API_KEY))
     )
       throw Error('approval');
@@ -363,8 +369,11 @@ export function catalogSyncPolicyStatus(env: Env) {
     return {
       ready: true,
       minimumIntervalHours: approval?.minimumIntervalHours ?? null,
-      maximumControlledRequests: 50,
-      balanceCheckedAt: approval?.balance.checkedAt ?? null,
+      maximumControlledRequests: env.ENVIRONMENT === 'production' ? null : 50,
+      balanceCheckedAt:
+        env.ENVIRONMENT === 'production'
+          ? null
+          : ((approval?.balance as { checkedAt?: string } | undefined)?.checkedAt ?? null),
     };
   } catch {
     return {
@@ -383,11 +392,6 @@ function configured(env: Env, at = new Date()) {
   if (env.ENVIRONMENT === 'production') {
     if (env.TRACKING_CATALOG_SYNC_ENABLED !== 'true' || env.TRACKING_PROVIDER_ENABLED !== 'true')
       throw new LogisticsError('LOGISTICS_SYNC_DISABLED');
-    try {
-      trackingLiveApproval(env, at);
-    } catch {
-      throw new LogisticsError('LOGISTICS_SYNC_PLAN_APPROVAL_REQUIRED');
-    }
   }
   return approval;
 }
@@ -396,6 +400,7 @@ export async function startCatalogSync(
   carrier: LogisticsCarrier,
   actorId: string,
   at = new Date(),
+  options: { daily?: boolean } = {},
 ) {
   const approval = configured(env, at);
   if (!isCarrierEnabled(env, carrier)) throw new LogisticsError('PROVIDER_CARRIER_UNAVAILABLE');
@@ -406,16 +411,30 @@ export async function startCatalogSync(
     .first<SyncRun>();
   if (active) return active;
   if (approval) {
-    const previous = await env.DB.prepare(
-      "SELECT completed_at FROM catalog_sync_runs WHERE provider='tracking-peru' AND carrier_id=? AND status='completed' ORDER BY completed_at DESC LIMIT 1",
-    )
-      .bind(carrier)
-      .first<{ completed_at: string }>();
     if (
-      previous &&
-      at.getTime() - Date.parse(previous.completed_at) < approval.minimumIntervalHours * 3600000
-    )
-      throw new LogisticsError('SYNC_NOT_DUE');
+      env.ENVIRONMENT === 'production' &&
+      approval.minimumIntervalHours === 24 &&
+      options.daily === true
+    ) {
+      const previous = await env.DB.prepare(
+        "SELECT started_at FROM catalog_sync_runs WHERE provider='tracking-peru' AND carrier_id=? ORDER BY started_at DESC LIMIT 1",
+      )
+        .bind(carrier)
+        .first<{ started_at: string }>();
+      if (previous && limaNow(new Date(previous.started_at)).date === limaNow(at).date)
+        throw new LogisticsError('SYNC_NOT_DUE');
+    } else {
+      const previous = await env.DB.prepare(
+        "SELECT completed_at FROM catalog_sync_runs WHERE provider='tracking-peru' AND carrier_id=? AND status='completed' ORDER BY completed_at DESC LIMIT 1",
+      )
+        .bind(carrier)
+        .first<{ completed_at: string }>();
+      if (
+        previous &&
+        at.getTime() - Date.parse(previous.completed_at) < approval.minimumIntervalHours * 3600000
+      )
+        throw new LogisticsError('SYNC_NOT_DUE');
+    }
   }
   const runId = crypto.randomUUID();
   await env.DB.prepare(
@@ -484,7 +503,12 @@ export async function advanceCatalogSync(
             env.ENVIRONMENT === 'production'
               ? await reserveTrackingRequest(env, 'catalog', at)
               : null;
-          if (!reservation) await reserveDirectRequest(env.DB, approval.balance, at.getTime());
+          if (!reservation)
+            await reserveDirectRequest(
+              env.DB,
+              approval.balance as import('./direct-logistics-quota.ts').DirectBudgetApproval,
+              at.getTime(),
+            );
           const response = await request(input, options);
           if (reservation) await settleTrackingRequest(env, reservation, response);
           if (response.status === 429)
@@ -538,6 +562,21 @@ export async function advanceCatalogSync(
     const completed = page >= response.pagination.total_pages;
     if (completed && response.pagination.total === 0)
       throw new LogisticsError('PROVIDER_EMPTY_CATALOG');
+    if (completed) {
+      const staged = await env.DB.prepare(
+        'SELECT count(*) AS n FROM catalog_sync_items WHERE run_id=?',
+      )
+        .bind(runId)
+        .first<{ n: number }>();
+      const priorIds = new Set(prior.results.map((row) => row.external_id));
+      const uniqueTotal =
+        (staged?.n || 0) + items.filter((item) => !priorIds.has(item.externalId)).length;
+      if (
+        run.received + response.agencies.length !== response.pagination.total ||
+        uniqueTotal !== response.pagination.total
+      )
+        throw new LogisticsError('PROVIDER_CATALOG_INCOMPLETE');
+    }
     const statements = [
       env.DB.prepare(
         "INSERT OR IGNORE INTO catalog_sync_items(run_id,external_id,payload) SELECT ?,json_extract(value,'$.externalId'),json_extract(value,'$.payload') FROM json_each(?) WHERE EXISTS(SELECT 1 FROM catalog_sync_runs WHERE id=? AND lease_id=?)",

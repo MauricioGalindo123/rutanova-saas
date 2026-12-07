@@ -8,10 +8,7 @@ import {
 import { isCarrierEnabled } from './carrier-policy.ts';
 
 type ScheduledCatalogEnv = Env & { TRACKING_SYNC_OPERATOR_ID?: string };
-/** One bounded existing-sync step per carrier. Interval/due checks remain in the existing importer.
- * A future separately approved scheduler may tick frequently; completed catalogs are due only
- * after TRACKING_SYNC_AUTHORIZATION.minimumIntervalHours (168 by default). No new cron is installed.
- */
+/** Each tick advances the existing paginated import. The approved interval controls when jobs start. */
 export async function advanceWeeklyCatalogSync(
   env: ScheduledCatalogEnv,
   now = Date.now(),
@@ -35,7 +32,7 @@ export async function advanceWeeklyCatalogSync(
   const steps: { carrierId: string; status: string }[] = [];
   for (const carrier of logisticsCarriers.filter((id) => isCarrierEnabled(env, id))) {
     try {
-      const run = await startCatalogSync(env, carrier, operator.id, new Date(now));
+      const run = await startCatalogSync(env, carrier, operator.id, new Date(now), { daily: true });
       const result = await advanceCatalogSync(env, run.id, request, new Date(now));
       steps.push({ carrierId: carrier, status: result.status });
     } catch (error) {

@@ -36,6 +36,17 @@ const live = (f) => {
       reference: 'Synthetic Basic balance only',
     },
   });
+  f.env.TRACKING_CATALOG_SYNC_ENABLED = 'true';
+  f.env.LOGISTICS_CATALOG_CACHE_APPROVED = 'true';
+  f.env.LOGISTICS_LICENSE_REFERENCE = 'Synthetic separate catalog permission';
+  f.env.TRACKING_SYNC_AUTHORIZATION = JSON.stringify({
+    storageApproved: true,
+    publicDisplayApproved: true,
+    planVerified: true,
+    plan: 'basic',
+    permissionReference: f.env.LOGISTICS_LICENSE_REFERENCE,
+    minimumIntervalHours: 24,
+  });
 };
 const code = (fn, expected) => assert.rejects(fn, (e) => e.code === expected);
 
@@ -278,6 +289,7 @@ test('an expired balance blocks provider calls without making unrelated producti
   const f = fixture();
   t.after(() => f.db.close());
   live(f);
+  f.env.ENVIRONMENT = 'production';
   const prior = JSON.parse(f.env.TRACKING_LIVE_AUTHORIZATION);
   prior.balance.checkedAt = '2026-10-01T00:00:00Z';
   f.env.TRACKING_LIVE_AUTHORIZATION = JSON.stringify(prior);
