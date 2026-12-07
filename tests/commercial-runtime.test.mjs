@@ -65,7 +65,7 @@ function d1(sqlite) {
 }
 
 test(
-  'runtime comercial restringido: dos negocios, pagos manuales, ciclos calendario y aislamiento',
+  'runtime de contratos históricos 45/465: dos negocios, pagos manuales, ciclos calendario y aislamiento',
   { timeout: 90000 },
   async () => {
     mkdirSync(join(root, '.test-state'), { recursive: true });
@@ -83,6 +83,13 @@ test(
     const worker = (await import(pathToFileURL(outfile).href)).default;
     const sqlite = new DatabaseSync(':memory:');
     applyProductionMigrations(sqlite);
+    const currentOffer = sqlite
+      .prepare("SELECT price,annual_price_cents FROM plans WHERE id='pro'")
+      .get();
+    assert.equal(currentOffer.price, 59);
+    assert.equal(currentOffer.annual_price_cents, null);
+    // Explicit historical offer fixture. Current production does not offer a new annual tariff.
+    sqlite.prepare("UPDATE plans SET price=45,annual_price_cents=46500 WHERE id='pro'").run();
     const env = {
       DB: d1(sqlite),
       ENVIRONMENT: 'production',

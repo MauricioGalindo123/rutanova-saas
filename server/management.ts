@@ -335,7 +335,7 @@ export function registerManagement(app: Hono<AppEnvironment>) {
           unlimitedShipments: z.boolean().optional(),
           commerciallyAvailable: z.boolean().optional(),
           price: z.number().int().min(0).max(100000).optional(),
-          annualPriceCents: z.number().int().min(0).max(120000000).optional(),
+          annualPriceCents: z.number().int().min(0).max(120000000).nullable().optional(),
           maxUsers: z.number().int().min(1).max(1000).optional(),
           features: z
             .array(z.enum(['labels', 'exports', 'statistics', 'collaborators']))

@@ -180,7 +180,7 @@ export class TrackingPeruClient {
       });
     } catch (error) {
       // A local quota denial is not a network failure and must never be retried.
-      if (error instanceof DirectQuotaError) throw error;
+      if (error instanceof DirectQuotaError || error instanceof TrackingError) throw error;
       throw new LogisticsError('PROVIDER_UNAVAILABLE', 30);
     }
     if (!response.ok) {

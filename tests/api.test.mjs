@@ -2996,7 +2996,7 @@ test('lanzamiento: API de pago manual no activa por reporte, aísla negocios y a
     await api('/api/billing/requests/' + requestId + '/payment', {
       method: 'POST',
       cookie: other.cookie,
-      data: { method: 'yape', reference: 'synthetic-' + randomUUID(), amountCents: 4500 },
+      data: { method: 'yape', reference: 'synthetic-' + randomUUID(), amountCents: 5900 },
     }),
     404,
   );
@@ -3004,7 +3004,7 @@ test('lanzamiento: API de pago manual no activa por reporte, aísla negocios y a
     await api('/api/billing/requests/' + requestId + '/payment', {
       method: 'POST',
       cookie: owner.cookie,
-      data: { method: 'yape', reference: 'synthetic-' + randomUUID(), amountCents: 4500 },
+      data: { method: 'yape', reference: 'synthetic-' + randomUUID(), amountCents: 5900 },
     }),
   );
   assert.equal(
