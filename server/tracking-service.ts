@@ -10,7 +10,7 @@ import type { Env, Principal } from './types';
 import { isCarrierEnabled } from './carrier-policy.ts';
 import { TrackingPeruClient } from './logistics.ts';
 import { directQuotaCooldown } from './direct-logistics-quota.ts';
-import { reserveTrackingRequest, trackingMonth } from './tracking-quota.ts';
+import { reserveTrackingRequest, settleTrackingRequest, trackingMonth } from './tracking-quota.ts';
 export { reserveTrackingRequest } from './tracking-quota.ts';
 import {
   boundedTrackingText,
@@ -32,6 +32,7 @@ import type { z } from 'zod';
 import { trackingConfiguration } from './tracking-settings.ts';
 import { normalizeWhatsApp } from '../shared/fulfillment.ts';
 import { effectiveManualSubscription } from './manual-subscriptions.ts';
+import { commercialPilotEffective } from './production-pilots.ts';
 
 interface Guide {
   id: string;
@@ -58,10 +59,12 @@ interface Subscription {
 const month = trackingMonth;
 function validateProviderGuide(g: Pick<Guide, 'carrier_id' | 'tracking_number'>) {
   // Published Marvisur id_format: V###-#######, excluding series V000.
-  // Shalom/Olva formats remain bounded ASCII until provider discovery verifies their formats.
+  // Formats from authenticated carrier discovery (2026-12-07); capture remains historical/text-safe.
   if (
     !boundedTrackingText.safeParse(g.tracking_number).success ||
-    (g.carrier_id === 'marvisur' && !/^V(?!000)\d{3}-\d{7}$/.test(g.tracking_number))
+    (g.carrier_id === 'marvisur' && !/^V(?!000)\d{3}-?\d{1,7}$/.test(g.tracking_number)) ||
+    (g.carrier_id === 'shalom' && !/^\d+$/.test(g.tracking_number)) ||
+    (g.carrier_id === 'olva' && !/^(?:\d{8}-?\d{2}|\d{12})$/.test(g.tracking_number))
   )
     throw new TrackingError('TRACKING_INVALID_PROVIDER_GUIDE', 422);
 }
@@ -158,7 +161,7 @@ export async function trackingHistory(
 }
 async function privateDTO(env: Env, g: Guide): Promise<TrackingPrivateDTO> {
   const sub = await env.DB.prepare(
-    'SELECT state,reserved_slot FROM tracking_subscriptions WHERE tracking_id=? AND guide_version=? ORDER BY created_at DESC,id DESC LIMIT 1',
+    'SELECT state,reserved_slot,ended_reason FROM tracking_subscriptions WHERE tracking_id=? AND guide_version=? ORDER BY created_at DESC,id DESC LIMIT 1',
   )
     .bind(g.id, g.version)
     .first<Subscription>();
@@ -176,7 +179,10 @@ async function privateDTO(env: Env, g: Guide): Promise<TrackingPrivateDTO> {
     requiresCode: g.carrier_id === 'shalom',
     automatic: sub
       ? {
-          state: sub.state,
+          state:
+            (sub as Subscription & { ended_reason?: string }).ended_reason === 'cancelled'
+              ? 'disabled'
+              : sub.state,
           reservedSlot: Boolean(sub.reserved_slot),
           reconciliationPending: ['reserved', 'disabled_pending', 'failed_pending'].includes(
             sub.state,
@@ -386,6 +392,8 @@ export async function publicTracking(
   if (!g) throw new TrackingError('TRACKING_NOT_FOUND', 404);
   if ((await effectiveManualSubscription(env.DB, g.tenant_id, at.toISOString())) === false)
     throw new TrackingError('TRACKING_NOT_FOUND', 404);
+  if ((await commercialPilotEffective(env.DB, g.tenant_id, at.toISOString())) === false)
+    throw new TrackingError('TRACKING_NOT_FOUND', 404);
   const activeSubscription = await env.DB.prepare(
     "SELECT id FROM tracking_subscriptions WHERE tracking_id=? AND guide_version=? AND tenant_id=? AND state='active' AND reserved_slot=1 LIMIT 1",
   )
@@ -475,10 +483,13 @@ export async function activateAutomaticTracking(
     ].find((c) => String(e).includes(c));
     throw new TrackingError(known || 'TRACKING_ALREADY_RESERVED');
   }
+  let providerAttempted = false;
   try {
-    await reserveTrackingRequest(env, 'subscribe', at);
+    const reservationId = await reserveTrackingRequest(env, 'subscribe', at);
     const guarded: typeof fetch = async (input, options) => {
+      providerAttempted = true;
       const response = await request(input, options);
+      await settleTrackingRequest(env, reservationId, response);
       if (response.status === 429)
         await directQuotaCooldown(
           env.DB,
@@ -507,7 +518,16 @@ export async function activateAutomaticTracking(
       .bind(String(providerId), stamp, reservation)
       .run();
   } catch (e) {
-    // Any uncertain remote result retains its reserved capacity; no invented DELETE endpoint.
+    if (!providerAttempted) {
+      // A local quota denial proves there was no remote creation: release only our local reservation.
+      await env.DB.prepare(
+        "UPDATE tracking_subscriptions SET state='expired',ended_reason='local_denied',activation_charged=0,reserved_slot=0,updated_at=? WHERE id=? AND state='reserved'",
+      )
+        .bind(stamp, reservation)
+        .run();
+      throw e;
+    }
+    // Any uncertain remote result retains capacity until a signed terminal proof or successful DELETE.
     await env.DB.prepare(
       "UPDATE tracking_subscriptions SET state='failed_pending',updated_at=? WHERE id=? AND reserved_slot=1",
     )
@@ -524,15 +544,51 @@ export async function disableAutomaticTracking(
   p: Principal,
   shipmentId: string,
   at = new Date(),
+  request: typeof fetch = fetch,
 ) {
   requireTrackingPlan(p, true);
   const g = await guide(env, p, shipmentId);
+  const sub = await env.DB.prepare(
+    'SELECT id,provider_subscription_id FROM tracking_subscriptions WHERE tracking_id=? AND tenant_id=? AND reserved_slot=1',
+  )
+    .bind(g.id, p.tenant.id)
+    .first<{ id: string; provider_subscription_id: string | null }>();
+  if (!sub) return getShipmentTracking(env, p, shipmentId);
   await env.DB.prepare(
     "UPDATE tracking_subscriptions SET state='disabled_pending',updated_at=? WHERE tracking_id=? AND tenant_id=? AND reserved_slot=1",
   )
     .bind(at.toISOString(), g.id, p.tenant.id)
     .run();
   await trackingAudit(env, p, 'tracking.automatic_disabled_pending', shipmentId);
+  if (sub.provider_subscription_id && env.TRACKING_PROVIDER_ENABLED === 'true') {
+    trackingLiveApproval(env, at);
+    const reservation = await reserveTrackingRequest(env, 'subscribe', at);
+    try {
+      const guarded: typeof fetch = async (input, options) => {
+        const response = await request(input, options);
+        await settleTrackingRequest(env, reservation, response);
+        if (response.status === 429)
+          await directQuotaCooldown(
+            env.DB,
+            Number(response.headers.get('retry-after')) || 60,
+            at.getTime(),
+          );
+        return response;
+      };
+      await new TrackingPeruClient(env.TRACKING_PERU_API_KEY!, guarded).deleteTrackingSubscription(
+        sub.provider_subscription_id,
+      );
+      // Only a successful authenticated DELETE proves this exact remote slot was released.
+      await env.DB.prepare(
+        "UPDATE tracking_subscriptions SET state='expired',ended_reason='cancelled',reserved_slot=0,updated_at=? WHERE id=? AND tenant_id=? AND provider_subscription_id=? AND reserved_slot=1",
+      )
+        .bind(at.toISOString(), sub.id, p.tenant.id, sub.provider_subscription_id)
+        .run();
+      await trackingAudit(env, p, 'tracking.automatic_cancelled', shipmentId);
+    } catch {
+      throw new TrackingError('TRACKING_CANCELLATION_RECONCILIATION_REQUIRED', 503);
+    }
+  }
   return getShipmentTracking(env, p, shipmentId);
 }
 export async function applyTrackingWebhook(
@@ -642,9 +698,10 @@ export async function refreshTracking(
     (code !== undefined && !boundedTrackingText.safeParse(code).success)
   )
     throw new TrackingError('TRACKING_SECURITY_CODE_REQUIRED', 422);
-  await reserveTrackingRequest(env, 'query', at);
+  const reservation = await reserveTrackingRequest(env, 'query', at);
   const guarded: typeof fetch = async (input, options) => {
     const response = await request(input, options);
+    await settleTrackingRequest(env, reservation, response);
     if (response.status === 429)
       await directQuotaCooldown(
         env.DB,
@@ -742,11 +799,17 @@ export async function trackingAdminStatus(env: Env, at = new Date()) {
   const counts = await env.DB.prepare(
     "SELECT count(*) AS globalActive,coalesce(sum(carrier_id='shalom'),0) AS shalomActive,coalesce(sum(state IN ('disabled_pending','failed_pending','reserved')),0) AS reconciliationPending FROM tracking_subscriptions WHERE reserved_slot=1",
   ).first();
-  const budget = await env.DB.prepare(
+  const legacyBudget = await env.DB.prepare(
     'SELECT max_requests AS maxRequests,used_requests AS usedRequests,balance_checked_at AS balanceCheckedAt FROM tracking_direct_budget WHERE id=1',
   ).first();
+  const currentMonth = month(at);
+  const budget = await env.DB.prepare(
+    "SELECT b.remaining AS maxRequests,b.checked_at AS balanceCheckedAt,(SELECT count(*) FROM tracking_provider_attempts a WHERE a.operation='query' AND a.outcome IN ('pending','success') AND a.month=b.month AND a.occurred_at>=b.checked_at) AS usedRequests FROM tracking_operational_balances b WHERE b.month=? ORDER BY b.checked_at DESC,id DESC LIMIT 1",
+  )
+    .bind(currentMonth)
+    .first();
   const usage = await env.DB.prepare(
-    'SELECT count(*) AS monthlyRequests FROM tracking_provider_attempts WHERE month=?',
+    "SELECT coalesce(sum(operation='query' AND outcome IN ('pending','success')),0) AS monthlyRequests,coalesce(sum(operation='query' AND outcome='success'),0) AS successfulDirectQueries,coalesce(sum(operation='query' AND outcome='pending'),0) AS pendingDirectQueries,coalesce(sum(operation='catalog'),0) AS catalogRequests,coalesce(sum(operation='subscribe'),0) AS subscriptionRequests,coalesce(sum(operation='webhook'),0) AS webhookRegistrationRequests,count(*) AS externalRequests FROM tracking_provider_attempts WHERE month=?",
   )
     .bind(month(at))
     .first();
@@ -765,15 +828,17 @@ export async function trackingAdminStatus(env: Env, at = new Date()) {
   const pending = await env.DB.prepare(
     "SELECT state,count(*) AS count FROM tracking_subscriptions WHERE state IN ('reserved','failed_pending','disabled_pending') GROUP BY state",
   ).all();
+  const pilotOverrides = await env.DB.prepare(
+    'SELECT o.tenant_id AS tenantId,t.name AS businessName,o.version,o.max_active AS maxActive,o.max_shalom AS maxShalom,o.monthly_activations AS monthlyActivations,o.active,o.expires_at AS expiresAt FROM tracking_tenant_overrides o JOIN tenants t ON t.id=o.tenant_id ORDER BY o.updated_at DESC LIMIT 100',
+  ).all();
   return {
     config: await trackingConfiguration(env),
     keyConfigured: Boolean(env.TRACKING_PERU_API_KEY?.trim()),
     webhookSecretConfigured: Boolean(env.TRACKING_WEBHOOK_SECRET?.trim()),
     budget: {
-      ...(budget || { maxRequests: 50, usedRequests: 0, balanceCheckedAt: null }),
-      controlledMaximum: 50,
-      requestsPerMinute: 20,
+      ...(budget || { maxRequests: 0, usedRequests: 0, balanceCheckedAt: null }),
     },
+    legacyBudget,
     active: counts,
     activeByTenant: activeByTenant.results,
     carrierCounts: carrierCounts.results,
@@ -781,6 +846,7 @@ export async function trackingAdminStatus(env: Env, at = new Date()) {
     alerts: alerts.results,
     events: events.results,
     errors: pending.results,
+    pilotOverrides: pilotOverrides.results,
     retention: await trackingRetentionReport(env, at),
   };
 }

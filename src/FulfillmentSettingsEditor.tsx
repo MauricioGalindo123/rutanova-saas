@@ -12,10 +12,12 @@ import DeliveryCoverageEditor from './DeliveryCoverageEditor';
 
 export function ScheduleEditor({
   label,
+  delivery = false,
   value,
   onChange,
 }: {
   label: string;
+  delivery?: boolean;
   value: Schedule;
   onChange: (value: Schedule) => void;
 }) {
@@ -29,7 +31,10 @@ export function ScheduleEditor({
     <fieldset className="v2-schedule-editor">
       <legend>{label}</legend>
       <p className="muted">
-        Reglas independientes del negocio. Zona horaria: {value.timeZone || 'America/Lima'}.
+        {delivery
+          ? 'Estas fechas se aplican únicamente al delivery propio.'
+          : 'Estas fechas se aplican a Shalom, Marvisur y Olva Courier. La fecha de despacho no garantiza la fecha de entrega.'}{' '}
+        Zona horaria: {value.timeZone || 'America/Lima'}.
       </p>
       <div className="v2-weekdays">
         {['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'].map(
@@ -69,7 +74,7 @@ export function ScheduleEditor({
           />
         </Field>
         <Field
-          label="Hora de despacho / entrega"
+          label={delivery ? 'Hora programada de delivery' : 'Hora de despacho por agencia'}
           hint="Si se deja vacía, los recordatorios usan la hora límite actual."
         >
           <input
@@ -397,7 +402,7 @@ export default function FulfillmentSettingsEditor({
         </small>
       </fieldset>
       <ScheduleEditor
-        label="Programación de envíos por agencia"
+        label="Calendario de despachos por agencia"
         value={value.dispatchSchedule}
         onChange={(dispatchSchedule) => onChange({ ...value, dispatchSchedule })}
       />
@@ -661,7 +666,8 @@ export default function FulfillmentSettingsEditor({
         </a>
       </fieldset>
       <ScheduleEditor
-        label="Programación de delivery"
+        label="Calendario de delivery propio"
+        delivery
         value={delivery.schedule}
         onChange={(schedule) => onChange({ ...value, delivery: { ...delivery, schedule } })}
       />

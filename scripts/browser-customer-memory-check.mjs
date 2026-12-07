@@ -57,6 +57,7 @@ const agency = (carrierId) => ({
 });
 const savedProfile = {
   common: { recipientName: 'Comprador sintético recordado', phone: '999222333' },
+  lastMethod: 'delivery',
   delivery: {
     department: 'LIMA',
     province: 'LIMA',
@@ -291,7 +292,7 @@ try {
         1,
         'Una consulta tras terminar de escribir; no por dígito.',
       );
-      await expect(recoverButton(page)).toBeEnabled();
+      await expect(recoverButton(page)).toHaveCount(0);
       await expect(page.locator('.pf-customer-memory input[type=checkbox]')).toHaveCount(0);
       await page.locator('[name=recipientName]').fill('Nombre revisado manualmente');
       await advance();
@@ -300,11 +301,7 @@ try {
       await expect(page.locator('[name=deliveryAddress]')).toHaveValue(
         savedProfile.delivery.deliveryAddress,
       );
-      await expect(rememberBox(page)).not.toBeChecked();
-      assert.equal(
-        await rememberBox(page).evaluate((el) => el.closest('.pf-progressive-fields') !== null),
-        true,
-      );
+      await expect(rememberBox(page)).toHaveCount(0);
       await page.locator('[name=deliveryAddress]').fill('Dirección ficticia corregida 456');
       await selectMethod(page, 'shalom');
       await expect(page.locator('[name=agencyId]')).toHaveValue(savedProfile.agencies.shalom.id);
@@ -331,10 +328,15 @@ try {
         'Dirección ficticia corregida 456',
       );
       f.mode('authorized');
+      await page.locator('[name=deliveryAddress]').fill('');
+      await page.locator('[name=recipientName]').fill('');
       await phone.fill(savedProfile.common.phone);
       await advance();
-      await expect(page.locator('[name=recipientName]')).toHaveValue('Nombre revisado manualmente');
-      await rememberBox(page).check();
+      await expect(page.locator('[name=recipientName]')).toHaveValue('');
+      await expect(page.locator('[name=deliveryAddress]')).toHaveValue('');
+      await page.locator('[name=recipientName]').fill('Nombre revisado manualmente');
+      await page.locator('[name=deliveryAddress]').fill('Dirección ficticia corregida 456');
+      await expect(rememberBox(page)).toHaveCount(0);
       await chooseDate(page);
       await page.locator('[name=privacyAccepted]').check();
       await layoutChecks(page);
@@ -349,7 +351,7 @@ try {
       await expect(page.locator('.form-error-summary')).toContainText(
         'Registro sintético temporalmente no disponible',
       );
-      await expect(rememberBox(page)).toBeChecked();
+      await expect(rememberBox(page)).toHaveCount(0);
       await expect(page.locator('[name=deliveryAddress]')).toHaveValue(
         'Dirección ficticia corregida 456',
       );
@@ -358,7 +360,7 @@ try {
         page.getByRole('heading', { name: '¡Envío registrado!', exact: true }),
       ).toBeVisible();
       assert.equal(f.submissions.length, 2);
-      assert.equal(f.submissions[0].body.rememberCustomer, true);
+      assert.equal(f.submissions[0].body.rememberCustomer, undefined);
       assert.equal(f.submissions[0].key, f.submissions[1].key);
       assert.deepEqual(f.submissions[0].body, f.submissions[1].body);
       assert.equal(
@@ -370,7 +372,7 @@ try {
       f.mode('delayed');
       await phone.fill(savedProfile.common.phone);
       await advance();
-      await expect(page.getByRole('button', { name: 'Comprobando…', exact: true })).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Comprobando…', exact: true })).toHaveCount(0);
       await page.locator('[name=recipientName]').fill('Nombre nuevo sin recuperar');
       await page.getByText('Privacidad de mis datos guardados', { exact: true }).click();
       await page.getByRole('button', { name: 'Olvidar datos guardados', exact: true }).click();
@@ -388,6 +390,8 @@ try {
       );
       await selectMethod(page, 'marvisur');
       await expect(page.locator('.rn-agency-selected')).toHaveCount(0);
+      await page.getByText('Facilitar mi próximo pedido (opcional)', { exact: true }).click();
+      await expect(rememberBox(page)).toBeVisible();
       await expect(rememberBox(page)).not.toBeChecked();
       assert.equal(f.memoryCalls.at(-1).method, 'DELETE');
       await layoutChecks(page);
@@ -399,7 +403,7 @@ try {
         debouncedAndDeduplicated: true,
         unknownAndErrorsSilent: true,
         manualEditsPreserved: true,
-        existingButtonPreserved: true,
+        recognitionWithoutButtons: true,
         optInAtEndOnly: true,
         privacyForgetCancelsStaleResponse: true,
         methodsSeparated: true,

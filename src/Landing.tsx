@@ -61,8 +61,11 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
   const [menu, setMenu] = useState(false);
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
   const plans = useLoad<{ plans: CommercialPlan[] }>('/api/plans');
-  const site = useLoad<{ appAccessEnabled: boolean }>(publicMode ? '/api/site-config' : null);
+  const site = useLoad<{ appAccessEnabled: boolean; loginAccessEnabled?: boolean }>(
+    publicMode ? '/api/site-config' : null,
+  );
   const accessEnabled = !publicMode || site.data?.appAccessEnabled === true;
+  const loginEnabled = accessEnabled || site.data?.loginAccessEnabled === true;
   return (
     <div className="landing">
       <header className="marketing-nav wrap">
@@ -81,7 +84,7 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
         <div className="nav-actions">
           <AccessLink
             publicMode={publicMode}
-            enabled={accessEnabled}
+            enabled={loginEnabled}
             className="login-link"
             to="/login"
           >
@@ -135,7 +138,9 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
           </div>
           {publicMode && !accessEnabled && (
             <small role="status">
-              El registro y el acceso se habilitarán al abrir la aplicación.
+              {loginEnabled
+                ? 'Registro por invitación para clientes piloto. Si ya tienes cuenta, inicia sesión.'
+                : 'El registro y el acceso se habilitarán al abrir la aplicación.'}
             </small>
           )}
           <div className="hero-reassurance">
@@ -330,7 +335,14 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
           <span className="eyebrow orange-text">CRECE A TU RITMO</span>
           <h2>Un plan para cada etapa.</h2>
           <p>Empieza con 30 pedidos válidos al mes. Con Pro, gestiona pedidos ilimitados.</p>
-          <BillingCyclePicker value={billingCycle} onChange={setBillingCycle} />
+          <BillingCyclePicker
+            value={billingCycle}
+            onChange={setBillingCycle}
+            annualAvailable={
+              plans.data?.plans.some((p) => p.id !== 'gratis' && p.annualPriceCents != null) ??
+              false
+            }
+          />
         </div>
         {plans.error && (
           <p role="status">Los planes no están disponibles temporalmente. Inténtalo más tarde.</p>

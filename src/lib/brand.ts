@@ -24,7 +24,7 @@ export const brand = {
     {
       id: 'pro',
       name: 'Pro',
-      price: 45,
+      price: 59,
       description: 'Pedidos ilimitados y tu equipo conectado.',
       features: [
         'Pedidos ilimitados',

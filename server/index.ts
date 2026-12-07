@@ -3,12 +3,14 @@ import {
   production,
   productionReady,
   productionRegistrationAdmitted,
+  productionRegistrationEmailAdmitted,
   publicRegistrationEnabled,
   productionEmailAdmitted,
   productionPilot,
   pilotProvisioning,
   commercialMode,
 } from './production-policy.ts';
+import { manualOnboardingGrant } from './manual-onboarding.ts';
 import {
   registerLegalAcceptance,
   legalAcceptanceFields,
@@ -178,7 +180,7 @@ app.use('/api/*', async (c, next) => {
       if (
         typeof data?.email !== 'string' ||
         (path === '/api/register'
-          ? !productionRegistrationAdmitted(c.env, data.email)
+          ? !(await productionRegistrationEmailAdmitted(c.env, data.email))
           : !(await productionEmailAdmitted(c.env, data.email)))
       )
         return c.json(
@@ -400,6 +402,12 @@ app.post('/api/register', async (c) => {
   }
   if (!stagingEmailAllowed(c.env, data.email))
     fail(403, 'Entorno de pruebas restringido al operador.', 'STAGING_ACCESS_RESTRICTED');
+  const privateGrant =
+    production(c.env) && !productionRegistrationAdmitted(c.env, data.email)
+      ? await manualOnboardingGrant(c.env.DB, data.email)
+      : null;
+  if (production(c.env) && !productionRegistrationAdmitted(c.env, data.email) && !privateGrant)
+    fail(403, 'Esta cuenta necesita una autorización vigente de RutaNova.', 'BETA_ACCESS_REQUIRED');
   await validateLegalRegistration(c.env, data);
   if (!mailAvailable(c.env))
     fail(
@@ -435,7 +443,10 @@ app.post('/api/register', async (c) => {
   try {
     await c.env.DB.batch([
       c.env.DB.prepare(
-        'INSERT INTO tenants(id,name,slug,phone,ruc,terms_version,terms_accepted_at,enabled_carriers) VALUES (?,?,?,?,?,?,?,?)',
+        'INSERT INTO tenants(id,name,slug,phone,ruc,terms_version,terms_accepted_at,enabled_carriers) ' +
+          (privateGrant
+            ? "SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM production_onboarding WHERE id=? AND version=? AND email=? AND revoked_at IS NULL AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+            : 'VALUES (?,?,?,?,?,?,?,?)'),
       ).bind(
         tenantId,
         data.businessName,
@@ -445,6 +456,7 @@ app.post('/api/register', async (c) => {
         production(c.env) ? c.env.PRODUCTION_LEGAL_VERSION! : TERMS_VERSION,
         now(),
         JSON.stringify(production(c.env) ? ['shalom', 'marvisur'] : ['shalom', 'marvisur', 'olva']),
+        ...(privateGrant ? [privateGrant.id, privateGrant.version, data.email] : []),
       ),
       c.env.DB.prepare(
         `INSERT INTO subscriptions(tenant_id,plan_id) VALUES (?,'${production(c.env) && !commercialMode(c.env) ? 'empresa' : 'gratis'}')`,

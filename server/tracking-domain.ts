@@ -78,7 +78,7 @@ const approvalSchema = z
     planVerified: z.literal(true),
     lifecycleApproved: z.literal(true),
     approved: z.literal(true),
-    plan: z.literal('plus'),
+    plan: z.enum(['basic', 'plus', 'premium']),
     reference: z.string().trim().min(10).max(300),
     balance: z
       .object({
@@ -90,8 +90,12 @@ const approvalSchema = z
       .strict(),
   })
   .strict();
-/** A Plus entitlement never resets or expands the separate existing 50-request ledger. */
-export function trackingLiveApproval(env: Env, at = new Date()): DirectBudgetApproval {
+/** Only an independently verified paid plan admits the operational budget. The old trial ledger is retained. */
+export function trackingLiveApproval(
+  env: Env,
+  at = new Date(),
+  requireCurrentBalance = true,
+): DirectBudgetApproval {
   if (env.TRACKING_PROVIDER_ENABLED !== 'true')
     throw new TrackingError('TRACKING_PROVIDER_DISABLED', 503);
   if (!env.TRACKING_PERU_API_KEY?.trim()) throw new TrackingError('TRACKING_KEY_REQUIRED', 503);
@@ -100,7 +104,18 @@ export function trackingLiveApproval(env: Env, at = new Date()): DirectBudgetApp
     const checked = Date.parse(parsed.balance.checkedAt);
     if (
       checked > at.getTime() ||
-      at.getTime() - checked > 86400000 ||
+      (requireCurrentBalance &&
+        (at.getTime() - checked > 31 * 86400000 ||
+          new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'America/Lima',
+            year: 'numeric',
+            month: '2-digit',
+          }).format(new Date(checked)) !==
+            new Intl.DateTimeFormat('en-CA', {
+              timeZone: 'America/Lima',
+              year: 'numeric',
+              month: '2-digit',
+            }).format(at))) ||
       JSON.stringify(parsed).includes(env.TRACKING_PERU_API_KEY)
     )
       throw Error();
@@ -108,6 +123,14 @@ export function trackingLiveApproval(env: Env, at = new Date()): DirectBudgetApp
   } catch {
     throw new TrackingError('TRACKING_LIVE_APPROVAL_REQUIRED', 503);
   }
+}
+export function trackingPlanCaps(env: Env) {
+  const plan = JSON.parse(env.TRACKING_LIVE_AUTHORIZATION || '{}').plan;
+  return plan === 'premium'
+    ? { monthlyRequests: 100000, requestsPerMinute: 300, globalActive: 1500, shalomActive: 300 }
+    : plan === 'plus'
+      ? { monthlyRequests: 25000, requestsPerMinute: 120, globalActive: 300, shalomActive: 100 }
+      : { monthlyRequests: 5000, requestsPerMinute: 60, globalActive: 50, shalomActive: 50 };
 }
 export function trackingConfig(env: Env, at = new Date()): TrackingConfig {
   const blockers: string[] = [];

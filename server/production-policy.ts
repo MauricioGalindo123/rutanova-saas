@@ -2,6 +2,7 @@ import type { Env } from './types.ts';
 import { legalEffectiveAt } from './legal-documents.ts';
 import { APPROVED_LEGAL_VERSION } from '../shared/approved-legal.ts';
 import { trackingProductionReady } from './tracking-production.ts';
+import { manualOnboardingGrant } from './manual-onboarding.ts';
 
 export const PRODUCTION_ORIGIN = 'https://rutanova-app.rutanova-saas.workers.dev';
 export const PLANNED_PRODUCTION_ORIGIN = 'https://app.rutanova.org.pe';
@@ -22,6 +23,10 @@ export function productionRegistrationAdmitted(env: Env, email: unknown) {
     typeof email === 'string' &&
     (publicRegistrationEnabled(env) || betaEmails(env).includes(email.trim().toLowerCase()))
   );
+}
+export async function productionRegistrationEmailAdmitted(env: Env, email: unknown) {
+  if (productionRegistrationAdmitted(env, email)) return true;
+  return commercialMode(env) && !!(await manualOnboardingGrant(env.DB, email));
 }
 export function betaEmails(env: Pick<Env, 'PRODUCTION_BETA_EMAILS'>): string[] {
   try {
@@ -116,9 +121,11 @@ export async function productionDatabaseReady(env: Env) {
 }
 export async function productionPilot(env: Env, tenantId: string, at = new Date().toISOString()) {
   if (!production(env)) return null;
-  return env.DB.prepare('SELECT starts_at,ends_at,active FROM production_pilots WHERE tenant_id=?')
+  return env.DB.prepare(
+    'SELECT starts_at,ends_at,active,trial_plan_id FROM production_pilots WHERE tenant_id=?',
+  )
     .bind(tenantId)
-    .first<{ starts_at: string; ends_at: string; active: number }>()
+    .first<{ starts_at: string; ends_at: string; active: number; trial_plan_id: 'pro' | null }>()
     .then((row) =>
       row
         ? { ...row, effective: row.active === 1 && row.starts_at <= at && row.ends_at > at }

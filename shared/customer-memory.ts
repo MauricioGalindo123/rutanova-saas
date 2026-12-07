@@ -26,6 +26,7 @@ export interface CustomerMemoryAgency {
 }
 export interface CustomerMemorySuggestion {
   common: { recipientName: string; phone: string };
+  lastMethod?: AgencyCarrierId | 'delivery';
   delivery: CustomerMemoryDelivery | null;
   agencies: Partial<Record<AgencyCarrierId, CustomerMemoryAgency>>;
 }

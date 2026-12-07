@@ -1,5 +1,6 @@
 import { readReminders } from '../shared/operations.ts';
 import { effectiveManualSubscription } from './manual-subscriptions';
+import { commercialPilotEffective } from './production-pilots.ts';
 import { production, productionPilot, commercialMode } from './production-policy.ts';
 import { verificationMode, verificationEmailAllowed } from './production-verification.ts';
 import type { Context } from 'hono';
@@ -159,10 +160,15 @@ export async function principal(c: AppContext): Promise<Principal> {
     >();
   if (!row) fail(403, 'Tu acceso al negocio está desactivado.');
   const pilot = await productionPilot(c.env, row.id);
+  const commercialPilot =
+    production(c.env) && commercialMode(c.env) && row.plan === 'pro'
+      ? await commercialPilotEffective(c.env.DB, row.id)
+      : null;
   if (production(c.env) && !commercialMode(c.env) && !pilot)
     fail(403, 'Esta empresa no está admitida a la beta.', 'BETA_ACCESS_REQUIRED');
   const effectiveActive =
     Boolean(row.subscription_active) &&
+    commercialPilot !== false &&
     (!production(c.env) || commercialMode(c.env) || !!pilot?.effective) &&
     (await effectiveManualSubscription(c.env.DB, row.id)) !== false;
   if (
@@ -185,12 +191,17 @@ export async function principal(c: AppContext): Promise<Principal> {
     },
     subscription: {
       plan: row.plan,
-      name: pilot && !commercialMode(c.env) ? 'Piloto gratuito' : row.plan_name,
+      name:
+        commercialPilot !== null
+          ? 'Pro — prueba gratuita'
+          : pilot && !commercialMode(c.env)
+            ? 'Piloto gratuito'
+            : row.plan_name,
       maxUsers: row.max_users,
       features: JSON.parse(row.plan_features) as string[],
       monthlyLimit: row.unlimited_shipments === 1 ? null : row.monthly_limit,
       unlimitedShipments: row.unlimited_shipments === 1,
-      price: pilot && !commercialMode(c.env) ? 0 : row.price,
+      price: commercialPilot !== null || (pilot && !commercialMode(c.env)) ? 0 : row.price,
       used: row.used,
       active: Number(effectiveActive),
     },

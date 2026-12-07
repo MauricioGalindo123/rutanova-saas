@@ -1,6 +1,6 @@
-// Owner-approved changes to plans, optional preferences and business catalogues, 2026-11-23.
+// Owner-approved pilot changes, confirmed 2026-12-07. Historical acceptances remain immutable.
 // Publication and effective date require separate authorization. Identity remains runtime-only.
-export const APPROVED_LEGAL_VERSION = '2026-11-23-commercial-v2';
+export const APPROVED_LEGAL_VERSION = '2026-12-07-pilot-v1';
 export const APPROVED_LEGAL_DOCUMENTS = [
   {
     id: 'privacidad',
@@ -52,6 +52,12 @@ El enlace de WhatsApp es opcional y requiere que la persona decida abrirlo y env
 Los servicios y sus accesos pueden implicar tratamiento fuera de Perú. No se afirma residencia exclusiva en Perú ni que un DPA extranjero resuelva por sí solo las exigencias peruanas. Antes de datos reales deben completarse las entidades, países/destinos, finalidades, destinatarios y garantías aplicables a cada flujo, y la autorización o información exigible. Estos datos están pendientes de confirmación documental; no se inventan ubicaciones o autorizaciones.
 
 Seleccionar Shalom o Expreso Marvisur no transmite automáticamente el pedido a esas empresas ni crea una guía. Cualquier entrega posterior de datos por el negocio exige su propia finalidad legítima y medidas de protección.
+
+### Seguimiento logístico y preferencias autorizadas
+
+Cuando se habilite con los permisos efectivos del plan Básico, Tracking Perú recibirá únicamente el transportista, la guía y el segundo factor que requiera el transportista para pedidos propios autorizados. RutaNova conservará los estados e hitos necesarios. No enviará una consulta externa por cada visita del comprador. Los enlaces públicos de seguimiento serán aleatorios y revocables y mostrarán información logística limitada, sin DNI, dirección domiciliaria completa, teléfono del destinatario ni códigos de recojo. El negocio debe compartirlos sólo con personas autorizadas; cualquiera que conserve un enlace vigente podrá consultarlo. No se garantiza actualización en tiempo real.
+
+Las preferencias autorizadas podrán incluir Olva y la última modalidad utilizada. Tras la autorización inicial expresa y no premarcada, un nuevo pedido válido podrá actualizar esos datos únicamente si sigue vigente el permiso del mismo negocio, dispositivo y cliente. La duración máxima se renueva por 30 días; no se inventa una nueva aceptación por cada actualización. Los documentos de identidad siguen excluidos. La eliminación del permiso se gestiona en Privacidad.
 
 ## 5. Conservación: criterios y límites reales
 
@@ -135,7 +141,7 @@ Los planes de referencia son:
 | Plan | Precio mensual | Precio anual | Registros mensuales | Usuarios |
 | --- | --- | --- | --- | --- |
 | Gratis | S/ 0 | S/ 0 | 30 | 1 administrador |
-| Pro | S/ 45 | S/ 465 | Sin límite comercial mensual | Hasta 10 usuarios, sujetos a permisos |
+| Pro | S/ 59 | Pendiente de aprobación para nuevas contrataciones | Sin límite comercial mensual | Hasta 10 usuarios, sujetos a permisos |
 
 El precio anual corresponde a doce meses. El cupo de Gratis se aplica cada mes y no constituye una bolsa anual. Pro no tiene un tope comercial mensual de pedidos; conserva los controles de seguridad, frecuencia de solicitudes y prevención del abuso. Empresa deja de ofrecerse para nuevas contrataciones. Las suscripciones, períodos y condiciones previamente contratados se conservan conforme a sus registros y condiciones aplicables. El acceso interno del propietario no constituye una oferta al público. Las demás funciones y permisos corresponden al plan presentado al negocio.
 
@@ -146,6 +152,8 @@ Antes del pago deben confirmarse el plan, ciclo, importe total, fechas aplicable
 No hay cobros automáticos, renovación automática ni conversión de un piloto gratuito en una contratación pagada por silencio. Cualquier contratación pagada exige la aceptación separada de las condiciones comerciales aplicables.
 
 Los pagos de la suscripción de RutaNova son distintos de los importes que cada negocio acuerde y gestione por sus productos o envíos. RutaNova no confirma que esos cobros hayan ocurrido ni actúa como pasarela de pagos del negocio. El ejercicio de derechos sobre datos personales no depende de contratar, renovar o pagar una suscripción.
+
+El precio anual anterior sólo describe condiciones históricas que se conservarán conforme a su contratación; no es una nueva oferta anual. Los pilotos Pro gratuitos pueden concederse por un plazo informado y configurable, inicialmente 15 días como opción recomendada. Al vencer no se cobran ni se convierten automáticamente en suscripciones pagadas. El seguimiento personalizado y automático está sujeto a las cuotas de RutaNova, la capacidad contratada, la disponibilidad y los permisos efectivos del proveedor. Su preparación o aparición en un plan no acredita que una integración aún pendiente esté operativa. Una fecha de despacho por agencia no garantiza una fecha de entrega.
 
 ## 4. Cuenta, permisos y datos del negocio
 
@@ -235,6 +243,8 @@ Estas medidas son aislamiento de aplicación y controles concretos del código, 
 El superadministrador accede a funciones de plataforma y metadatos de empresas según permisos del servidor; ese rol no se asigna por una declaración del cliente ni supone autorización para explotar datos de otros negocios. Las exportaciones y la administración de infraestructura también requieren controles humanos y de credenciales.
 
 ## 4. Cloudflare, Brevo y subcontratación
+
+El flujo de seguimiento con Tracking Perú sólo se habilitará con los permisos efectivos aplicables al plan Básico para SaaS multiempresa, almacenamiento y exhibición de catálogos y estados. El negocio instruirá únicamente el seguimiento de pedidos propios o de clientes que lo autoricen. Se comunicarán el transportista, la guía y el segundo factor exigido; no se enviarán datos del destinatario innecesarios. RutaNova conservará estados e hitos mínimos y excluirá datos personales innecesarios de las respuestas originales. Los enlaces aleatorios y revocables no publicarán DNI, dirección completa, teléfonos del destinatario ni códigos de recojo. El origen del catálogo y su capacidad de recojo no equivalen a una verificación física actual de cada oficina. La retención y las atribuciones se ajustarán a los permisos efectivos y a las instrucciones documentadas, sin presumirlos por contratar un plan.
 
 La infraestructura de ejecución/D1 utiliza Cloudflare y los correos de activación/recuperación utilizan Brevo. Deben identificarse las entidades contratantes efectivas, el servicio prestado, los datos accesibles, países/destinos, subencargados y condiciones aplicables. El operador debe conservar la evidencia del DPA y de las autorizaciones que procedan antes de poner datos reales a disposición de un proveedor. La presencia de una API Key o una cuenta Free no acredita que se haya documentado todo ese encargo.
 

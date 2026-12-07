@@ -22,7 +22,10 @@ export function planFeatures(plan: CommercialPlan): string[] {
       : plan.monthlyLimit + ' pedidos válidos por mes',
     plan.maxUsers === 1 ? '1 usuario' : 'Hasta ' + plan.maxUsers + ' usuarios',
     'Formulario personalizado',
+    'Calendarios independientes de despacho y delivery',
+    'Autocompletado con autorización del dispositivo',
     'Gestión de estados',
+    ...(plan.id === 'pro' ? ['Seguimiento personalizado según disponibilidad y cuotas'] : []),
     ...plan.features.map((feature) => featureNames[feature] || feature),
   ];
 }

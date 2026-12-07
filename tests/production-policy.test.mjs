@@ -97,7 +97,7 @@ const fixture = () => ({
   BETTER_AUTH_SECRET: 'synthetic-only-production-secret-for-unit-tests',
   PRODUCTION_RELEASE_MODE: 'beta',
   PRODUCTION_LEGAL_APPROVED: 'true',
-  PRODUCTION_LEGAL_VERSION: '2026-11-23-commercial-v2',
+  PRODUCTION_LEGAL_VERSION: '2026-12-07-pilot-v1',
   PRODUCTION_LEGAL_EFFECTIVE_AT: '2026-11-20T17:00:00.000Z',
   LEGAL_OPERATOR_NAME: 'Operador ficticio',
   LEGAL_OPERATOR_ADDRESS: 'Dirección ficticia para prueba',

@@ -180,6 +180,7 @@ export default function PublicForm({
 }: { demoMode?: boolean; onDemoRegistered?: () => void } = {}) {
   const formId = useId();
   const invalidFocusScheduled = useRef(false);
+  const memoryTouched = useRef({ name: false, address: false, reference: false, location: false });
   const [phone, setPhone] = useState('');
   const [recipientName, setRecipientName] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
@@ -264,6 +265,9 @@ export default function PublicForm({
     setMethod('');
     setScheduledDate('');
     retry.current = storedRetry(storageKey);
+  }, [storageKey]);
+  useEffect(() => {
+    memoryTouched.current = { name: false, address: false, reference: false, location: false };
   }, [storageKey]);
   useEffect(() => {
     protection.current = data?.submissionProtection || null;
@@ -665,8 +669,15 @@ export default function PublicForm({
     const document = form.current?.elements.namedItem('documentNumber');
     if (document instanceof HTMLInputElement) document.value = '';
     setLocation({ ...emptyLocation, carrierId: next === 'delivery' ? '' : next });
-    setScheduledDate('');
-    setDateNotice('');
+    const nextSchedule =
+      next === 'delivery' ? fulfillment.delivery.schedule : fulfillment.dispatchSchedule;
+    if (
+      scheduledDate &&
+      !availability(nextSchedule, scheduledDate, new Date(Date.now() + offset.current)).available
+    ) {
+      setScheduledDate('');
+      setDateNotice('Elige una fecha disponible para esta modalidad.');
+    } else setDateNotice('');
     setFieldErrors((current) => {
       const nextErrors = { ...current };
       for (const field of [
@@ -691,6 +702,7 @@ export default function PublicForm({
     profile: CustomerMemorySuggestion,
     preserveSelection = false,
   ) {
+    if (preserveSelection && memoryTouched.current.location) return;
     if (next === 'delivery' && profile.delivery) {
       const saved = profile.delivery;
       if (
@@ -706,8 +718,10 @@ export default function PublicForm({
         province: saved.province,
         district: saved.district,
       });
-      setDeliveryAddress((current) => current || saved.deliveryAddress);
-      setDeliveryReference((current) => current || saved.deliveryReference);
+      if (!memoryTouched.current.address)
+        setDeliveryAddress((current) => current || saved.deliveryAddress);
+      if (!memoryTouched.current.reference)
+        setDeliveryReference((current) => current || saved.deliveryReference);
     } else if (isAgencyCarrier(next)) {
       const saved = profile.agencies[next];
       if (saved && (!preserveSelection || !selectedAgency)) chooseAgency(saved);
@@ -716,8 +730,13 @@ export default function PublicForm({
   function useRememberedProfile(profile: CustomerMemorySuggestion, automatic = false) {
     if (profile.common.phone !== nationalWhatsAppInput(phone)) return;
     setMemoryProfile(profile);
-    setRecipientName((current) => (automatic && current ? current : profile.common.recipientName));
-    applyRememberedMethod(method, profile, automatic);
+    if (!memoryTouched.current.name)
+      setRecipientName((current) =>
+        automatic && current ? current : profile.common.recipientName,
+      );
+    const rememberedMethod = !method && profile.lastMethod ? profile.lastMethod : method;
+    if (!method && rememberedMethod) setMethod(rememberedMethod);
+    applyRememberedMethod(rememberedMethod, profile, automatic);
   }
   function chooseAgency(agency: Agency) {
     geolocationAttempt.current++;
@@ -738,6 +757,7 @@ export default function PublicForm({
     });
   }
   function restart() {
+    memoryTouched.current = { name: false, address: false, reference: false, location: false };
     try {
       sessionStorage.removeItem(storageKey + ':reference');
       sessionStorage.removeItem(storageKey + ':deliveryMethod');
@@ -1156,7 +1176,10 @@ export default function PublicForm({
                     <Field label="Nombre completo" error={fieldErrors.recipientName}>
                       <input
                         value={demoMode ? demoProfile.recipientName : recipientName}
-                        onChange={(event) => setRecipientName(event.target.value)}
+                        onChange={(event) => {
+                          memoryTouched.current.name = true;
+                          setRecipientName(event.target.value);
+                        }}
                         disabled={!phoneReady}
                         readOnly={demoMode || busy}
                         name="recipientName"
@@ -1250,6 +1273,7 @@ export default function PublicForm({
                             disabled={busy || !methodsReady}
                             error={fieldErrors.district}
                             onChange={(next) => {
+                              memoryTouched.current.location = true;
                               setLocation({
                                 ...emptyLocation,
                                 department: next.department,
@@ -1263,7 +1287,10 @@ export default function PublicForm({
                             <input
                               key={demoMode ? demoProfile.id : undefined}
                               value={demoMode ? demoProfile.deliveryAddress : deliveryAddress}
-                              onChange={(event) => setDeliveryAddress(event.target.value)}
+                              onChange={(event) => {
+                                memoryTouched.current.address = true;
+                                setDeliveryAddress(event.target.value);
+                              }}
                               readOnly={demoMode || busy}
                               name="deliveryAddress"
                               required
@@ -1280,7 +1307,10 @@ export default function PublicForm({
                             <input
                               key={demoMode ? demoProfile.id : undefined}
                               value={demoMode ? demoProfile.deliveryReference : deliveryReference}
-                              onChange={(event) => setDeliveryReference(event.target.value)}
+                              onChange={(event) => {
+                                memoryTouched.current.reference = true;
+                                setDeliveryReference(event.target.value);
+                              }}
                               readOnly={demoMode || busy}
                               name="deliveryReference"
                               maxLength={300}
@@ -1369,8 +1399,12 @@ export default function PublicForm({
                               setLocation({ ...emptyLocation, carrierId: method });
                               if (!isDirectMode) setAgencyPage(1);
                             }}
-                            onSelect={chooseAgency}
+                            onSelect={(agency) => {
+                              memoryTouched.current.location = true;
+                              chooseAgency(agency);
+                            }}
                             onClear={() => {
+                              memoryTouched.current.location = true;
                               setSelectedAgency(null);
                               setLocation({ ...emptyLocation, carrierId: method });
                               setAgencyFilters({ ...emptyAgencyFilters });
@@ -1482,20 +1516,25 @@ export default function PublicForm({
                       <input name="website" autoComplete="off" tabIndex={-1} />
                     </label>
                   </div>
-                  {!demoMode && data.customerMemoryEnabled && (
-                    <label className="check-label">
-                      <input
-                        type="checkbox"
-                        checked={rememberCustomer}
-                        disabled={busy}
-                        onChange={(event) => setRememberCustomer(event.target.checked)}
-                      />
-                      <span>
-                        Guardar mis datos por 30 días para mi próximo pedido en este dispositivo
-                        (opcional).
-                      </span>
-                    </label>
-                  )}
+                  {!demoMode &&
+                    data.customerMemoryEnabled &&
+                    memoryProfile?.common.phone !== nationalWhatsAppInput(phone) && (
+                      <details className="public-help">
+                        <summary>Facilitar mi próximo pedido (opcional)</summary>
+                        <label className="check-label">
+                          <input
+                            type="checkbox"
+                            checked={rememberCustomer}
+                            disabled={busy}
+                            onChange={(event) => setRememberCustomer(event.target.checked)}
+                          />
+                          <span>
+                            Guardar mis datos por 30 días para mi próximo pedido en este dispositivo
+                            (opcional).
+                          </span>
+                        </label>
+                      </details>
+                    )}
                   <label className="check-label">
                     <input name="privacyAccepted" type="checkbox" required disabled={busy} />
                     <span>

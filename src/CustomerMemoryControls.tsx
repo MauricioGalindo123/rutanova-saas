@@ -16,8 +16,6 @@ export default function CustomerMemoryControls({
   resetKey: number;
   onRecovered: (profile: CustomerMemorySuggestion, automatic?: boolean) => void;
 }) {
-  const [pending, setPending] = useState(false),
-    [message, setMessage] = useState('');
   const current = useRef(0),
     request = useRef<AbortController | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -38,16 +36,14 @@ export default function CustomerMemoryControls({
   const number = phone.replace(/\D/g, '').replace(/^51(?=9\d{8}$)/, '');
   const key = slug + ':' + number,
     ready = Boolean(slug) && validBuyerWhatsApp(number);
-  async function recover(automatic = false) {
-    if (!ready || disabled || (!automatic && pending)) return;
+  async function recover() {
+    if (!ready || disabled) return;
     clearTimeout(timer.current);
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
     const attempt = ++current.current;
     lastAutomatic.current = key;
-    setPending(true);
-    setMessage('');
     try {
       const result = await api<{ available: boolean; profile?: CustomerMemorySuggestion }>(
         '/api/public/' + encodeURIComponent(slug) + '/customer-memory',
@@ -60,22 +56,15 @@ export default function CustomerMemoryControls({
       );
       if (attempt !== current.current || controller.signal.aborted) return;
       if (result.available && result.profile) {
-        recovered.current(result.profile, automatic);
-        setMessage('Datos completados. Revisa que estén correctos.');
+        recovered.current(result.profile, true);
       }
     } catch {
       // Optional recognition must never block or erase a manually completed form.
-      if (!automatic && attempt === current.current && !controller.signal.aborted)
-        setMessage('Puedes completar tus datos normalmente.');
-    } finally {
-      if (attempt === current.current) setPending(false);
     }
   }
   useEffect(() => {
     current.current++;
     request.current?.abort();
-    setPending(false);
-    setMessage('');
     if (previousReset.current !== resetKey) {
       previousReset.current = resetKey;
       lastAutomatic.current = key;
@@ -84,7 +73,7 @@ export default function CustomerMemoryControls({
     if (lastAutomatic.current !== key) lastAutomatic.current = '';
     if (!ready || disabled || lastAutomatic.current === key) return;
     timer.current = setTimeout(() => {
-      void recover(true);
+      void recover();
     }, 500);
     return () => {
       clearTimeout(timer.current);
@@ -92,20 +81,7 @@ export default function CustomerMemoryControls({
       request.current?.abort();
     };
   }, [key, disabled, resetKey]);
-  if (!ready) return null;
-  return (
-    <div className="pf-customer-memory">
-      <button
-        type="button"
-        className="button secondary small"
-        disabled={disabled || pending}
-        onClick={() => void recover()}
-      >
-        {pending ? 'Comprobando…' : 'Usar mis datos guardados'}
-      </button>
-      {message && <p role="status">{message}</p>}
-    </div>
-  );
+  return null;
 }
 
 export function CustomerMemoryPrivacyControls({

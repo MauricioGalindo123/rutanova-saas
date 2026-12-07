@@ -31,13 +31,13 @@ export const trackingLabels: Record<TrackingStatus, string> = {
 export const trackingCarriers = ['shalom', 'marvisur', 'olva'] as const;
 export type TrackingCarrier = (typeof trackingCarriers)[number];
 export const trackingLimits = {
-  monthlyRequests: 20000,
-  requestsPerMinute: 60,
-  globalActive: 240,
-  shalomActive: 80,
-  tenantProActive: 10,
+  monthlyRequests: 4000,
+  requestsPerMinute: 30,
+  globalActive: 40,
+  shalomActive: 40,
+  tenantProActive: 5,
   tenantProShalomActive: 3,
-  tenantMonthlyActivations: 30,
+  tenantMonthlyActivations: 20,
 } as const;
 export type TrackingLimits = { [K in keyof typeof trackingLimits]: number };
 export interface TrackingHistoryItem {

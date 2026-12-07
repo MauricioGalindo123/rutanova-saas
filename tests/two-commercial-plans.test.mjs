@@ -120,7 +120,7 @@ test('oferta comercial sólo Gratis y Pro: 30 o ilimitado, precios aprobados y c
     PUBLIC_PLANS.map((p) => [p.price, p.annualPriceCents]),
     [
       [0, 0],
-      [45, 46500],
+      [59, null],
     ],
   );
   const free = PUBLIC_PLANS[0],
@@ -327,6 +327,73 @@ test('Empresa histórica conserva contrato, acceso y precio; no se ofrece ni adm
           .run(),
       /PLAN_NOT_OFFERED/,
     );
+    assert.equal(f.db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+  } finally {
+    f.db.close();
+  }
+});
+
+test('0026 publica59 sin anual nueva y conserva íntegros snapshots, vigencias y Empresa históricos', async () => {
+  const f = fixture();
+  try {
+    f.db.exec(
+      "INSERT INTO user(id,name,email,email_verified,role,created_at,updated_at) VALUES('historical-operator','Operador ficticio','historical-operator@example.test',1,'superadmin',1,1)",
+    );
+    const starts = new Date(Date.now() - 60000).toISOString();
+    const ends = new Date(Date.now() + 365 * 86400000).toISOString();
+    f.db
+      .prepare(
+        "INSERT INTO manual_plan_requests(id,tenant_id,requested_by,plan_id,plan_name,unit_price_cents,months,amount_cents,idempotency_key,billing_cycle,duration_months,status,payment_method,payment_reference,reported_amount_cents,reviewed_by,review_note,reviewed_at) VALUES('historical-pro','paid','owner-paid','pro','Pro',46500,1,46500,'historical-annual-idempotency','annual',12,'approved','transferencia','HISTORICAL-SYNTHETIC-REFERENCE',46500,'historical-operator','Contrato sintético anterior',?)",
+      )
+      .run(starts);
+    f.db
+      .prepare(
+        "INSERT INTO manual_subscription_periods(id,tenant_id,plan_id,starts_at,ends_at,activated_by) VALUES('historical-pro','paid','pro',?,?,'historical-operator')",
+      )
+      .run(starts, ends);
+    f.add('paid', 0);
+    const snapshot = () => ({
+      requests: f.db.prepare('SELECT * FROM manual_plan_requests ORDER BY id').all(),
+      periods: f.db.prepare('SELECT * FROM manual_subscription_periods ORDER BY id').all(),
+      subscriptions: f.db.prepare('SELECT * FROM subscriptions ORDER BY tenant_id').all(),
+      shipments: f.db.prepare('SELECT * FROM shipments ORDER BY id').all(),
+      usage: f.db.prepare('SELECT * FROM monthly_usage ORDER BY tenant_id,month').all(),
+      empresa: f.db.prepare("SELECT * FROM plans WHERE id='empresa'").get(),
+    });
+    const before = snapshot();
+    f.db.exec(
+      readFileSync(
+        new URL('../migrations-production/0026_pilot_price.sql', import.meta.url),
+        'utf8',
+      ),
+    );
+    assert.deepEqual(snapshot(), before);
+    assert.deepEqual(
+      { ...f.db.prepare("SELECT price,annual_price_cents FROM plans WHERE id='pro'").get() },
+      { price: 59, annual_price_cents: null },
+    );
+    const service = new ManualBillingService(f.d1, {
+      user: { id: 'owner-paid', role: 'user' },
+      tenant: { id: 'paid' },
+      membership: { role: 'admin' },
+    });
+    const retried = await service.request(
+      { planId: 'pro', billingCycle: 'annual' },
+      'historical-annual-idempotency',
+    );
+    assert.equal(retried.id, 'historical-pro');
+    assert.equal(retried.amount_cents, 46500);
+    assert.equal(retried.duration_months, 12);
+    await assert.rejects(
+      service.request({ planId: 'pro', billingCycle: 'annual' }, 'new-unapproved-annual-request'),
+      { status: 422 },
+    );
+    const monthly = await service.request(
+      { planId: 'pro', billingCycle: 'monthly' },
+      'new-approved-monthly-request',
+    );
+    assert.equal(monthly.amount_cents, 5900);
+    assert.deepEqual(f.db.prepare('PRAGMA foreign_key_check').all(), []);
     assert.equal(f.db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
   } finally {
     f.db.close();

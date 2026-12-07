@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Env } from './types';
 import { isCarrierEnabled } from './carrier-policy.ts';
-import { reserveTrackingRequest } from './tracking-quota.ts';
+import { reserveTrackingRequest, settleTrackingRequest } from './tracking-quota.ts';
 import { TrackingError, trackingLiveApproval } from './tracking-domain.ts';
 import {
   DirectQuotaError,
@@ -157,11 +157,12 @@ export class TrackingPeruClient {
     this.request = (input, options) => request(input, options);
     if (!key.trim()) throw new LogisticsError('LOGISTICS_KEY_MISSING');
   }
-  private async send(path: string, payload?: Record<string, string>) {
+  private async send(path: string, payload?: Record<string, string>, method?: 'DELETE') {
     let response: Response;
     try {
       response = await this.request(TRACKING_PERU_ORIGIN + path, {
         headers: { 'X-API-Key': this.key, Accept: 'application/json' },
+        ...(method ? { method } : {}),
         ...(payload
           ? {
               method: 'POST',
@@ -202,6 +203,7 @@ export class TrackingPeruClient {
     if (Number(response.headers.get('content-length')) > 2 * 1024 * 1024)
       throw new LogisticsError('PROVIDER_RESPONSE_TOO_LARGE');
     const value = await response.text();
+    if (method === 'DELETE' && !value.trim()) return { deleted: true };
     if (value.length > 2 * 1024 * 1024) throw new LogisticsError('PROVIDER_RESPONSE_TOO_LARGE');
     try {
       return JSON.parse(value) as unknown;
@@ -212,7 +214,12 @@ export class TrackingPeruClient {
   private get(path: string) {
     return this.send(path);
   }
-  /** These are the only documented tracking operations; no remote cancellation is assumed. */
+  /** DELETE was separately confirmed by the provider to the owner; no response body is assumed. */
+  async deleteTrackingSubscription(id: string) {
+    if (!/^[A-Za-z0-9_-]{1,160}$/.test(id))
+      throw new LogisticsError('PROVIDER_INVALID_SUBSCRIPTION');
+    return this.send('/v1/tracking/subscriptions/' + encodeURIComponent(id), undefined, 'DELETE');
+  }
   async tracking(carrier: string, number: string, code?: string) {
     return this.get(
       '/v1/tracking?' + new URLSearchParams({ carrier, number, ...(code ? { code } : {}) }),
@@ -341,7 +348,7 @@ function syncApproval(env: Env, at: Date) {
       value.permissionReference !== env.LOGISTICS_LICENSE_REFERENCE?.trim() ||
       !Number.isFinite(checked) ||
       checked > at.getTime() ||
-      at.getTime() - checked > 86400000 ||
+      (env.ENVIRONMENT !== 'production' && at.getTime() - checked > 86400000) ||
       (env.TRACKING_PERU_API_KEY && JSON.stringify(value).includes(env.TRACKING_PERU_API_KEY))
     )
       throw Error('approval');
@@ -473,9 +480,13 @@ export async function advanceCatalogSync(
     }
     const guardedRequest: typeof fetch = approval
       ? async (input, options) => {
-          if (env.ENVIRONMENT === 'production') await reserveTrackingRequest(env, 'catalog', at);
-          else await reserveDirectRequest(env.DB, approval.balance, at.getTime());
+          const reservation =
+            env.ENVIRONMENT === 'production'
+              ? await reserveTrackingRequest(env, 'catalog', at)
+              : null;
+          if (!reservation) await reserveDirectRequest(env.DB, approval.balance, at.getTime());
           const response = await request(input, options);
+          if (reservation) await settleTrackingRequest(env, reservation, response);
           if (response.status === 429)
             await directQuotaCooldown(
               env.DB,

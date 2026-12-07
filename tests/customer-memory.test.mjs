@@ -344,6 +344,31 @@ test('sin consentimiento no se guarda perfil; reintento idempotente no expide pe
   assert.equal(f.db.prepare('SELECT used FROM monthly_usage WHERE tenant_id=?').get('a').used, 2);
   assert.equal(f.challengeCalls(), 2);
 });
+test('permiso vigente actualiza automáticamente después del pedido sin inventar una nueva aceptación', async (t) => {
+  const f = fixture(t);
+  const first = await f.submit();
+  const before = f.db
+    .prepare('SELECT consent_version,consented_at FROM customer_device_preferences')
+    .get();
+  const next = await f.submit({
+    cookie: first.cookie,
+    remember: false,
+    recipient: 'Nombre actualizado autorizado',
+    address: 'Nueva dirección ficticia',
+  });
+  assert.equal(next.data.customerRemembered, true);
+  const found = await f.lookup('999222333', next.cookie);
+  assert.equal(found.data.profile.common.recipientName, 'Nombre actualizado autorizado');
+  assert.equal(found.data.profile.delivery.deliveryAddress, 'Nueva dirección ficticia');
+  assert.equal(found.data.profile.lastMethod, 'delivery');
+  assert.deepEqual(
+    f.db.prepare('SELECT consent_version,consented_at FROM customer_device_preferences').get(),
+    before,
+  );
+  const stranger = await f.submit({ remember: false });
+  assert.notEqual(stranger.data.customerRemembered, true);
+  assert.equal(stranger.response.headers.get('set-cookie'), null);
+});
 test('permisos vencidos, revocación, otro dispositivo, CSRF y abuso fallan cerrados sin revelar números', async (t) => {
   const f = fixture(t);
   const order = await f.submit();

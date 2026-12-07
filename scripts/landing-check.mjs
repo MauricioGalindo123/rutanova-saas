@@ -68,8 +68,11 @@ export function inspectLandingConfig(
     config.vars?.ENVIRONMENT !== 'production' ||
     !['closed', ...(allowAppAccess ? ['open'] : [])].includes(config.vars?.PUBLIC_APP_ACCESS) ||
     Object.keys(config.vars || {}).some(
-      (key) => !['ENVIRONMENT', 'PUBLIC_ORIGIN', 'PUBLIC_APP_ACCESS'].includes(key),
-    )
+      (key) =>
+        !['ENVIRONMENT', 'PUBLIC_ORIGIN', 'PUBLIC_APP_ACCESS', 'PUBLIC_LOGIN_ACCESS'].includes(key),
+    ) ||
+    (config.vars?.PUBLIC_LOGIN_ACCESS !== undefined &&
+      !['true', 'false'].includes(config.vars.PUBLIC_LOGIN_ACCESS))
   )
     unsafe.push('Variables públicas inesperadas: no añadir secretos ni configuración SaaS.');
   if (

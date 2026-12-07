@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { useAuth } from './context';
 import { Field, Notice, PageTitle, Spinner, useLoad } from './components';
 import { api, json, formatDate } from './lib/api';
@@ -26,11 +25,8 @@ export default function ManualSubscriptionsPage() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState(() => crypto.randomUUID());
-  const [query] = useSearchParams();
   const [planId, setPlanId] = useState('pro');
-  const [billingCycle, setBillingCycle] = useState<BillingCycle>(() =>
-    query.get('cycle') === 'annual' ? 'annual' : 'monthly',
-  );
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
   if (!allowed)
     return <Notice kind="error">Solo el administrador del negocio puede gestionar el plan.</Notice>;
   const pending = billing.data?.requests.find((r) =>
@@ -42,9 +38,7 @@ export default function ManualSubscriptionsPage() {
       billing.data.production?.beta ||
       billing.data.production?.paymentsEnabled === false
     ) {
-      setError(
-        'Durante la beta gratuita no se reciben pagos. Consulta a RutaNova para revisar tu piloto.',
-      );
+      setError('Los pagos están deshabilitados. Consulta a RutaNova para revisar tu piloto.');
       return;
     }
     setBusy(true);
@@ -100,7 +94,13 @@ export default function ManualSubscriptionsPage() {
               Los precios de los planes se mantienen para una etapa posterior. No necesitas
               contratar un plan de pago para utilizar este piloto.
             </p>
-            <BillingCyclePicker value={billingCycle} onChange={setBillingCycle} />
+            <BillingCyclePicker
+              value={billingCycle}
+              onChange={setBillingCycle}
+              annualAvailable={billing.data.plans.some(
+                (p) => p.id !== 'gratis' && p.annualPriceCents != null,
+              )}
+            />
             {billing.data.plans.map((p) => (
               <p key={p.id}>
                 {p.name}: {money(priceForCycle(p, billingCycle))} /{' '}
@@ -130,6 +130,13 @@ export default function ManualSubscriptionsPage() {
       <section className="panel">
         <div className="panel-form form-stack">
           <h2>Plan actual: {session?.subscription.name}</h2>
+          {billing.data?.production?.pilot?.trial_plan_id === 'pro' && (
+            <ProductionPilotNotice
+              pilot={billing.data.production.pilot}
+              commercial
+              supportEmail={billing.data.production.supportEmail}
+            />
+          )}
           {billing.data?.current && (
             <p>
               Vigencia: {formatDate(billing.data.current.starts_at)} a{' '}
@@ -163,6 +170,7 @@ export default function ManualSubscriptionsPage() {
               </Field>
               <BillingCyclePicker
                 value={billingCycle}
+                annualAvailable={selected?.annualPriceCents != null}
                 onChange={(cycle) => {
                   setBillingCycle(cycle);
                   setKey(crypto.randomUUID());

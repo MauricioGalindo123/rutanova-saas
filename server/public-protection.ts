@@ -1,5 +1,7 @@
 import { fail, hash, rateLimit, audit } from './lib';
 import { effectiveManualSubscription } from './manual-subscriptions';
+import { commercialPilotEffective } from './production-pilots.ts';
+import { commercialMode } from './production-policy.ts';
 import type { AppContext } from './lib';
 import type { Env } from './types';
 import { verifyTurnstile } from './turnstile';
@@ -111,7 +113,10 @@ export async function verifySubmission(
   return ticket.nonce;
 }
 export async function protectPublicQuota(c: AppContext, tenantId: string) {
-  if ((await effectiveManualSubscription(c.env.DB, tenantId)) === false)
+  if (
+    (await effectiveManualSubscription(c.env.DB, tenantId)) === false ||
+    (commercialMode(c.env) && (await commercialPilotEffective(c.env.DB, tenantId)) === false)
+  )
     fail(
       402,
       'El negocio debe renovar o reactivar su suscripción para recibir nuevas solicitudes.',

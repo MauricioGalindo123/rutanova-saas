@@ -23,8 +23,8 @@ export const PUBLIC_PLANS = [
   {
     id: 'pro',
     name: 'Pro',
-    price: 45,
-    annualPriceCents: 46500,
+    price: 59,
+    annualPriceCents: null,
     monthlyLimit: null,
     unlimitedShipments: true,
     commerciallyAvailable: true,
@@ -38,6 +38,7 @@ interface PublicLandingEnv {
   PUBLIC_ORIGIN?: string;
   ENVIRONMENT?: string;
   PUBLIC_APP_ACCESS?: 'closed' | 'open';
+  PUBLIC_LOGIN_ACCESS?: 'true' | 'false';
 }
 
 function configuredOrigin(env: PublicLandingEnv): string | null {
@@ -166,7 +167,10 @@ export async function handlePublicLanding(
     return new Response(
       request.method === 'HEAD'
         ? null
-        : JSON.stringify({ appAccessEnabled: env.PUBLIC_APP_ACCESS === 'open' }),
+        : JSON.stringify({
+            appAccessEnabled: env.PUBLIC_APP_ACCESS === 'open',
+            ...(env.PUBLIC_LOGIN_ACCESS === 'true' ? { loginAccessEnabled: true } : {}),
+          }),
       { headers },
     );
   }

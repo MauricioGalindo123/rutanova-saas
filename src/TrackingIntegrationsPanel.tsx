@@ -17,6 +17,16 @@ interface Monitor {
   alerts: { metric: string; threshold: number; createdAt: string }[];
   events: { eventType: string; receivedAt: string }[];
   errors: { state: string; count: number }[];
+  pilotOverrides?: {
+    tenantId: string;
+    businessName: string;
+    version: number;
+    maxActive: number;
+    maxShalom: number;
+    monthlyActivations: number;
+    active: number;
+    expiresAt: string;
+  }[];
 }
 const limitLabels: Record<keyof TrackingLimits, string> = {
   monthlyRequests: 'Consultas mensuales globales',
@@ -33,6 +43,41 @@ export default function TrackingIntegrationsPanel() {
     [saved, setSaved] = useState(false),
     [busy, setBusy] = useState(false);
   const [limitsOpen, setLimitsOpen] = useState(false);
+  const [pilotOpen, setPilotOpen] = useState(false);
+  const [pilotBusy, setPilotBusy] = useState(false),
+    [pilotMessage, setPilotMessage] = useState(''),
+    [pilotError, setPilotError] = useState('');
+  async function savePilot(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPilotBusy(true);
+    setPilotMessage('');
+    setPilotError('');
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    try {
+      await api(
+        '/api/admin/tracking/tenants/' +
+          encodeURIComponent(String(values.tenantId).trim()) +
+          '/limits',
+        {
+          method: 'PATCH',
+          body: json({
+            version: Number(values.version),
+            maxActive: Number(values.maxActive),
+            maxShalom: Number(values.maxShalom),
+            monthlyActivations: Number(values.monthlyActivations),
+            active: values.active === 'true',
+            reason: values.reason,
+          }),
+        },
+      );
+      setPilotMessage('Excepción guardada y auditada. Vence con el piloto.');
+      monitor.reload();
+    } catch (e) {
+      setPilotError((e as Error).message);
+    } finally {
+      setPilotBusy(false);
+    }
+  }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -113,8 +158,9 @@ export default function TrackingIntegrationsPanel() {
       </dl>
       <p className="muted">
         El presupuesto autorizado vigente es distinto de los límites propuestos. Las visitas de
-        compradores no llaman al proveedor. Aquí no se amplía el presupuesto anterior ni se contrata
-        un plan.
+        compradores no llaman al proveedor. El historial del presupuesto de pruebas se conserva;
+        únicamente los rastreos directos exitosos consumen el cupo mensual del proveedor. Los
+        resultados inciertos mantienen una reserva local. Este panel no contrata servicios.
       </p>
       <ul>
         {data.config.carriers.map((carrier) => (
@@ -162,6 +208,90 @@ export default function TrackingIntegrationsPanel() {
           ))}
           <button className="button secondary" disabled={busy}>
             {busy ? 'Guardando…' : 'Guardar límites'}
+          </button>
+        </form>
+      </details>
+      <details open={pilotOpen} onToggle={(event) => setPilotOpen(event.currentTarget.open)}>
+        <summary>Excepciones para pilotos Pro</summary>
+        <p>
+          Solo para pilotos vigentes. La excepción vence con el piloto y conserva los topes
+          globales; no cancela seguimientos ya activos.
+        </p>
+        {(data.pilotOverrides || []).map((item) => (
+          <p key={item.tenantId}>
+            {item.businessName} · {item.tenantId} · versión {item.version} · {item.maxActive}{' '}
+            activos ({item.maxShalom} Shalom), {item.monthlyActivations} altas al mes ·{' '}
+            {item.active ? 'habilitada' : 'desactivada'} hasta {item.expiresAt}
+          </p>
+        ))}
+        {pilotError && <Notice kind="error">{pilotError}</Notice>}
+        {pilotMessage && <Notice kind="success">{pilotMessage}</Notice>}
+        <form className="tracking-form" onSubmit={savePilot}>
+          <label>
+            ID de empresa
+            <input name="tenantId" required maxLength={160} disabled={pilotBusy} />
+          </label>
+          <label>
+            Versión actual (0 para crear)
+            <input
+              name="version"
+              type="number"
+              min="0"
+              step="1"
+              defaultValue={0}
+              required
+              disabled={pilotBusy}
+            />
+          </label>
+          <label>
+            Activos del piloto
+            <input
+              name="maxActive"
+              type="number"
+              min="1"
+              max={data.config.limits.globalActive}
+              defaultValue={data.config.limits.tenantProActive}
+              required
+              disabled={pilotBusy}
+            />
+          </label>
+          <label>
+            Activos Shalom del piloto
+            <input
+              name="maxShalom"
+              type="number"
+              min="1"
+              max={data.config.limits.shalomActive}
+              defaultValue={data.config.limits.tenantProShalomActive}
+              required
+              disabled={pilotBusy}
+            />
+          </label>
+          <label>
+            Altas mensuales del piloto
+            <input
+              name="monthlyActivations"
+              type="number"
+              min="1"
+              max="200"
+              defaultValue={data.config.limits.tenantMonthlyActivations}
+              required
+              disabled={pilotBusy}
+            />
+          </label>
+          <label>
+            Estado
+            <select name="active" defaultValue="true" disabled={pilotBusy}>
+              <option value="true">Habilitada</option>
+              <option value="false">Desactivada</option>
+            </select>
+          </label>
+          <label>
+            Motivo (sin datos personales)
+            <input name="reason" minLength={10} maxLength={300} required disabled={pilotBusy} />
+          </label>
+          <button className="button secondary" disabled={pilotBusy}>
+            {pilotBusy ? 'Guardando…' : 'Guardar excepción del piloto'}
           </button>
         </form>
       </details>

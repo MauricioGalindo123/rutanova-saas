@@ -174,7 +174,7 @@ export function normalizeWhatsApp(countryCode: string, number: string): string {
     throw new Error('El número internacional debe tener entre 8 y 15 dígitos.');
   return full;
 }
-export const fulfillmentSchema = z
+const fulfillmentSettingsSchema = z
   .object({
     whatsapp: z
       .object({
@@ -228,6 +228,23 @@ export const fulfillmentSchema = z
       ),
   })
   .strict();
+// Older tenants may have a single saved dispatch calendar. Seed only a missing
+// delivery calendar from it; already independent calendars retain their values.
+// This normalizes reads/updates without writing tenants or historical orders.
+export const fulfillmentSchema = z.preprocess((input) => {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return input;
+  const settings = input as Record<string, unknown>;
+  const delivery = settings.delivery;
+  if (
+    !settings.dispatchSchedule ||
+    !delivery ||
+    typeof delivery !== 'object' ||
+    Array.isArray(delivery) ||
+    Object.hasOwn(delivery, 'schedule')
+  )
+    return input;
+  return { ...settings, delivery: { ...delivery, schedule: settings.dispatchSchedule } };
+}, fulfillmentSettingsSchema);
 export type FulfillmentSettings = z.infer<typeof fulfillmentSchema>;
 // Public coverage never includes the business's internal delivery fees.
 export type PublicFulfillmentSettings = Omit<FulfillmentSettings, 'delivery'> & {

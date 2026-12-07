@@ -28,6 +28,7 @@ import {
 import { readTrackingSettings, updateTrackingSettings } from '../server/tracking-settings.ts';
 import { fixture, at } from './tracking-fixture.mjs';
 import { trackingMonth } from '../server/tracking-quota.ts';
+import { reserveDirectRequest } from '../server/direct-logistics-quota.ts';
 async function guide(f, id = 'one', p = f.p, carrierId = 'marvisur') {
   return saveTrackingGuide(
     f.env,
@@ -499,11 +500,15 @@ test('automatic HTTP is impossible without verified flags/contract/plan/lifecycl
   assert.equal(f.db.prepare('SELECT count(*) AS n FROM tracking_subscriptions').get().n, 0);
 });
 
-test('existing direct ledger remains 50 attempts/20 per minute and cannot reset by Plus approval', async (t) => {
+test('the preserved legacy direct ledger still rejects resets independently of the operational paid ledger', async (t) => {
   const f = fixture();
   t.after(() => f.db.close());
   live(f.env);
-  await reserveTrackingRequest(f.env, 'query', at);
+  await reserveDirectRequest(
+    f.env.DB,
+    JSON.parse(f.env.TRACKING_LIVE_AUTHORIZATION).balance,
+    at.getTime(),
+  );
   const budget = f.db.prepare('SELECT * FROM tracking_direct_budget').get();
   assert.equal(budget.max_requests, 50);
   assert.equal(budget.used_requests, 1);
@@ -511,7 +516,7 @@ test('existing direct ledger remains 50 attempts/20 per minute and cannot reset 
   changed.balance.id = 'different-plus-budget';
   f.env.TRACKING_LIVE_AUTHORIZATION = JSON.stringify(changed);
   await expectCode(
-    () => reserveTrackingRequest(f.env, 'query', at),
+    () => reserveDirectRequest(f.env.DB, changed.balance, at.getTime()),
     'DIRECT_BUDGET_REVIEW_REQUIRED',
   );
   assert.equal(
@@ -575,12 +580,12 @@ test('settings decrease is audited, increases require approved reference and imm
   const f = fixture();
   t.after(() => f.db.close());
   const initial = await readTrackingSettings(f.env);
-  const lower = { ...initial.limits, globalActive: 120 };
+  const lower = { ...initial.limits, globalActive: 20, shalomActive: 20 };
   const changed = await updateTrackingSettings(f.env, f.p, {
     version: initial.version,
     limits: lower,
   });
-  assert.equal(changed.version, 2);
+  assert.equal(changed.version, initial.version + 1);
   await expectCode(
     () => updateTrackingSettings(f.env, f.p, { version: initial.version, limits: lower }),
     'TRACKING_SETTINGS_CHANGED',
@@ -590,8 +595,8 @@ test('settings decrease is audited, increases require approved reference and imm
     'TRACKING_PROVIDER_DISABLED',
   );
   const admin = await trackingAdminStatus(f.env, at);
-  assert.equal(admin.config.limits.globalActive, 120);
-  assert.equal(admin.budget.maxRequests, 50);
+  assert.equal(admin.config.limits.globalActive, 20);
+  assert.equal(admin.budget.maxRequests, 0);
   assert.equal(admin.keyConfigured, false);
   assert.equal(
     f.db
@@ -719,7 +724,11 @@ test('manual provider refresh uses only saved guide and existing transport/quota
   assert.match(calls[0].url, /number=V999-0000001/);
   assert.equal(result.history.items.length, 2);
   assert.equal(
-    f.db.prepare('SELECT used_requests FROM tracking_direct_budget').get().used_requests,
+    f.db
+      .prepare(
+        "SELECT count(*) AS n FROM tracking_provider_attempts WHERE operation='query' AND outcome='success'",
+      )
+      .get().n,
     1,
   );
   const link = await issueTrackingLink(f.env, f.p, 'one', at);
@@ -904,7 +913,17 @@ test('public automatic availability reflects bound subscription and flags withou
   assert.equal((await read()).automaticUpdatesAvailable, false);
   live(f.env);
   assert.equal((await read()).automaticUpdatesAvailable, true);
-  await disableAutomaticTracking(f.env, f.p, 'one', at);
+  await expectCode(
+    () =>
+      disableAutomaticTracking(
+        f.env,
+        f.p,
+        'one',
+        at,
+        async () => new Response(null, { status: 503 }),
+      ),
+    'TRACKING_CANCELLATION_RECONCILIATION_REQUIRED',
+  );
   assert.equal((await read()).automaticUpdatesAvailable, false);
   f.db.exec("UPDATE tracking_subscriptions SET state='active'");
   await apply(f, event({ id: 'availability-expired', event: 'tracking.expired' }));
@@ -991,7 +1010,7 @@ test('documented Marvisur format rejects invalid external guides before HTTP, qu
     'GUIDE-one',
     'V000-0000001',
     'V12-1234567',
-    'V123-123456',
+    'V123-',
     'v123-1234567',
     'V123-12345678',
   ]) {

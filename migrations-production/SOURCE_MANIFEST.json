@@ -186,6 +186,38 @@
       "productionSha256": "4bf2dd094f2b0024a7707191f7d07209dc6a3d7650df690824cabbfcf4f425c8",
       "byteIdentical": true,
       "difference": null
+    },
+    {
+      "source": "migrations/0024_tracking_basic.sql",
+      "production": "migrations-production/0024_tracking_basic.sql",
+      "sourceSha256": "3f1129b9fda329a4e57b2a59ad48696d9df6f6ca8908d87a9ccb48f7ee9b4528",
+      "productionSha256": "3f1129b9fda329a4e57b2a59ad48696d9df6f6ca8908d87a9ccb48f7ee9b4528",
+      "byteIdentical": true,
+      "difference": null
+    },
+    {
+      "source": "migrations/0025_pilot_pro.sql",
+      "production": "migrations-production/0025_pilot_pro.sql",
+      "sourceSha256": "137db75d806cd1fc70be9998358e5ac8621e39057e12819c7fbaf7754ac4b921",
+      "productionSha256": "137db75d806cd1fc70be9998358e5ac8621e39057e12819c7fbaf7754ac4b921",
+      "byteIdentical": true,
+      "difference": null
+    },
+    {
+      "source": "migrations/0026_pilot_price.sql",
+      "production": "migrations-production/0026_pilot_price.sql",
+      "sourceSha256": "a9a336fa6fd89b95754b1dbc14132c444c4b5d4e316a54fb4f8933f796d64aeb",
+      "productionSha256": "a9a336fa6fd89b95754b1dbc14132c444c4b5d4e316a54fb4f8933f796d64aeb",
+      "byteIdentical": true,
+      "difference": null
+    },
+    {
+      "source": "migrations/0027_manual_onboarding.sql",
+      "production": "migrations-production/0027_manual_onboarding.sql",
+      "sourceSha256": "8343656450063a5586866fa20ed35a7bcc360a257f9f9b79c91412036b054af4",
+      "productionSha256": "8343656450063a5586866fa20ed35a7bcc360a257f9f9b79c91412036b054af4",
+      "byteIdentical": true,
+      "difference": null
     }
   ],
   "hashFormat": "sha256-git-lf-v1"

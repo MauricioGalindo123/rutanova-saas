@@ -6,6 +6,7 @@ export interface ProductionPilot {
   ends_at: string;
   active: number | boolean;
   effective: boolean;
+  trial_plan_id?: 'pro' | null;
 }
 export interface ProductionStatus {
   beta: boolean;
@@ -25,9 +26,11 @@ export const PRODUCTION_PILOT_WHATSAPP =
 export default function ProductionPilotNotice({
   pilot,
   supportEmail = PRODUCTION_SUPPORT_EMAIL,
+  commercial = false,
 }: {
   pilot?: ProductionPilot | null;
   supportEmail?: string;
+  commercial?: boolean;
 }) {
   const hasDates =
     pilot &&
@@ -36,8 +39,9 @@ export default function ProductionPilotNotice({
   return (
     <div className="form-stack">
       <Notice>
-        <strong>Beta gratuita de RutaNova.</strong> No tienes que realizar pagos ni enviar
-        comprobantes. Las funciones del piloto están disponibles durante la vigencia habilitada.
+        <strong>{commercial ? 'Piloto Pro gratuito.' : 'Beta gratuita de RutaNova.'}</strong> No
+        tienes que realizar pagos ni enviar comprobantes. Las funciones del piloto están disponibles
+        durante la vigencia habilitada.
       </Notice>
       {pilot ? (
         <p>

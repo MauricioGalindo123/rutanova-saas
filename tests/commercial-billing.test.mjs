@@ -8,18 +8,31 @@ import {
 } from '../shared/commercial-billing.ts';
 import { PUBLIC_PLANS } from '../server/public-landing.ts';
 
-test('precios aprobados mensuales/anuales y ahorros exactos coinciden con landing', () => {
-  const expected = { gratis: [0, 0, 0], pro: [4500, 46500, 7500] };
+test('oferta mensual aprobada coincide con landing y no inventa precio anual pendiente', () => {
+  const expected = { gratis: [0, 0, 0], pro: [5900, null, null] };
   assert.deepEqual(
     PUBLIC_PLANS.map((plan) => plan.id),
     ['gratis', 'pro'],
   );
   for (const plan of PUBLIC_PLANS) {
     assert.equal(priceForCycle(plan, 'monthly'), expected[plan.id][0]);
-    assert.equal(priceForCycle(plan, 'annual'), expected[plan.id][1]);
-    assert.equal(annualSavingCents(plan), expected[plan.id][2]);
+    if (expected[plan.id][1] === null) {
+      assert.equal(plan.annualPriceCents, null);
+      assert.throws(() => priceForCycle(plan, 'annual'), /Precio no disponible/);
+      assert.throws(() => annualSavingCents(plan), /Precio no disponible/);
+    } else {
+      assert.equal(priceForCycle(plan, 'annual'), expected[plan.id][1]);
+      assert.equal(annualSavingCents(plan), expected[plan.id][2]);
+    }
   }
   assert.throws(() => priceForCycle({ price: 45 }, 'annual'), /Precio no disponible/);
+});
+
+test('contrato histórico conserva precio mensual45/anual465 y ahorro75 sin convertirse en nueva oferta', () => {
+  const historicalOffer = { price: 45, annualPriceCents: 46500 };
+  assert.equal(priceForCycle(historicalOffer, 'monthly'), 4500);
+  assert.equal(priceForCycle(historicalOffer, 'annual'), 46500);
+  assert.equal(annualSavingCents(historicalOffer), 7500);
 });
 
 test('vigencias suman meses calendario con fin de mes y años bisiestos', () => {

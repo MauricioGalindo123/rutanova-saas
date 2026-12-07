@@ -12,7 +12,8 @@ export function trackingProductionReady(env: Env) {
     env.LOGISTICS_CATALOG_CACHE_APPROVED === 'true';
   if (!requested) return true;
   try {
-    trackingLiveApproval(env);
+    // Expired/exhausted operational balances block provider calls, never unrelated order registration.
+    trackingLiveApproval(env, new Date(), false);
     if (
       env.TRACKING_AUTOMATIC_ENABLED === 'true' &&
       (env.TRACKING_WEBHOOKS_ENABLED !== 'true' || !env.TRACKING_WEBHOOK_SECRET?.trim())

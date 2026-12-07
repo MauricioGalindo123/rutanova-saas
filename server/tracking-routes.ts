@@ -22,7 +22,11 @@ import {
   setManualTracking,
   trackingAdminStatus,
 } from './tracking-service.ts';
-import { trackingConfiguration, updateTrackingSettings } from './tracking-settings.ts';
+import {
+  trackingConfiguration,
+  updateTrackingSettings,
+  updateTrackingTenantLimits,
+} from './tracking-settings.ts';
 
 /** Dependency injection keeps route tests synthetic and uses the application's existing auth guards. */
 type Guards = {
@@ -67,6 +71,14 @@ export function registerTracking(
     await guards.rateLimit(c, 'tracking-settings', 10, 60, p.user.id);
     const input = await guards.body(c, z.unknown());
     return c.json(await wrap(() => updateTrackingSettings(c.env, p, input)));
+  });
+  app.patch('/api/admin/tracking/tenants/:tenantId/limits', async (c) => {
+    const p = await guards.superadmin(c);
+    await guards.rateLimit(c, 'tracking-pilot-limits', 10, 60, p.user.id);
+    const input = await guards.body(c, z.unknown());
+    return c.json(
+      await wrap(() => updateTrackingTenantLimits(c.env, p, c.req.param('tenantId'), input)),
+    );
   });
   app.get('/api/shipments/:id/tracking', async (c) => {
     const p = await guards.authorize(c, 'shipments:read');

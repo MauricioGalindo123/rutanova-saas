@@ -52,6 +52,7 @@ async function phoneHash(env: MemoryEnvironment, tenantId: string, phone: string
 }
 interface StoredPreferences {
   version: 1;
+  lastMethod?: AgencyCarrierId | 'delivery';
   common: CustomerMemorySuggestion['common'];
   delivery?: NonNullable<CustomerMemorySuggestion['delivery']>;
   agencies: Partial<Record<AgencyCarrierId, string>>;
@@ -145,6 +146,11 @@ async function safeSuggestion(
   );
   return {
     common: stored.common,
+    ...(stored.lastMethod === 'delivery' && zone
+      ? { lastMethod: 'delivery' as const }
+      : stored.lastMethod && isAgencyCarrier(stored.lastMethod) && agencies[stored.lastMethod]
+        ? { lastMethod: stored.lastMethod }
+        : {}),
     delivery: zone ? delivery! : null,
     agencies,
   };
@@ -223,7 +229,8 @@ export async function rememberCustomerAfterShipment(
   shipmentId: string,
   optedIn: boolean,
 ) {
-  if (!optedIn || !customerMemoryEnabled(c.env)) return false;
+  if (!customerMemoryEnabled(c.env)) return false;
+  if (!optedIn && !tokenFor(c)) return false;
   const saved = await c.env.DB.prepare(
     'SELECT recipient_name,phone,delivery_method,department,province,district,delivery_zone_id,delivery_address,delivery_reference,carrier_id,agency_id FROM shipments WHERE tenant_id=? AND id=?',
   )
@@ -244,8 +251,15 @@ export async function rememberCustomerAfterShipment(
   if (!saved) return false;
   const row = await storedFor(c, tenant, saved.phone),
     old = row && preferences(row);
+  // Only this device's existing authorization can renew without a new explicit opt-in.
+  if (!optedIn && !old) return false;
   const value: StoredPreferences = {
     version: 1,
+    ...(saved.delivery_method === 'delivery'
+      ? { lastMethod: 'delivery' as const }
+      : saved.carrier_id && isAgencyCarrier(saved.carrier_id)
+        ? { lastMethod: saved.carrier_id }
+        : {}),
     common: { recipientName: saved.recipient_name, phone: normalizePhone(saved.phone) },
     agencies: { ...old?.agencies },
     ...(old?.delivery ? { delivery: old.delivery } : {}),
@@ -288,15 +302,14 @@ export async function rememberCustomerAfterShipment(
       methodValue = value.agencies[saved.carrier_id];
     }
     const update = c.env.DB.prepare(
-      "UPDATE customer_device_preferences SET preferences_json=json_set(preferences_json,'$.common',json(?)" +
+      "UPDATE customer_device_preferences SET preferences_json=json_set(preferences_json,'$.common',json(?),'$.lastMethod',?" +
         (methodPath ? ",'" + methodPath + "',json(?)" : '') +
-        '),expires_at=?,updated_at=?,consent_version=?,consented_at=? WHERE tenant_id=? AND id=? AND expires_at>? RETURNING id',
+        '),expires_at=?,updated_at=? WHERE tenant_id=? AND id=? AND expires_at>? RETURNING id',
     ).bind(
       JSON.stringify(value.common),
+      value.lastMethod || null,
       ...(methodPath ? [JSON.stringify(methodValue)] : []),
       expiresAt,
-      now,
-      consentVersion(c.env),
       now,
       tenant.id,
       row.id,

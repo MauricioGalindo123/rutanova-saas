@@ -91,7 +91,7 @@ test(
       BETTER_AUTH_SECRET: 'synthetic-independent-runtime-secret-never-used-remotely',
       PRODUCTION_RELEASE_MODE: 'beta',
       PRODUCTION_LEGAL_APPROVED: 'true',
-      PRODUCTION_LEGAL_VERSION: '2026-11-23-commercial-v2',
+      PRODUCTION_LEGAL_VERSION: '2026-12-07-pilot-v1',
       PRODUCTION_LEGAL_EFFECTIVE_AT: '2026-11-20T17:00:00.000Z',
       LEGAL_OPERATOR_NAME: 'Operador ficticio',
       LEGAL_OPERATOR_ADDRESS: 'Dirección ficticia',
@@ -257,7 +257,7 @@ test(
       assert.equal(db.prepare('SELECT count(*) AS n FROM manual_plan_requests').get().n, 0);
       assert.equal(
         db.prepare('SELECT terms_version FROM tenants WHERE id=?').get(a.tenant.id).terms_version,
-        '2026-11-23-commercial-v2',
+        '2026-12-07-pilot-v1',
       );
       await api('/api/admin/production/pilots', { cookie: a.cookie, expected: 403 });
       await api('/api/billing/requests', {
@@ -285,7 +285,7 @@ test(
       });
       const publicResponse = (await api('/api/public/' + a.tenant.slug)).body;
       const publicConfig = publicResponse.tenant;
-      assert.equal(publicResponse.legalNotice.version, '2026-11-23-commercial-v2');
+      assert.equal(publicResponse.legalNotice.version, '2026-12-07-pilot-v1');
       assert.equal(publicConfig.fulfillment.delivery.zones[0].feeCents, undefined);
       const ticket = (await api('/api/public/' + a.tenant.slug + '/challenge')).body;
       await pause(1100);
@@ -337,7 +337,7 @@ test(
       assert.equal(
         db.prepare('SELECT privacy_version FROM shipments WHERE id=?').get(created.shipment.id)
           .privacy_version,
-        '2026-11-23-commercial-v2',
+        '2026-12-07-pilot-v1',
       );
       await api('/api/shipments/' + created.shipment.id, { cookie: b.cookie, expected: 404 });
       assert.equal(

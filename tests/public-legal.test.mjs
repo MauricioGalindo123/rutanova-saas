@@ -34,10 +34,10 @@ function fixture(overrides = {}) {
     ...overrides,
   };
 }
-test('textos aprobados omiten proveedor inactivo y conservan restricciones de catálogo, documentos y WhatsApp', () => {
-  assert.equal(APPROVED_LEGAL_VERSION, '2026-11-23-commercial-v2');
+test('textos aprobados condicionan el proveedor al permiso efectivo y conservan restricciones de catálogo, documentos y WhatsApp', () => {
+  assert.equal(APPROVED_LEGAL_VERSION, '2026-12-07-pilot-v1');
   for (const doc of APPROVED_LEGAL_DOCUMENTS) {
-    assert.doesNotMatch(doc.markdown, /Tracking Perú|Proveedor de catálogo|BORRADOR PRIVADO/);
+    assert.doesNotMatch(doc.markdown, /Proveedor de catálogo|BORRADOR PRIVADO/);
     assert.match(doc.markdown, /Excel \(\.xlsx\)/);
     assert.match(doc.markdown, /WhatsApp/);
   }
@@ -47,7 +47,7 @@ test('textos aprobados omiten proveedor inactivo y conservan restricciones de ca
     /no cobrará suscripciones durante la etapa beta gratuita/,
   );
   assert.match(APPROVED_LEGAL_DOCUMENTS[1].markdown, /no hay cobro ni renovación automáticos/);
-  assert.match(APPROVED_LEGAL_DOCUMENTS[1].markdown, /\| Pro \| S\/ 45 \| S\/ 465 \|/);
+  assert.match(APPROVED_LEGAL_DOCUMENTS[1].markdown, /\| Pro \| S\/ 59 \| Pendiente/);
   assert.match(APPROVED_LEGAL_DOCUMENTS[1].markdown, /sin.*|no.*guías oficiales/s);
 });
 
@@ -55,7 +55,7 @@ test('revisión aprobada de dos planes y preferencias no afirma verificaciones n
   const [privacy, terms, dpa] = APPROVED_LEGAL_DOCUMENTS.map((d) => d.markdown);
   assert.match(
     terms,
-    /\| Pro \| S\/ 45 \| S\/ 465 \| Sin límite comercial mensual \| Hasta 10 usuarios/,
+    /\| Pro \| S\/ 59 \| Pendiente[^\n]+Sin límite comercial mensual \| Hasta 10 usuarios/,
   );
   assert.doesNotMatch(terms, /\| Empresa \|/);
   assert.match(terms, /suscripciones, períodos y condiciones previamente contratados se conservan/);
@@ -89,7 +89,7 @@ test('tres avisos se consultan con app locked sin correo, sesión, D1 o assets y
     assert.doesNotMatch(content, /synthetic-private-never-public|private-session|Basic private/);
     if (path.startsWith('/legal/')) {
       assert.match(content, /&lt;script&gt;/);
-      assert.doesNotMatch(content, /<script|Tracking Perú/);
+      assert.doesNotMatch(content, /<script/);
       assert.match(content, /Entrada en vigor:.*2026-11-20T17:00:00.000Z/s);
       assert.match(content, /20 de noviembre de 2026/);
       assert.match(content, /<meta name="viewport"/);

@@ -479,9 +479,9 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
     if (!saved || saved.request_hash !== requestHash)
       fail(409, 'La clave de reintento ya corresponde a otros datos.', 'IDEMPOTENCY_CONFLICT');
     let customerRemembered = false;
-    if (saved.id === shipmentId && rememberCustomer) {
+    if (saved.id === shipmentId) {
       try {
-        customerRemembered = await rememberCustomerAfterShipment(c, tenant, saved.id, true);
+        customerRemembered = await rememberCustomerAfterShipment(c, tenant, saved.id, rememberCustomer === true);
       } catch {
         // Optional preferences must never turn an already saved order into a failed retry.
         customerRemembered = false;
@@ -490,7 +490,7 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
     return c.json(
       {
         ...(await confirmation(c, tenant, saved.id)),
-        ...(rememberCustomer ? { customerRemembered } : {}),
+        ...(rememberCustomer || customerRemembered ? { customerRemembered } : {}),
       },
       saved.id === shipmentId ? 201 : 200,
     );

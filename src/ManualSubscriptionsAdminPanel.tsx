@@ -6,11 +6,14 @@ import { manualStatusLabels } from '../shared/manual-subscriptions';
 import type { ManualRequest } from '../shared/manual-subscriptions';
 import type { ProductionStatus } from './ProductionPilotNotice';
 import { requestCycleLabel } from '../shared/commercial-billing';
+import ManualOnboardingAdmin from './ManualOnboardingAdmin';
 
 export default function ManualSubscriptionsAdminPanel() {
   const { session } = useAuth();
   const allowed = session?.user.role === 'superadmin';
-  const mode = useLoad<ProductionStatus>(allowed ? '/api/production/status' : null);
+  const mode = useLoad<ProductionStatus & { commercial?: boolean }>(
+    allowed ? '/api/production/status' : null,
+  );
   if (!allowed) return <Notice kind="error">Acceso exclusivo de la plataforma.</Notice>;
   if (mode.loading) return <Spinner />;
   if (mode.error || !mode.data)
@@ -18,11 +21,16 @@ export default function ManualSubscriptionsAdminPanel() {
   return mode.data.beta ? (
     <ProductionPilotsAdmin pilotDays={mode.data.pilotDays || 14} />
   ) : (
-    <ManualBillingAdmin />
+    <>
+      {mode.data.commercial && <ProductionPilotsAdmin pilotDays={15} commercial />}
+      <ManualBillingAdmin />
+    </>
   );
 }
 
 interface PilotRow {
+  plan?: string;
+  trialPlan?: string | null;
   tenantId: string;
   tenantName: string;
   startsAt: string | null;
@@ -32,7 +40,13 @@ interface PilotRow {
   reason?: string | null;
 }
 
-function ProductionPilotsAdmin({ pilotDays }: { pilotDays: number }) {
+function ProductionPilotsAdmin({
+  pilotDays,
+  commercial = false,
+}: {
+  pilotDays: number;
+  commercial?: boolean;
+}) {
   const { refresh } = useAuth();
   const list = useLoad<{ pilots: PilotRow[] }>('/api/admin/production/pilots');
   const [selected, setSelected] = useState<PilotRow | null>(null);
@@ -47,10 +61,12 @@ function ProductionPilotsAdmin({ pilotDays }: { pilotDays: number }) {
     const reason = String(form.get('reason') || '').trim();
     const days = Number(form.get('days'));
     if (
-      !['renew', 'suspend'].includes(action) ||
+      !(commercial ? ['grant', 'renew', 'suspend', 'finish'] : ['renew', 'suspend']).includes(
+        action,
+      ) ||
       reason.length < 10 ||
       reason.length > 300 ||
-      (action === 'renew' && (!Number.isInteger(days) || days < 1 || days > 90))
+      (['grant', 'renew'].includes(action) && (!Number.isInteger(days) || days < 1 || days > 90))
     ) {
       setError('Revisa la vigencia y escribe un motivo de 10 a 300 caracteres.');
       return;
@@ -63,16 +79,18 @@ function ProductionPilotsAdmin({ pilotDays }: { pilotDays: number }) {
         '/api/admin/production/pilots/' + encodeURIComponent(selected.tenantId) + '/' + action,
         {
           method: 'POST',
-          body: json({ reason, ...(action === 'renew' ? { days } : {}) }),
+          body: json({ reason, ...(['grant', 'renew'].includes(action) ? { days } : {}) }),
         },
       );
       setSelected(null);
       list.reload();
       await refresh();
       setMessage(
-        action === 'renew'
+        ['grant', 'renew'].includes(action)
           ? 'Piloto gratuito habilitado o renovado.'
-          : 'Piloto suspendido. Los registros del negocio se conservan.',
+          : action === 'finish'
+            ? 'Prueba finalizada. El negocio vuelve a Gratis y conserva sus registros.'
+            : 'Piloto suspendido. Los registros del negocio se conservan.',
       );
     } catch (e) {
       setError((e as Error).message);
@@ -83,10 +101,12 @@ function ProductionPilotsAdmin({ pilotDays }: { pilotDays: number }) {
   return (
     <section className="panel">
       <div className="panel-form form-stack">
+        {commercial && <ManualOnboardingAdmin />}
         <h2>Pilotos gratuitos</h2>
         <Notice>
-          Durante la beta no se reciben ni se aprueban pagos. Habilita o revisa la vigencia de cada
-          negocio sin crear comprobantes ficticios.
+          {commercial
+            ? 'Concede Pro temporal sin cobros a un negocio registrado cuyo administrador haya verificado su correo. No modifica suscripciones históricas ni crea comprobantes.'
+            : 'Durante la beta no se reciben ni se aprueban pagos. Habilita o revisa la vigencia de cada negocio sin crear comprobantes ficticios.'}
         </Notice>
         {(error || list.error) && <Notice kind="error">{error || list.error}</Notice>}
         {message && <Notice kind="success">{message}</Notice>}
@@ -115,7 +135,7 @@ function ProductionPilotsAdmin({ pilotDays }: { pilotDays: number }) {
             {pilot.reason && <p>{pilot.reason}</p>}
             <button
               className="button secondary"
-              disabled={busy}
+              disabled={busy || (commercial && pilot.plan === 'gratis' && !!pilot.startsAt)}
               aria-label={'Gestionar piloto de ' + pilot.tenantName}
               onClick={() => {
                 setSelected(pilot);
@@ -123,7 +143,9 @@ function ProductionPilotsAdmin({ pilotDays }: { pilotDays: number }) {
                 setMessage('');
               }}
             >
-              Gestionar piloto
+              {commercial && pilot.plan === 'gratis' && pilot.startsAt
+                ? 'Prueba finalizada'
+                : 'Gestionar piloto'}
             </button>
           </article>
         ))}
@@ -131,10 +153,21 @@ function ProductionPilotsAdmin({ pilotDays }: { pilotDays: number }) {
           <form className="form-stack" key={selected.tenantId} onSubmit={submit}>
             <h3>Gestionar piloto de {selected.tenantName}</h3>
             <Field label="Acción">
-              <select name="action" defaultValue="renew" disabled={busy}>
-                <option value="renew">Habilitar o renovar piloto gratuito</option>
+              <select
+                name="action"
+                defaultValue={commercial && !selected.startsAt ? 'grant' : 'renew'}
+                disabled={busy}
+              >
+                {commercial && !selected.startsAt ? (
+                  <option value="grant">Habilitar prueba gratuita Pro</option>
+                ) : (
+                  <option value="renew">Habilitar o renovar piloto gratuito</option>
+                )}
                 {Boolean(selected.active) && (
                   <option value="suspend">Suspender acceso sin borrar datos</option>
+                )}
+                {commercial && selected.startsAt && (
+                  <option value="finish">Finalizar prueba y volver a Gratis</option>
                 )}
               </select>
             </Field>

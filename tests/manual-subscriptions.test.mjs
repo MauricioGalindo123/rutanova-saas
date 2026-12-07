@@ -15,7 +15,7 @@ import {
 } from '../shared/manual-subscriptions.ts';
 import { addCalendarMonths } from '../shared/commercial-billing.ts';
 
-function fixture(commercial = true) {
+function fixture(commercial = true, historicalAnnualOffer = false) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(readFileSync(new URL('../migrations/0001_schema.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0002_demo.sql', import.meta.url), 'utf8'));
@@ -25,6 +25,10 @@ function fixture(commercial = true) {
   if (commercial)
     sqlite.exec(
       readFileSync(new URL('../migrations/0016_commercial_billing.sql', import.meta.url), 'utf8'),
+    );
+  if (commercial && !historicalAnnualOffer)
+    sqlite.exec(
+      readFileSync(new URL('../migrations/0026_pilot_price.sql', import.meta.url), 'utf8'),
     );
   for (const [id, role] of [
     ['owner-a', 'user'],
@@ -129,14 +133,14 @@ const period = (offset = 0) => {
 };
 async function requestAndReport(f, service = f.owner, reference = 'OPERACION-12345') {
   const request = await service.request({ planId: 'pro', months: 1 }, key());
-  await service.report(request.id, { method: 'yape', reference, amountCents: 4500 });
+  await service.report(request.id, { method: 'yape', reference, amountCents: 5900 });
   return request;
 }
 test('solicitud toma precio del servidor y reporte de Yape nunca activa el plan', async () => {
   const f = fixture();
   try {
     const request = await requestAndReport(f);
-    assert.equal(request.amount_cents, 4500);
+    assert.equal(request.amount_cents, 5900);
     assert.equal(
       f.sqlite.prepare('SELECT plan_id FROM subscriptions WHERE tenant_id=?').get('a').plan_id,
       'gratis',
@@ -158,8 +162,25 @@ test('solicitud toma precio del servidor y reporte de Yape nunca activa el plan'
   }
 });
 
-test('cotizaciones anuales usan precio total aprobado, snapshot estable y no habilitan acceso', async () => {
+test('oferta vigente cobra59 mensual y rechaza una anualidad todavía no aprobada sin crear solicitudes', async () => {
   const f = fixture();
+  try {
+    await assert.rejects(f.owner.request({ planId: 'pro', billingCycle: 'annual' }, key()), {
+      status: 422,
+    });
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM manual_plan_requests').get().n, 0);
+    const monthly = await f.owner.request({ planId: 'pro', billingCycle: 'monthly' }, key());
+    assert.equal(monthly.amount_cents, 5900);
+    assert.equal(monthly.unit_price_cents, 5900);
+    assert.equal(monthly.duration_months, 1);
+  } finally {
+    f.sqlite.close();
+  }
+});
+
+test('cotizaciones anuales usan precio total aprobado, snapshot estable y no habilitan acceso', async () => {
+  // Historical 0016 offer: annual contracts remain valid; this is not today's offer.
+  const f = fixture(true, true);
   try {
     const idempotency = key();
     const pro = await f.owner.request({ planId: 'pro', billingCycle: 'annual' }, idempotency);
@@ -202,7 +223,8 @@ test('cotizaciones anuales usan precio total aprobado, snapshot estable y no hab
 });
 
 test('aprobación comercial calcula vigencia calendario y renovación contigua sin duplicar períodos', async () => {
-  const f = fixture();
+  // Historical 0016 offer: annual contracts remain valid; this is not today's offer.
+  const f = fixture(true, true);
   try {
     const first = await f.owner.request({ planId: 'pro', billingCycle: 'monthly' }, key());
     await f.owner.report(first.id, {
@@ -335,7 +357,7 @@ test('permisos impiden cobros cross-tenant, colaboradores y autoaprobaciones', a
   try {
     const request = await f.owner.request({ planId: 'pro', months: 1 }, key());
     await assert.rejects(
-      f.other.report(request.id, { method: 'plin', reference: 'OTRA-123', amountCents: 4500 }),
+      f.other.report(request.id, { method: 'plin', reference: 'OTRA-123', amountCents: 5900 }),
       { status: 404 },
     );
     await assert.rejects(f.owner.review(request.id, period()), { status: 403 });
@@ -358,7 +380,7 @@ test('activación requiere superadmin, pago verificado, importe exacto y vigenci
     await f.owner.report(request.id, {
       method: 'transferencia',
       reference: 'BCP-123456',
-      amountCents: 4500,
+      amountCents: 5900,
     });
     const approval = period();
     await f.admin.review(request.id, approval);
@@ -392,12 +414,12 @@ test('idempotencia de solicitud, snapshot estable y una operación no puede acre
     const k = key();
     const first = await f.owner.request({ planId: 'pro', months: 2 }, k);
     f.sqlite.prepare("UPDATE plans SET price=49 WHERE id='pro'").run();
-    assert.equal((await f.owner.request({ planId: 'pro', months: 2 }, k)).amount_cents, 9000);
+    assert.equal((await f.owner.request({ planId: 'pro', months: 2 }, k)).amount_cents, 11800);
     await assert.rejects(f.owner.request({ planId: 'empresa', months: 2 }, k), { status: 409 });
     await f.owner.report(first.id, {
       method: 'yape',
       reference: 'YAPE-MISMA-1',
-      amountCents: 9000,
+      amountCents: 11800,
     });
     const second = await f.other.request({ planId: 'pro', months: 1 }, key());
     await assert.rejects(
@@ -465,7 +487,7 @@ test('validaciones rechazan payloads privilegiados, confirmación ausente e impo
     manualPaymentSchema.safeParse({
       method: 'yape',
       reference: 'ABC123',
-      amountCents: 4500,
+      amountCents: 5900,
       status: 'approved',
     }).success,
     false,
@@ -525,7 +547,8 @@ test('rutas HTTP invocan guards, rechazan acceso admin y aíslan lectura de tena
   }
 });
 test('rutas de pago en producción permanecen cerradas hasta modo comercial y bandera explícita', async () => {
-  const f = fixture();
+  // Historical 0016 offer: annual contracts remain valid; this is not today's offer.
+  const f = fixture(true, true);
   const app = new Hono();
   registerManualSubscriptions(app, {
     authorize: async () => f.actor('a'),
@@ -597,7 +620,7 @@ test('guards SQL impiden aprobación sin superadmin y conservan snapshots e hist
           .run('2099-01-01T00:00:00Z', request.id),
       /MANUAL_PERIOD_IMMUTABLE/,
     );
-    assert.equal((await f.owner.overview()).requests[0].amount_cents, 4500);
+    assert.equal((await f.owner.overview()).requests[0].amount_cents, 5900);
   } finally {
     f.sqlite.close();
   }
@@ -695,13 +718,13 @@ test('reporte interpuesto conserva el primer pago y solo una auditoría', async 
       f.owner.report(request.id, {
         method: 'plin',
         reference: 'PRIMERA-OPERACION',
-        amountCents: 4500,
+        amountCents: 5900,
       });
     await assert.rejects(
       f.owner.report(request.id, {
         method: 'yape',
         reference: 'SEGUNDA-OPERACION',
-        amountCents: 4500,
+        amountCents: 5900,
       }),
       { status: 409 },
     );
@@ -752,7 +775,7 @@ test('fila retirada entre SELECT y batch no comunica ni audita una mutación ine
     f.db.beforeBatch = () =>
       f.sqlite.prepare('DELETE FROM manual_plan_requests WHERE id=?').run(request.id);
     await assert.rejects(
-      f.owner.report(request.id, { method: 'yape', reference: 'SIN-REGISTRO', amountCents: 4500 }),
+      f.owner.report(request.id, { method: 'yape', reference: 'SIN-REGISTRO', amountCents: 5900 }),
       { status: 409 },
     );
     assert.equal(

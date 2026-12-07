@@ -93,9 +93,10 @@ test('catálogo comercial estático conserva planes aprobados y HEAD no entrega 
     PUBLIC_PLANS.map((plan) => [plan.id, plan.price, plan.monthlyLimit]),
     [
       ['gratis', 0, 30],
-      ['pro', 45, null],
+      ['pro', 59, null],
     ],
   );
+  assert.equal(PUBLIC_PLANS.find((plan) => plan.id === 'pro').annualPriceCents, null);
   for (const path of ['/', '/legal/terminos', '/api/plans', '/favicon.svg']) {
     const head = await handlePublicLanding(request(path, { method: 'HEAD' }), env);
     assert.equal(head.status, path.startsWith('/legal/') ? 303 : 200);
@@ -323,4 +324,13 @@ test('landing rechaza el origen anterior tanto en configuración como en solicit
   assert.equal(response.status, 404);
   assert.equal(env.calls.length, 0);
   protectedHeaders(response);
+});
+test('login para clientes piloto no abre el registro general ni crea una dependencia de D1', async () => {
+  const r = await handlePublicLanding(
+    request('/api/site-config'),
+    fixture({ PUBLIC_APP_ACCESS: 'closed', PUBLIC_LOGIN_ACCESS: 'true' }),
+  );
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { appAccessEnabled: false, loginAccessEnabled: true });
+  protectedHeaders(r);
 });
