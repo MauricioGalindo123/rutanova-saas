@@ -87,7 +87,7 @@ test(
       .prepare("SELECT price,annual_price_cents FROM plans WHERE id='pro'")
       .get();
     assert.equal(currentOffer.price, 59);
-    assert.equal(currentOffer.annual_price_cents, null);
+    assert.equal(currentOffer.annual_price_cents, 59000);
     // Explicit historical offer fixture. Current production does not offer a new annual tariff.
     sqlite.prepare("UPDATE plans SET price=45,annual_price_cents=46500 WHERE id='pro'").run();
     const env = {
@@ -99,7 +99,7 @@ test(
       PRODUCTION_RELEASE_MODE: 'commercial',
       PAID_SUBSCRIPTIONS_ENABLED: 'true',
       PRODUCTION_LEGAL_APPROVED: 'true',
-      PRODUCTION_LEGAL_VERSION: '2026-12-07-pilot-v1',
+      PRODUCTION_LEGAL_VERSION: '2026-12-08-commercial-v3',
       PRODUCTION_LEGAL_EFFECTIVE_AT: '2026-11-20T17:00:00.000Z',
       LEGAL_OPERATOR_NAME: 'Operador ficticio',
       LEGAL_OPERATOR_ADDRESS: 'Dirección ficticia',
@@ -380,6 +380,128 @@ test(
       }
       await api('/api/shipments?limit=10', { cookie: publicOwner.cookie });
       assert.equal(mail.length, 3);
+      env.PAID_SUBSCRIPTIONS_ENABLED = 'true';
+      sqlite.prepare("UPDATE plans SET price=59,annual_price_cents=59000 WHERE id='pro'").run();
+      const paymentPath =
+        '/api/admin/billing/tenants/' + publicOwner.tenant.id + '/verified-payment';
+      const receipt = {
+        billingCycle: 'monthly',
+        method: 'yape',
+        reference: 'PILOT-SYNTHETIC-VERIFIED-01',
+        amountCents: 5900,
+        confirmedExternally: true,
+        note: 'Operación ficticia verificada en el ensayo',
+      };
+      const paymentKey = randomUUID();
+      await api(paymentPath, {
+        method: 'POST',
+        cookie: publicOwner.cookie,
+        key: paymentKey,
+        data: receipt,
+        expected: 403,
+      });
+      const first = (
+        await api(paymentPath, {
+          method: 'POST',
+          cookie: operator.cookie,
+          key: paymentKey,
+          data: receipt,
+        })
+      ).body;
+      assert.equal(first.request.amount_cents, 5900);
+      assert.equal(first.period.ends_at, addCalendarMonths(first.period.starts_at, 1));
+      const replay = (
+        await api(paymentPath, {
+          method: 'POST',
+          cookie: operator.cookie,
+          key: paymentKey,
+          data: receipt,
+        })
+      ).body;
+      assert.equal(replay.idempotent, true);
+      assert.equal(replay.period.id, first.period.id);
+      await api(paymentPath, {
+        method: 'POST',
+        cookie: operator.cookie,
+        key: randomUUID(),
+        data: receipt,
+        expected: 409,
+      });
+      const annual = {
+        ...receipt,
+        billingCycle: 'annual',
+        reference: 'PILOT-SYNTHETIC-VERIFIED-02',
+        amountCents: 59000,
+      };
+      const renewalPaid = (
+        await api(paymentPath, {
+          method: 'POST',
+          cookie: operator.cookie,
+          key: randomUUID(),
+          data: annual,
+        })
+      ).body;
+      assert.equal(renewalPaid.period.starts_at, first.period.ends_at);
+      assert.equal(renewalPaid.period.ends_at, addCalendarMonths(first.period.ends_at, 12));
+      const periodPath = '/api/admin/billing/periods/' + first.period.id;
+      await api(periodPath + '/suspend', {
+        method: 'POST',
+        cookie: operator.cookie,
+        data: { note: 'Pausa ficticia para verificar suspensión' },
+      });
+      await api('/api/shipments?limit=10', { cookie: publicOwner.cookie });
+      assert.equal(
+        (await api('/api/me', { cookie: publicOwner.cookie })).body.subscription.active,
+        0,
+      );
+      await api('/api/exports/shipments.csv', { cookie: publicOwner.cookie, expected: 402 });
+      await api(periodPath + '/reactivate', {
+        method: 'POST',
+        cookie: operator.cookie,
+        data: { note: 'Reactivación ficticia verificada' },
+      });
+      await api('/api/shipments?limit=10', { cookie: publicOwner.cookie });
+      assert.equal(
+        (await api('/api/me', { cookie: publicOwner.cookie })).body.subscription.active,
+        1,
+      );
+      assert.equal(
+        sqlite
+          .prepare('SELECT ends_at FROM manual_subscription_periods WHERE id=?')
+          .get(first.period.id).ends_at,
+        first.period.ends_at,
+      );
+      // Seed a completed historical interval to exercise today's effective quota without changing history.
+      const old = new Date(Date.now() - 60 * 86400000).toISOString();
+      const ended = new Date(Date.now() - 30 * 86400000).toISOString();
+      const retiredTenant = 'synthetic-expired-pro';
+      sqlite
+        .prepare('INSERT INTO tenants(id,name,slug,phone) VALUES(?,?,?,?)')
+        .run(retiredTenant, 'Pro vencido ficticio', retiredTenant, '999222333');
+      sqlite
+        .prepare("INSERT INTO subscriptions(tenant_id,plan_id) VALUES (?,'pro')")
+        .run(retiredTenant);
+      sqlite
+        .prepare(
+          `INSERT INTO manual_plan_requests(id,tenant_id,requested_by,plan_id,plan_name,unit_price_cents,months,amount_cents,idempotency_key,billing_cycle,duration_months,status,payment_method,payment_reference,reported_amount_cents,reviewed_by,review_note,reviewed_at) VALUES(?,?,?,'pro','Pro',5900,1,5900,?,'monthly',1,'approved','transferencia','PILOT-EXPIRED-SYNTHETIC',5900,?,'Pago ficticio',?)`,
+        )
+        .run(retiredTenant, retiredTenant, a.user.id, randomUUID(), a.user.id, old);
+      sqlite
+        .prepare(
+          "INSERT INTO manual_subscription_periods(id,tenant_id,plan_id,starts_at,ends_at,activated_by) VALUES(?,?,'pro',?,?,?)",
+        )
+        .run(retiredTenant, retiredTenant, old, ended, a.user.id);
+      assert.equal(
+        sqlite
+          .prepare('SELECT plan_id FROM commercial_subscription_plans WHERE tenant_id=?')
+          .get(retiredTenant).plan_id,
+        'gratis',
+      );
+      assert.equal(
+        sqlite.prepare('SELECT plan_id FROM subscriptions WHERE tenant_id=?').get(retiredTenant)
+          .plan_id,
+        'pro',
+      );
     } finally {
       await Promise.allSettled(pending);
       globalThis.fetch = originalFetch;

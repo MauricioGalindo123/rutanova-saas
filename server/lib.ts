@@ -134,11 +134,13 @@ export async function principal(c: AppContext): Promise<Principal> {
     fail(403, 'Entorno de pruebas restringido al operador.', 'STAGING_ACCESS_RESTRICTED');
   if (!authSession.user.emailVerified)
     fail(403, 'Verifica tu correo para acceder a tu negocio.', 'EMAIL_NOT_VERIFIED');
+  const commercial = production(c.env) && commercialMode(c.env);
+  const subscriptionPlans = commercial ? 'commercial_subscription_plans' : 'subscriptions';
   const row = await c.env.DB.prepare(
     `SELECT t.*, m.role AS membership_role, m.permissions AS membership_permissions,
     p.id AS plan, p.name AS plan_name, p.max_users, p.monthly_limit, p.unlimited_shipments, p.price, p.features AS plan_features, s.active AS subscription_active,
     COALESCE(u.used,0) AS used FROM memberships m JOIN tenants t ON t.id=m.tenant_id
-    JOIN subscriptions s ON s.tenant_id=t.id JOIN plans p ON p.id=s.plan_id
+    JOIN ${subscriptionPlans} s ON s.tenant_id=t.id JOIN plans p ON p.id=s.plan_id
     LEFT JOIN monthly_usage u ON u.tenant_id=t.id AND u.month=strftime('%Y-%m','now','-5 hours')
     WHERE m.user_id=? AND m.active=1 AND t.active=1`,
   )
@@ -170,7 +172,8 @@ export async function principal(c: AppContext): Promise<Principal> {
     Boolean(row.subscription_active) &&
     commercialPilot !== false &&
     (!production(c.env) || commercialMode(c.env) || !!pilot?.effective) &&
-    (await effectiveManualSubscription(c.env.DB, row.id)) !== false;
+    ((commercial && row.plan === 'gratis') ||
+      (await effectiveManualSubscription(c.env.DB, row.id)) !== false);
   if (
     row.membership_role === 'collaborator' &&
     (!effectiveActive || !JSON.parse(row.plan_features).includes('collaborators'))
@@ -212,7 +215,13 @@ export async function principal(c: AppContext): Promise<Principal> {
 export async function authorize(c: AppContext, permission?: Permission, adminOnly = false) {
   const current = await principal(c);
   if (production(c.env) && permission === 'shipments:write' && !current.subscription.active)
-    fail(403, 'El piloto ha vencido o está suspendido.', 'BETA_PILOT_INACTIVE');
+    fail(
+      403,
+      commercialMode(c.env)
+        ? 'La suscripción está suspendida o fuera de vigencia.'
+        : 'El piloto ha vencido o está suspendido.',
+      'BETA_PILOT_INACTIVE',
+    );
   if (adminOnly && current.membership.role !== 'admin')
     fail(403, 'Esta acción requiere un administrador.');
   if (permission && !current.membership.permissions.includes(permission))

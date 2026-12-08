@@ -1,6 +1,6 @@
-// Owner-approved pilot changes, confirmed 2026-12-07. Historical acceptances remain immutable.
+// Commercial launch terms approved by the owner. Historical acceptances remain immutable.
 // Publication and effective date require separate authorization. Identity remains runtime-only.
-export const APPROVED_LEGAL_VERSION = '2026-12-07-pilot-v1';
+export const APPROVED_LEGAL_VERSION = '2026-12-08-commercial-v3';
 export const APPROVED_LEGAL_DOCUMENTS = [
   {
     id: 'privacidad',
@@ -9,7 +9,7 @@ export const APPROVED_LEGAL_DOCUMENTS = [
 
 ## 1. Alcance y responsables
 
-Este aviso describe los tratamientos previstos para la prestación de RutaNova mediante el plan Gratis y los planes de pago que se autoricen, así como las pruebas o pilotos admitidos separadamente. Su publicación no habilita por sí sola el registro general, la recepción de pedidos reales ni los cobros. El operador de RutaNova gestiona, como responsable cuando corresponda, las cuentas de acceso, su relación con los negocios, la gestión del plan contratado, el soporte y la seguridad de la plataforma. Cada negocio determina las finalidades, destinatarios e instrucciones de tratamiento de sus pedidos y actúa como responsable de esos datos cuando corresponda. RutaNova los trata para prestar el servicio siguiendo instrucciones autorizadas. Véase TRATAMIENTO.md para delimitar ese encargo y los tratamientos propios del operador.
+Este aviso describe el tratamiento de datos durante el registro y el uso comercial de RutaNova con los planes Gratis y Pro, así como durante los períodos de prueba opcionales. El operador de RutaNova gestiona, como responsable cuando corresponda, las cuentas de acceso, su relación con los negocios, la gestión del plan contratado, el soporte y la seguridad de la plataforma. Cada negocio determina las finalidades, destinatarios e instrucciones de tratamiento de sus pedidos y actúa como responsable de esos datos cuando corresponda. RutaNova los trata para prestar el servicio siguiendo instrucciones autorizadas. Véase TRATAMIENTO.md para delimitar ese encargo y los tratamientos propios del operador.
 
 El negocio debe identificar su propio responsable y contacto ante sus destinatarios. La personalización de un formulario no sustituye esa información. El RUC del negocio continúa siendo opcional en el producto; esto no decide sus obligaciones de formalización ante autoridades.
 
@@ -51,7 +51,7 @@ El enlace de WhatsApp es opcional y requiere que la persona decida abrirlo y env
 
 Los servicios y sus accesos pueden implicar tratamiento fuera de Perú. No se afirma residencia exclusiva en Perú ni que un DPA extranjero resuelva por sí solo las exigencias peruanas. Antes de datos reales deben completarse las entidades, países/destinos, finalidades, destinatarios y garantías aplicables a cada flujo, y la autorización o información exigible. Estos datos están pendientes de confirmación documental; no se inventan ubicaciones o autorizaciones.
 
-Seleccionar Shalom o Expreso Marvisur no transmite automáticamente el pedido a esas empresas ni crea una guía. Cualquier entrega posterior de datos por el negocio exige su propia finalidad legítima y medidas de protección.
+RutaNova consulta el catálogo de agencias de Tracking Perú sin enviar datos del destinatario. Elegir una agencia de Shalom, Expreso Marvisur u Olva Courier no transmite automáticamente el pedido al transportista ni crea una guía. Cualquier entrega posterior de datos por el negocio exige su propia finalidad legítima y medidas de protección.
 
 ### Seguimiento logístico y preferencias autorizadas
 
@@ -118,7 +118,7 @@ Este texto debe coordinarse con TERMINOS.md y TRATAMIENTO.md, con los contratos 
 
 RutaNova permite a cada negocio organizar solicitudes de envío y utilizar las funciones y capacidades del plan habilitado. Ofrece un plan Gratis y planes de pago sujetos a contratación y activación manual. No es transportista, no genera guías oficiales ni confirma por sí mismo el transporte, pago o entrega de los pedidos.
 
-La publicación de estas condiciones no habilita por sí sola el registro general, la recepción de pedidos reales ni los cobros. La apertura comercial requiere la autorización y los controles establecidos para esa fase, incluida la revisión de los pendientes de protección de datos descritos en PRIVACIDAD.md y TRATAMIENTO.md.
+El registro comercial está disponible para nuevas empresas. La cuenta se habilita después de verificar el correo y aceptar los avisos y condiciones aplicables. Cada empresa nueva comienza con Gratis. La contratación de Pro es voluntaria y se gestiona por separado.
 
 Las pruebas o pilotos gratuitos autorizados se mantienen separados de la contratación comercial. Su vencimiento, la verificación del correo o la continuidad de uso no los convierten automáticamente en planes de pago. El servicio puede presentar incidencias, cambios e interrupciones; esto no elimina los derechos de las personas ni las responsabilidades que resulten exigibles conforme a la normativa aplicable.
 
@@ -126,7 +126,7 @@ Las pruebas o pilotos gratuitos autorizados se mantienen separados de la contrat
 
 El plan Gratis no requiere pagar una suscripción. Para un plan de pago, la solicitud y el reporte del pago no activan el servicio por sí solos: RutaNova debe verificar el pago y aprobar manualmente el período correspondiente. Las fechas de inicio y fin registradas y comunicadas al negocio identifican su vigencia.
 
-El ciclo mensual comprende un mes y el anual doce meses. Las cuotas de registros se mantienen mensuales, también en el ciclo anual. La renovación requiere una nueva solicitud, revisión del pago y aprobación manual; no hay cobro ni renovación automáticos. Una renovación del mismo plan puede comenzar al finalizar su período vigente, según las fechas confirmadas por RutaNova.
+El ciclo mensual comprende un mes y el anual doce meses. Las cuotas de registros y seguimiento que correspondan se mantienen mensuales, también en el ciclo anual. La renovación requiere una nueva solicitud, revisión del pago y aprobación manual; no hay cobro ni renovación automáticos. Si se renueva antes de vencer, el nuevo período comienza al finalizar la vigencia ya pagada. Al vencer Pro sin renovación se aplican las condiciones de Gratis y se conservan los datos e historiales.
 
 Los pilotos gratuitos previamente admitidos conservan la vigencia que se les haya comunicado y no generan una obligación de contratar. El paso a un plan de pago exige una decisión expresa del negocio y la aceptación de las condiciones comerciales aplicables antes del pago. Estas condiciones no modifican por sí solas las aceptaciones o períodos anteriores.
 
@@ -141,19 +141,19 @@ Los planes de referencia son:
 | Plan | Precio mensual | Precio anual | Registros mensuales | Usuarios |
 | --- | --- | --- | --- | --- |
 | Gratis | S/ 0 | S/ 0 | 30 | 1 administrador |
-| Pro | S/ 59 | Pendiente de aprobación para nuevas contrataciones | Sin límite comercial mensual | Hasta 10 usuarios, sujetos a permisos |
+| Pro | S/ 59 | S/ 590 | Sin límite comercial mensual | Hasta 10 usuarios, sujetos a permisos |
 
-El precio anual corresponde a doce meses. El cupo de Gratis se aplica cada mes y no constituye una bolsa anual. Pro no tiene un tope comercial mensual de pedidos; conserva los controles de seguridad, frecuencia de solicitudes y prevención del abuso. Empresa deja de ofrecerse para nuevas contrataciones. Las suscripciones, períodos y condiciones previamente contratados se conservan conforme a sus registros y condiciones aplicables. El acceso interno del propietario no constituye una oferta al público. Las demás funciones y permisos corresponden al plan presentado al negocio.
+Pro anual se paga en un solo importe de S/ 590 por doce meses. Ahorra S/ 118 frente a doce mensualidades de S/ 59, equivalente a dos meses gratis. El cupo de Gratis se aplica cada mes y no constituye una bolsa anual. Pro no tiene un tope comercial mensual de pedidos; conserva los controles de seguridad, frecuencia de solicitudes y prevención del abuso. Las suscripciones, períodos y condiciones previamente contratados se conservan conforme a sus registros y condiciones aplicables. El acceso interno del propietario no constituye una oferta al público. Las demás funciones y permisos corresponden al plan presentado al negocio.
 
 Un pedido válido consume un cupo de Gratis cuando se registra correctamente. Los reintentos técnicos identificados como la misma solicitud y la edición de un pedido existente no consumen otro cupo. Un formulario sin enviar no es un pedido registrado ni se guarda como borrador en el servidor. Anular o eliminar posteriormente un pedido válido no devuelve automáticamente el cupo y no debe emplearse para eludir los límites del plan.
 
-Antes del pago deben confirmarse el plan, ciclo, importe total, fechas aplicables e instrucciones del operador. Los pagos se coordinan mediante Yape, Plin o transferencia conforme a esas instrucciones y se verifican manualmente. RutaNova no realiza un cargo automático desde la plataforma. Reportar un método, referencia o importe no prueba por sí solo que el dinero haya sido recibido ni activa el plan.
+Antes del pago deben confirmarse por el WhatsApp comercial de RutaNova el plan, ciclo, importe total, fechas aplicables e instrucciones del operador. Los pagos se coordinan mediante Yape, Plin o transferencia conforme a esas instrucciones y se verifican manualmente. RutaNova no realiza un cargo automático desde la plataforma. Abrir WhatsApp o comunicar un método, referencia o importe no acredita la recepción del dinero ni activa el plan.
 
 No hay cobros automáticos, renovación automática ni conversión de un piloto gratuito en una contratación pagada por silencio. Cualquier contratación pagada exige la aceptación separada de las condiciones comerciales aplicables.
 
 Los pagos de la suscripción de RutaNova son distintos de los importes que cada negocio acuerde y gestione por sus productos o envíos. RutaNova no confirma que esos cobros hayan ocurrido ni actúa como pasarela de pagos del negocio. El ejercicio de derechos sobre datos personales no depende de contratar, renovar o pagar una suscripción.
 
-El precio anual anterior sólo describe condiciones históricas que se conservarán conforme a su contratación; no es una nueva oferta anual. Los pilotos Pro gratuitos pueden concederse por un plazo informado y configurable, inicialmente 15 días como opción recomendada. Al vencer no se cobran ni se convierten automáticamente en suscripciones pagadas. El seguimiento personalizado y automático está sujeto a las cuotas de RutaNova, la capacidad contratada, la disponibilidad y los permisos efectivos del proveedor. Su preparación o aparición en un plan no acredita que una integración aún pendiente esté operativa. Una fecha de despacho por agencia no garantiza una fecha de entrega.
+Los períodos de prueba Pro son opcionales y pueden concederse por un plazo informado y configurable. Al vencer no se cobran ni se convierten automáticamente en suscripciones pagadas. El seguimiento automático se ofrecerá una vez verificada su activación. Tendrá cuotas mensuales y estará sujeto a la disponibilidad y los permisos efectivos del proveedor. Una fecha de despacho por agencia no garantiza una fecha de entrega.
 
 ## 4. Cuenta, permisos y datos del negocio
 
@@ -165,7 +165,7 @@ El negocio decide la información de sus pedidos y da instrucciones autorizadas 
 
 La importación técnica de un directorio no acredita que sus oficinas estén operativas ni concede derechos de redistribución. Los registros inconsistentes o sin datos esenciales no se ofrecen como destinos confirmados. El negocio puede aportar un catálogo para su propio formulario si declara y documenta que puede almacenarlo y mostrarlo con ese fin; debe mantener su exactitud y comunicar su revocación o vencimiento. La plataforma conserva la procedencia y los permisos declarados, sin presentarlos como una verificación física oficial.
 
-RutaNova **no es una transportista y no genera guías oficiales**. Una solicitud registrada no acredita despacho, recojo, disponibilidad de una agencia o entrega. Shalom y Expreso Marvisur son modalidades o referencias a transportistas según el catálogo y la configuración autorizados; su aparición no implica una relación de representación, certificación del catálogo ni permiso comercial inventado. Las condiciones del transporte y la entrega que el negocio coordine deben confirmarse con quien corresponda.
+RutaNova **no es una transportista y no genera guías oficiales**. Una solicitud registrada no acredita despacho, recojo, disponibilidad de una agencia o entrega. El formulario solo ofrece agencias con capacidad de recojo informada por el proveedor y habilitadas por el negocio. La disponibilidad de Shalom, Expreso Marvisur y Olva Courier depende de esos datos. Su aparición no implica representación ni certificación de sus oficinas. Las condiciones de transporte y entrega deben confirmarse con el transportista que corresponda.
 
 Las etiquetas **PDF/QR son herramientas internas del negocio** y no sustituyen documentos oficiales ni garantizan seguimiento del transportista. El negocio debe revisar los datos antes de utilizarlas.
 
@@ -244,7 +244,7 @@ El superadministrador accede a funciones de plataforma y metadatos de empresas s
 
 ## 4. Cloudflare, Brevo y subcontratación
 
-El flujo de seguimiento con Tracking Perú sólo se habilitará con los permisos efectivos aplicables al plan Básico para SaaS multiempresa, almacenamiento y exhibición de catálogos y estados. El negocio instruirá únicamente el seguimiento de pedidos propios o de clientes que lo autoricen. Se comunicarán el transportista, la guía y el segundo factor exigido; no se enviarán datos del destinatario innecesarios. RutaNova conservará estados e hitos mínimos y excluirá datos personales innecesarios de las respuestas originales. Los enlaces aleatorios y revocables no publicarán DNI, dirección completa, teléfonos del destinatario ni códigos de recojo. El origen del catálogo y su capacidad de recojo no equivalen a una verificación física actual de cada oficina. La retención y las atribuciones se ajustarán a los permisos efectivos y a las instrucciones documentadas, sin presumirlos por contratar un plan.
+Tracking Perú proporciona el catálogo de agencias mediante el plan Básico con el permiso de almacenamiento y exhibición confirmado. Las consultas al catálogo no incluyen datos del destinatario. El flujo de seguimiento automático requiere verificaciones técnicas y permisos efectivos sobre los estados. Cuando se habilite, el negocio instruirá únicamente el seguimiento de pedidos propios o de clientes que lo autoricen. Se comunicarán el transportista, la guía y el segundo factor exigido; no se enviarán datos del destinatario innecesarios. RutaNova conservará estados e hitos mínimos y excluirá datos personales innecesarios de las respuestas originales. Los enlaces aleatorios y revocables no publicarán DNI, dirección completa, teléfonos del destinatario ni códigos de recojo. El origen del catálogo y su capacidad de recojo no equivalen a una verificación física actual de cada oficina. La retención y las atribuciones se ajustarán a los permisos efectivos y a las instrucciones documentadas.
 
 La infraestructura de ejecución/D1 utiliza Cloudflare y los correos de activación/recuperación utilizan Brevo. Deben identificarse las entidades contratantes efectivas, el servicio prestado, los datos accesibles, países/destinos, subencargados y condiciones aplicables. El operador debe conservar la evidencia del DPA y de las autorizaciones que procedan antes de poner datos reales a disposición de un proveedor. La presencia de una API Key o una cuenta Free no acredita que se haya documentado todo ese encargo.
 

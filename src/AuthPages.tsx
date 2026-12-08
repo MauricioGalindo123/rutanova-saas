@@ -18,11 +18,14 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
     commercial?: boolean;
     turnstileSiteKey?: string;
     pilotDays?: number;
-  }>({ beta: import.meta.env.VITE_PRODUCTION_APP === 'true' });
+  }>({});
   const [challenge, setChallenge] = useState('');
   const [challengeAttempt, setChallengeAttempt] = useState(0);
   const challengeRequired = Boolean(
-    productionStatus.beta || productionStatus.verification || productionStatus.commercial,
+    import.meta.env.VITE_PRODUCTION_APP === 'true' ||
+    productionStatus.beta ||
+    productionStatus.verification ||
+    productionStatus.commercial,
   );
   const legal = useLoad<LegalPacket>(
     mode === 'register' && challengeRequired ? '/api/legal/documents' : null,

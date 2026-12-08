@@ -24,7 +24,7 @@ export const PUBLIC_PLANS = [
     id: 'pro',
     name: 'Pro',
     price: 59,
-    annualPriceCents: null,
+    annualPriceCents: 59000,
     monthlyLimit: null,
     unlimitedShipments: true,
     commerciallyAvailable: true,

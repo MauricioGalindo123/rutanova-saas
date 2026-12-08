@@ -3,12 +3,20 @@ import { useAuth } from './context';
 import { Field, Notice, Spinner, useLoad } from './components';
 import { api, json, formatDate } from './lib/api';
 import { manualStatusLabels } from '../shared/manual-subscriptions';
-import type { ManualRequest } from '../shared/manual-subscriptions';
+import type { ManualPeriod, ManualRequest } from '../shared/manual-subscriptions';
 import type { ProductionStatus } from './ProductionPilotNotice';
-import { requestCycleLabel } from '../shared/commercial-billing';
+import { priceForCycle, requestCycleLabel, type BillingCycle } from '../shared/commercial-billing';
 import ManualOnboardingAdmin from './ManualOnboardingAdmin';
+import { subscriptionPlanName } from './lib/subscription-display';
+import type { CommercialPlan } from './lib/plans';
 
-export default function ManualSubscriptionsAdminPanel() {
+type BillingTenant = { id: string; name: string; plan: string; active: number };
+
+export default function ManualSubscriptionsAdminPanel({
+  tenants = [],
+}: {
+  tenants?: BillingTenant[];
+}) {
   const { session } = useAuth();
   const allowed = session?.user.role === 'superadmin';
   const mode = useLoad<ProductionStatus & { commercial?: boolean }>(
@@ -23,7 +31,10 @@ export default function ManualSubscriptionsAdminPanel() {
   ) : (
     <>
       {mode.data.commercial && <ProductionPilotsAdmin pilotDays={15} commercial />}
-      <ManualBillingAdmin />
+      <ManualBillingAdmin
+        tenants={tenants}
+        verifiedPayments={mode.data.commercial && mode.data.paymentsEnabled === true}
+      />
     </>
   );
 }
@@ -219,18 +230,67 @@ function ProductionPilotsAdmin({
   );
 }
 
-function ManualBillingAdmin() {
+function ManualBillingAdmin({
+  tenants,
+  verifiedPayments,
+}: {
+  tenants: BillingTenant[];
+  verifiedPayments?: boolean;
+}) {
   const { session, refresh } = useAuth();
   const allowed = session?.user.role === 'superadmin';
   const [page, setPage] = useState(1);
-  const list = useLoad<{ requests: ManualRequest[] }>(
+  const list = useLoad<{ requests: ManualRequest[]; periods?: ManualPeriod[] }>(
     allowed ? `/api/admin/billing/requests?page=${page}` : null,
   );
   const [selected, setSelected] = useState<ManualRequest | null>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const plans = useLoad<{ plans: CommercialPlan[] }>(
+    allowed && verifiedPayments ? '/api/plans' : null,
+  );
+  const [cycle, setCycle] = useState<BillingCycle>('monthly');
+  const [paymentKey, setPaymentKey] = useState(() => crypto.randomUUID());
+  const pro = plans.data?.plans.find((plan) => plan.id === 'pro');
+  const amount =
+    pro && (cycle === 'monthly' || pro.annualPriceCents != null) ? priceForCycle(pro, cycle) : 0;
+  const period = list.data?.periods?.find((period) => period.id === selected?.id);
   if (!allowed) return <Notice kind="error">Acceso exclusivo de la plataforma.</Notice>;
+  async function recordPayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    if (!amount || !fields.get('confirmed')) return;
+    const id = String(fields.get('tenant'));
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await api(`/api/admin/billing/tenants/${encodeURIComponent(id)}/verified-payment`, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': paymentKey },
+        body: json({
+          billingCycle: cycle,
+          method: fields.get('method'),
+          reference: fields.get('reference'),
+          amountCents: amount,
+          note: fields.get('note'),
+          confirmedExternally: true,
+        }),
+      });
+      form.reset();
+      setCycle('monthly');
+      setPaymentKey(crypto.randomUUID());
+      list.reload();
+      await refresh();
+      setMessage('Pago verificado y vigencia guardada.');
+    } catch (error) {
+      setError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!selected) return;
@@ -238,8 +298,8 @@ function ManualBillingAdmin() {
     const decision = String(form.get('decision'));
     let path = `/api/admin/billing/requests/${selected.id}/review`;
     let data: Record<string, unknown> = { decision, note: form.get('note') };
-    if (decision === 'suspend') {
-      path = `/api/admin/billing/periods/${selected.id}/suspend`;
+    if (decision === 'suspend' || decision === 'reactivate') {
+      path = `/api/admin/billing/periods/${selected.id}/${decision}`;
       data = { note: form.get('note') };
     } else if (decision === 'approve') {
       if (!form.get('confirmed')) {
@@ -289,12 +349,65 @@ function ManualBillingAdmin() {
         </Notice>
         {(error || list.error) && <Notice kind="error">{error || list.error}</Notice>}
         {message && <Notice kind="success">{message}</Notice>}
+        {verifiedPayments && (
+          <details>
+            <summary>Registrar un pago verificado</summary>
+            <form className="form-stack" onSubmit={recordPayment}>
+              <Field label="Empresa">
+                <select name="tenant" required defaultValue="">
+                  <option value="" disabled>
+                    Elige una empresa
+                  </option>
+                  {tenants
+                    .filter((tenant) => tenant.active && tenant.plan !== 'empresa')
+                    .map((tenant) => (
+                      <option key={tenant.id} value={tenant.id}>
+                        {tenant.name}
+                      </option>
+                    ))}
+                </select>
+              </Field>
+              <Field label="Vigencia del plan Pro">
+                <select
+                  value={cycle}
+                  onChange={(e) => setCycle(e.target.value === 'annual' ? 'annual' : 'monthly')}
+                >
+                  <option value="monthly">Mensual</option>
+                  <option value="annual" disabled={pro?.annualPriceCents == null}>
+                    Anual
+                  </option>
+                </select>
+              </Field>
+              {amount > 0 && <p>Importe recibido para verificar: S/ {amount / 100}</p>}
+              <Field label="Medio de pago">
+                <select name="method" required>
+                  <option value="yape">Yape</option>
+                  <option value="plin">Plin</option>
+                  <option value="transferencia">Transferencia</option>
+                </select>
+              </Field>
+              <Field label="Número de operación">
+                <input name="reference" required minLength={4} maxLength={80} autoComplete="off" />
+              </Field>
+              <Field label="Nota de verificación">
+                <textarea name="note" required minLength={4} maxLength={500} />
+              </Field>
+              <label className="check-label">
+                <input type="checkbox" name="confirmed" required /> Verifiqué el importe y la
+                operación en el canal de pago.
+              </label>
+              <button className="button" disabled={busy || !amount}>
+                Registrar pago y activar vigencia
+              </button>
+            </form>
+          </details>
+        )}
         {list.loading && <Spinner />}
         {!list.loading && !list.data?.requests.length && <p>No hay solicitudes en esta página.</p>}
         {list.data?.requests.map((r) => (
           <article key={r.id} className="panel-note">
             <p>
-              <strong>{r.tenant_name}</strong> · {r.plan_name} · S/{' '}
+              <strong>{r.tenant_name}</strong> · {subscriptionPlanName(r.plan_id, r.plan_name)} · S/{' '}
               {(r.amount_cents / 100).toFixed(2)} · {requestCycleLabel(r)}
             </p>
             <p>
@@ -304,6 +417,18 @@ function ManualBillingAdmin() {
                 : ''}
             </p>
             {r.review_note && <p>{r.review_note}</p>}
+            {list.data?.periods
+              ?.filter((p) => p.id === r.id)
+              .map((p) => (
+                <p key={p.id}>
+                  {formatDate(p.starts_at)} a {formatDate(p.ends_at)} ·{' '}
+                  {p.status === 'suspended'
+                    ? 'Suspendido'
+                    : Date.parse(p.ends_at) <= Date.now()
+                      ? 'Vencido'
+                      : 'Vigencia aprobada'}
+                </p>
+              ))}
             {r.status !== 'rejected' && (
               <button
                 className="button secondary"
@@ -342,10 +467,20 @@ function ManualBillingAdmin() {
             <Field label="Decisión">
               <select
                 name="decision"
-                defaultValue={selected.status === 'approved' ? 'suspend' : 'reject'}
+                defaultValue={
+                  selected.status === 'approved'
+                    ? period?.status === 'suspended'
+                      ? 'reactivate'
+                      : 'suspend'
+                    : 'reject'
+                }
               >
                 {selected.status === 'approved' ? (
-                  <option value="suspend">Suspender período sin borrar datos</option>
+                  period?.status === 'suspended' ? (
+                    <option value="reactivate">Reactivar período</option>
+                  ) : (
+                    <option value="suspend">Suspender período sin borrar datos</option>
+                  )
                 ) : (
                   <>
                     <option value="reject">Rechazar solicitud</option>

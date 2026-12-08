@@ -10,7 +10,7 @@ export interface CommercialPlan {
   features: string[];
 }
 const featureNames: Record<string, string> = {
-  labels: 'Etiquetas internas PDF',
+  labels: 'Etiquetas internas PDF y códigos QR',
   exports: 'Exportación CSV y Excel',
   statistics: 'Estadísticas de tus envíos',
   collaborators: 'Permisos de colaboradores',
@@ -22,10 +22,11 @@ export function planFeatures(plan: CommercialPlan): string[] {
       : plan.monthlyLimit + ' pedidos válidos por mes',
     plan.maxUsers === 1 ? '1 usuario' : 'Hasta ' + plan.maxUsers + ' usuarios',
     'Formulario personalizado',
+    'Envíos por agencia y delivery propio',
     'Calendarios independientes de despacho y delivery',
     'Autocompletado con autorización del dispositivo',
+    'Confirmación por WhatsApp',
     'Gestión de estados',
-    ...(plan.id === 'pro' ? ['Seguimiento personalizado según disponibilidad y cuotas'] : []),
     ...plan.features.map((feature) => featureNames[feature] || feature),
   ];
 }

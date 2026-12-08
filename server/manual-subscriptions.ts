@@ -6,9 +6,14 @@ import {
   manualPaymentSchema,
   manualReviewSchema,
   manualSuspensionSchema,
+  manualVerifiedPaymentSchema,
   subscriptionNotice,
 } from '../shared/manual-subscriptions.ts';
-import type { ManualRequest, ManualPeriod } from '../shared/manual-subscriptions.ts';
+import type {
+  ManualRequest,
+  ManualPeriod,
+  ManualSubscriptionState,
+} from '../shared/manual-subscriptions.ts';
 import { production, productionPilot } from './production-policy.ts';
 import { addCalendarMonths, priceForCycle, requestDuration } from '../shared/commercial-billing.ts';
 
@@ -27,6 +32,34 @@ export class ManualBillingError extends Error {
 const reject = (status: 403 | 404 | 409 | 422, message: string): never => {
   throw new ManualBillingError(status, message);
 };
+function billingTimeline(
+  period: ManualPeriod | null,
+  plan: { plan_id: string; active: number; updated_at: string },
+  now: number,
+): ManualSubscriptionState {
+  if (!period || period.plan_id !== plan.plan_id)
+    return {
+      status: !plan.active ? 'suspended' : plan.plan_id === 'gratis' ? 'free' : 'historical',
+      startsAt: plan.updated_at,
+      endsAt: null,
+      daysRemaining: null,
+    };
+  const remaining = Date.parse(period.ends_at) - now;
+  const status =
+    remaining <= 0
+      ? 'expired'
+      : !plan.active || period.status === 'suspended'
+        ? 'suspended'
+        : Date.parse(period.starts_at) > now
+          ? 'scheduled'
+          : 'active';
+  return {
+    status,
+    startsAt: period.starts_at,
+    endsAt: period.ends_at,
+    daysRemaining: Math.max(0, Math.ceil(remaining / 86400000)),
+  };
+}
 function owner(actor: Actor) {
   if (actor.membership.role !== 'admin')
     reject(403, 'Solo el administrador del negocio puede gestionar su plan.');
@@ -95,7 +128,7 @@ export class ManualBillingService {
   async overview() {
     owner(this.actor);
     const tenant = this.actor.tenant.id;
-    const [plans, requests, periods] = await this.db.batch([
+    const [plans, requests, periods, subscriptions] = await this.db.batch([
       this.db.prepare(
         "SELECT id,name,price,annual_price_cents AS annualPriceCents FROM plans WHERE id='pro' ORDER BY price",
       ),
@@ -109,16 +142,22 @@ export class ManualBillingService {
           'SELECT * FROM manual_subscription_periods WHERE tenant_id=? ORDER BY ends_at DESC LIMIT 50',
         )
         .bind(tenant),
+      this.db
+        .prepare('SELECT plan_id,active,updated_at FROM subscriptions WHERE tenant_id=?')
+        .bind(tenant),
     ]);
     const all = periods.results as unknown as ManualPeriod[];
     const now = new Date().toISOString();
     const current = all.find((p) => p.starts_at <= now && p.ends_at > now) || all[0] || null;
+    const plan = subscriptions.results[0] as
+      { plan_id: string; active: number; updated_at: string } | undefined;
     return {
       plans: plans.results,
       requests: requests.results,
       periods: all,
       current,
       notice: subscriptionNotice(current),
+      ...(plan ? { subscription: billingTimeline(current, plan, Date.parse(now)) } : {}),
     };
   }
   async request(input: unknown, key: string) {
@@ -248,7 +287,166 @@ export class ManualBillingService {
       )
       .bind((page - 1) * 20)
       .all();
-    return { requests: rows.results, page, pageSize: 20 };
+    const periods = await this.db
+      .prepare(
+        'SELECT * FROM manual_subscription_periods WHERE id IN (SELECT value FROM json_each(?))',
+      )
+      .bind(JSON.stringify(rows.results.map(({ id }) => id)))
+      .all();
+    return { requests: rows.results, periods: periods.results, page, pageSize: 20 };
+  }
+  private async verifiedOperator() {
+    platform(this.actor);
+    const operator = await this.db
+      .prepare("SELECT id FROM user WHERE id=? AND role='superadmin' AND email_verified=1")
+      .bind(this.actor.user.id)
+      .first();
+    if (!operator) reject(403, 'Se requiere un operador con correo verificado.');
+  }
+  async verifiedPayment(tenantId: string, input: unknown, key: string) {
+    await this.verifiedOperator();
+    const data = validate(manualVerifiedPaymentSchema, input);
+    if (!/^[A-Za-z0-9_-]{16,100}$/.test(key))
+      reject(422, 'Se requiere una clave de idempotencia válida.');
+    const previous = await this.db
+      .prepare('SELECT * FROM manual_plan_requests WHERE tenant_id=? AND idempotency_key=?')
+      .bind(tenantId, key)
+      .first<ManualRequest & { reviewed_by: string }>();
+    if (previous) {
+      const exactRetry =
+        previous.plan_id === 'pro' &&
+        previous.billing_cycle === data.billingCycle &&
+        previous.payment_method === data.method &&
+        previous.payment_reference === data.reference &&
+        previous.amount_cents === data.amountCents &&
+        previous.review_note === data.note &&
+        previous.status === 'approved' &&
+        previous.reviewed_by === this.actor.user.id;
+      if (!exactRetry) return reject(409, 'La clave ya pertenece a otro pago.');
+      const period = await this.db
+        .prepare('SELECT * FROM manual_subscription_periods WHERE tenant_id=? AND id=?')
+        .bind(tenantId, previous.id)
+        .first<ManualPeriod>();
+      if (!period) return reject(409, 'El período anterior requiere revisión.');
+      return { activated: true, idempotent: true, request: previous, period };
+    }
+    const [subscription, plan] = await Promise.all([
+      this.db
+        .prepare(
+          'SELECT s.plan_id,s.active,s.updated_at FROM subscriptions s JOIN tenants t ON t.id=s.tenant_id AND t.active=1 WHERE s.tenant_id=?',
+        )
+        .bind(tenantId)
+        .first<{ plan_id: string; active: number; updated_at: string }>(),
+      this.db
+        .prepare(
+          "SELECT name,price,annual_price_cents AS annualPriceCents FROM plans WHERE id='pro' AND commercially_available=1",
+        )
+        .first<{ name: string; price: number; annualPriceCents: number | null }>(),
+    ]);
+    if (!subscription) return reject(404, 'Empresa no encontrada.');
+    if (!subscription.active) return reject(409, 'Revisa primero la suspensión de esta empresa.');
+    if (subscription.plan_id === 'empresa')
+      return reject(409, 'Esta empresa conserva sus condiciones históricas.');
+    if (!plan) return reject(422, 'El plan requiere revisión por RutaNova.');
+    let expectedAmount: number;
+    try {
+      expectedAmount = priceForCycle(plan, data.billingCycle);
+    } catch {
+      return reject(422, 'El precio del plan no está disponible.');
+    }
+    if (!expectedAmount || expectedAmount !== data.amountCents)
+      return reject(422, 'El importe verificado debe coincidir con el precio vigente.');
+    const at = new Date().toISOString();
+    const latest = await this.db
+      .prepare(
+        "SELECT MAX(ends_at) AS ends FROM manual_subscription_periods WHERE tenant_id=? AND plan_id='pro'",
+      )
+      .bind(tenantId)
+      .first<{ ends: string | null }>();
+    if (
+      latest?.ends &&
+      latest.ends > at &&
+      !(await effectiveManualSubscription(this.db, tenantId, at))
+    )
+      return reject(409, 'Reactiva o revisa el período todavía vigente antes de renovar.');
+    const startsAt = latest?.ends && latest.ends > at ? latest.ends : at;
+    const months = data.billingCycle === 'annual' ? 12 : 1;
+    const endsAt = addCalendarMonths(startsAt, months);
+    const id = crypto.randomUUID();
+    const operator = this.actor.user.id;
+    await atomic(
+      this.db,
+      [
+        this.db
+          .prepare(
+            `INSERT INTO manual_plan_requests(id,tenant_id,requested_by,plan_id,plan_name,unit_price_cents,months,amount_cents,idempotency_key,billing_cycle,duration_months,status,payment_method,payment_reference,reported_amount_cents,payment_reported_at,reviewed_by,review_note,reviewed_at)
+           SELECT ?,?,?,'pro',?, ?,1,?,?,?,?, 'approved',?,?,?,?,?,?,?
+           WHERE EXISTS(SELECT 1 FROM subscriptions s JOIN tenants t ON t.id=s.tenant_id AND t.active=1 WHERE s.tenant_id=? AND s.plan_id=? AND s.active=1 AND s.updated_at=?)
+           AND EXISTS(SELECT 1 FROM plans p WHERE p.id='pro' AND p.commercially_available=1 AND (CASE WHEN ?='annual' THEN p.annual_price_cents ELSE p.price*100 END)=?)
+           RETURNING id`,
+          )
+          .bind(
+            id,
+            tenantId,
+            operator,
+            plan.name,
+            expectedAmount,
+            expectedAmount,
+            key,
+            data.billingCycle,
+            months,
+            data.method,
+            data.reference,
+            expectedAmount,
+            at,
+            operator,
+            data.note,
+            at,
+            tenantId,
+            subscription.plan_id,
+            subscription.updated_at,
+            data.billingCycle,
+            expectedAmount,
+          ),
+        recordAudit(
+          this.db,
+          this.actor,
+          tenantId,
+          'billing.verified_payment',
+          id,
+          {
+            billingCycle: data.billingCycle,
+            amountCents: expectedAmount,
+            startsAt,
+            endsAt,
+            verifiedExternally: true,
+          },
+          true,
+        ),
+        this.db
+          .prepare(
+            'INSERT INTO manual_subscription_periods(id,tenant_id,plan_id,starts_at,ends_at,activated_by) SELECT id,tenant_id,plan_id,?,?,? FROM manual_plan_requests WHERE id=? AND tenant_id=?',
+          )
+          .bind(startsAt, endsAt, operator, id, tenantId),
+        this.db
+          .prepare(
+            "UPDATE subscriptions SET plan_id='pro',updated_at=? WHERE tenant_id=? AND EXISTS(SELECT 1 FROM manual_subscription_periods WHERE tenant_id=? AND id=?)",
+          )
+          .bind(at, tenantId, tenantId, id),
+      ],
+      true,
+    );
+    const [request, period] = await Promise.all([
+      this.db
+        .prepare('SELECT * FROM manual_plan_requests WHERE tenant_id=? AND id=?')
+        .bind(tenantId, id)
+        .first<ManualRequest>(),
+      this.db
+        .prepare('SELECT * FROM manual_subscription_periods WHERE tenant_id=? AND id=?')
+        .bind(tenantId, id)
+        .first<ManualPeriod>(),
+    ]);
+    return { activated: true, idempotent: false, request, period };
   }
   async review(requestId: string, input: unknown) {
     platform(this.actor);
@@ -289,6 +487,8 @@ export class ManualBillingService {
         .prepare('SELECT plan_id FROM subscriptions WHERE tenant_id=?')
         .bind(row.tenant_id)
         .first<{ plan_id: string }>();
+      if (existing?.plan_id === 'empresa' && row.plan_id !== 'empresa')
+        return reject(409, 'Esta empresa conserva sus condiciones históricas.');
       const currentActive = await effectiveManualSubscription(this.db, row.tenant_id, timestamp);
       if (!startsAt || !endsAt) {
         if (!row.billing_cycle || row.billing_cycle === 'legacy')
@@ -381,7 +581,7 @@ export class ManualBillingService {
     return { reviewed: true, activated: data.decision === 'approve' };
   }
   async suspend(periodId: string, input: unknown) {
-    platform(this.actor);
+    await this.verifiedOperator();
     const data = validate(manualSuspensionSchema, input);
     const period = await this.db
       .prepare('SELECT * FROM manual_subscription_periods WHERE id=?')
@@ -394,14 +594,57 @@ export class ManualBillingService {
       [
         this.db
           .prepare(
-            "UPDATE manual_subscription_periods SET status='suspended',suspension_note=?,suspended_by=?,suspended_at=? WHERE id=? RETURNING id",
+            "UPDATE manual_subscription_periods SET status='suspended',suspension_note=?,suspended_by=?,suspended_at=? WHERE id=? AND status='active' AND EXISTS(SELECT 1 FROM user WHERE id=? AND role='superadmin' AND email_verified=1) RETURNING id",
           )
-          .bind(data.note, this.actor.user.id, new Date().toISOString(), periodId),
+          .bind(
+            data.note,
+            this.actor.user.id,
+            new Date().toISOString(),
+            periodId,
+            this.actor.user.id,
+          ),
         recordAudit(this.db, this.actor, period.tenant_id, 'billing.suspended', periodId, {}, true),
       ],
       true,
     );
     return { suspended: true, historyPreserved: true };
+  }
+  async reactivate(periodId: string, input: unknown) {
+    await this.verifiedOperator();
+    const data = validate(manualSuspensionSchema, input);
+    const period = await this.db
+      .prepare('SELECT * FROM manual_subscription_periods WHERE id=?')
+      .bind(periodId)
+      .first<ManualPeriod>();
+    if (!period) return reject(404, 'Período no encontrado.');
+    if (Date.parse(period.ends_at) <= Date.now())
+      return reject(409, 'El período ya venció. Registra una renovación.');
+    if (period.status === 'active') return { activated: true, idempotent: true };
+    await atomic(
+      this.db,
+      [
+        this.db
+          .prepare(
+            `UPDATE manual_subscription_periods SET status='active'
+           WHERE id=? AND status='suspended' AND ends_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')
+             AND EXISTS(SELECT 1 FROM subscriptions s JOIN tenants t ON t.id=s.tenant_id AND t.active=1 WHERE s.tenant_id=manual_subscription_periods.tenant_id AND s.active=1 AND s.plan_id=manual_subscription_periods.plan_id)
+             AND EXISTS(SELECT 1 FROM user WHERE id=? AND role='superadmin' AND email_verified=1)
+           RETURNING id`,
+          )
+          .bind(periodId, this.actor.user.id),
+        recordAudit(
+          this.db,
+          this.actor,
+          period.tenant_id,
+          'billing.reactivated',
+          periodId,
+          { note: data.note },
+          true,
+        ),
+      ],
+      true,
+    );
+    return { activated: true, idempotent: false, historyPreserved: true };
   }
 }
 type C = Context<AppEnvironment>;
@@ -446,21 +689,36 @@ export function registerManualSubscriptions(app: Hono<AppEnvironment>, guards: G
     };
   app.get(
     '/api/billing',
-    route(false, async (s, c) => ({
-      ...(await s.overview()),
-      ...(production(c.env)
-        ? {
-            production: {
-              beta: c.env.PRODUCTION_RELEASE_MODE === 'beta',
-              commercial: c.env.PRODUCTION_RELEASE_MODE === 'commercial',
-              paymentsEnabled:
-                c.env.PRODUCTION_RELEASE_MODE === 'commercial' &&
-                c.env.PAID_SUBSCRIPTIONS_ENABLED === 'true',
-              pilot: await productionPilot(c.env, c.get('principal').tenant.id),
-            },
-          }
-        : {}),
-    })),
+    route(false, async (s, c) => {
+      const overview = await s.overview();
+      if (!production(c.env)) return overview;
+      const commercial = c.env.PRODUCTION_RELEASE_MODE === 'commercial';
+      const pilot = await productionPilot(c.env, c.get('principal').tenant.id);
+      const subscription: ManualSubscriptionState | undefined =
+        pilot?.trial_plan_id === 'pro' &&
+        overview.subscription?.status === 'historical' &&
+        c.get('principal').subscription?.plan === 'pro'
+          ? {
+              status: pilot.effective ? 'trial' : pilot.active ? 'expired' : 'suspended',
+              startsAt: pilot.starts_at,
+              endsAt: pilot.ends_at,
+              daysRemaining: Math.max(
+                0,
+                Math.ceil((Date.parse(pilot.ends_at) - Date.now()) / 86400000),
+              ),
+            }
+          : overview.subscription;
+      return {
+        ...overview,
+        subscription,
+        production: {
+          beta: c.env.PRODUCTION_RELEASE_MODE === 'beta',
+          commercial,
+          paymentsEnabled: commercial && c.env.PAID_SUBSCRIPTIONS_ENABLED === 'true',
+          pilot,
+        },
+      };
+    }),
   );
   app.post(
     '/api/billing/requests',
@@ -482,6 +740,16 @@ export function registerManualSubscriptions(app: Hono<AppEnvironment>, guards: G
     route(true, (s, c) => s.queue(Number(c.req.query('page') || 1))),
   );
   app.post(
+    '/api/admin/billing/tenants/:id/verified-payment',
+    route(true, async (s, c) =>
+      s.verifiedPayment(
+        c.req.param('id')!,
+        await guards.body(c, manualVerifiedPaymentSchema),
+        c.req.header('Idempotency-Key') || '',
+      ),
+    ),
+  );
+  app.post(
     '/api/admin/billing/requests/:id/review',
     route(true, async (s, c) =>
       s.review(c.req.param('id')!, await guards.body(c, manualReviewSchema)),
@@ -491,6 +759,12 @@ export function registerManualSubscriptions(app: Hono<AppEnvironment>, guards: G
     '/api/admin/billing/periods/:id/suspend',
     route(true, async (s, c) =>
       s.suspend(c.req.param('id')!, await guards.body(c, manualSuspensionSchema)),
+    ),
+  );
+  app.post(
+    '/api/admin/billing/periods/:id/reactivate',
+    route(true, async (s, c) =>
+      s.reactivate(c.req.param('id')!, await guards.body(c, manualSuspensionSchema)),
     ),
   );
 }

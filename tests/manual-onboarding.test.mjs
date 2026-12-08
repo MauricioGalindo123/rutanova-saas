@@ -252,7 +252,8 @@ test(
       }
       assert.equal(String(url), 'https://api.brevo.com/v3/smtp/email');
       const body = JSON.parse(options.body);
-      assert.deepEqual(body.to, [{ email: 'client.a@example.test' }]);
+      assert.equal(body.to.length, 1);
+      assert.ok(['client.a@example.test', 'public-shop@example.test'].includes(body.to[0].email));
       mail.push(body);
       return Response.json({ messageId: 'synthetic' }, { status: 201 });
     };
@@ -375,6 +376,43 @@ test(
       );
       assert.equal((await request('/api/me', undefined, cookie)).status, 200);
       assert.deepEqual(f.db.prepare('PRAGMA foreign_key_check').all(), []);
+      env.PRODUCTION_PUBLIC_REGISTRATION = 'true';
+      const publicEmail = 'public-shop@example.test';
+      const registeredPublic = await request('/api/register', {
+        ...input,
+        email: publicEmail,
+        businessName: 'Negocio público ficticio',
+      });
+      assert.equal(registeredPublic.status, 201, await registeredPublic.clone().text());
+      assert.deepEqual(mail.at(-1).to, [{ email: publicEmail }]);
+      const account = f.db
+        .prepare('SELECT id,email_verified FROM user WHERE email=?')
+        .get(publicEmail);
+      assert.equal(account.email_verified, 0);
+      assert.equal(
+        f.db
+          .prepare(
+            'SELECT s.plan_id FROM subscriptions s JOIN memberships m ON m.tenant_id=s.tenant_id WHERE m.user_id=?',
+          )
+          .get(account.id).plan_id,
+        'gratis',
+      );
+      assert.equal(
+        f.db.prepare('SELECT count(*) n FROM production_onboarding WHERE email=?').get(publicEmail)
+          .n,
+        0,
+      );
+      const verificationUrl = new URL(mail.at(-1).textContent.match(/https:\/\/\S+$/)[0]);
+      assert.equal(verificationUrl.origin, origin);
+      assert.ok(
+        [200, 302, 303].includes(
+          (await request(verificationUrl.pathname + verificationUrl.search)).status,
+        ),
+      );
+      assert.equal(
+        f.db.prepare('SELECT email_verified FROM user WHERE id=?').get(account.id).email_verified,
+        1,
+      );
     } finally {
       await Promise.allSettled(pending);
       globalThis.fetch = originalFetch;

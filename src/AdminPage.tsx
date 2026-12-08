@@ -8,6 +8,7 @@ import { api, json, type Carrier, type Agency, formatDate } from './lib/api';
 import { useAuth } from './context';
 import BillingCyclePicker from './BillingCyclePicker';
 import { type BillingCycle } from '../shared/plan-pricing';
+import { subscriptionPlanName } from './lib/subscription-display';
 interface PlatformTenant {
   id: string;
   name: string;
@@ -156,7 +157,7 @@ export default function AdminPage() {
       />
       {error && <Notice kind="error">{error}</Notice>}
       {message && <Notice kind="success">{message}</Notice>}
-      <ManualSubscriptionsAdminPanel />
+      <ManualSubscriptionsAdminPanel tenants={overview.data?.tenants ?? []} />
       {overview.loading ? (
         <Spinner />
       ) : overview.error ? (
@@ -234,7 +235,7 @@ export default function AdminPage() {
                                 )
                                 .map((p) => (
                                   <option value={p.id} key={p.id}>
-                                    {p.name}
+                                    {subscriptionPlanName(p.id, p.name)}
                                   </option>
                                 ))}
                             </select>
@@ -267,39 +268,41 @@ export default function AdminPage() {
               <>
                 <BillingCyclePicker value={billingCycle} onChange={setBillingCycle} />
                 <div className="plans-grid">
-                  {overview.data.plans.map((p) => (
-                    <article className="plan" key={p.id}>
-                      <h3>
-                        {p.name}
-                        {!p.commerciallyAvailable && ' · Histórico'}
-                      </h3>
-                      <div className="plan-price">
-                        <small>S/</small>
-                        {billingCycle === 'annual'
-                          ? p.annualPriceCents == null
-                            ? '—'
-                            : p.annualPriceCents / 100
-                          : p.price}
-                        <span>{billingCycle === 'annual' ? '/ año' : '/ mes'}</span>
-                      </div>
-                      <p>
-                        {p.monthlyLimit === null
-                          ? 'Pedidos ilimitados'
-                          : `${p.monthlyLimit} pedidos válidos al mes`}{' '}
-                        · {p.maxUsers} usuarios
-                      </p>
-                      <p className="muted">
-                        Capacidades: {p.features.join(', ') || 'Gestión básica'}
-                      </p>
-                      <button
-                        className="button secondary"
-                        disabled={isBeta}
-                        onClick={() => setModal(p)}
-                      >
-                        Configurar plan
-                      </button>
-                    </article>
-                  ))}
+                  {overview.data.plans
+                    .filter((plan) => plan.commerciallyAvailable)
+                    .map((p) => (
+                      <article className="plan" key={p.id}>
+                        <h3>
+                          {p.name}
+                          {!p.commerciallyAvailable && ' · Histórico'}
+                        </h3>
+                        <div className="plan-price">
+                          <small>S/</small>
+                          {billingCycle === 'annual'
+                            ? p.annualPriceCents == null
+                              ? '—'
+                              : p.annualPriceCents / 100
+                            : p.price}
+                          <span>{billingCycle === 'annual' ? '/ año' : '/ mes'}</span>
+                        </div>
+                        <p>
+                          {p.monthlyLimit === null
+                            ? 'Pedidos ilimitados'
+                            : `${p.monthlyLimit} pedidos válidos al mes`}{' '}
+                          · {p.maxUsers} usuarios
+                        </p>
+                        <p className="muted">
+                          Capacidades: {p.features.join(', ') || 'Gestión básica'}
+                        </p>
+                        <button
+                          className="button secondary"
+                          disabled={isBeta}
+                          onClick={() => setModal(p)}
+                        >
+                          Configurar plan
+                        </button>
+                      </article>
+                    ))}
                 </div>
               </>
             )}

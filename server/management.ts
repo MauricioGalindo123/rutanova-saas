@@ -23,6 +23,7 @@ import {
   superadmin,
 } from './lib';
 import type { AppContext } from './lib';
+import { commercialMode } from './production-policy.ts';
 import type { AppEnvironment } from './types';
 
 const permissionList = z
@@ -287,10 +288,13 @@ export function registerManagement(app: Hono<AppEnvironment>) {
 
   app.get('/api/admin/overview', async (c) => {
     await superadmin(c);
+    const subscriptionPlans = commercialMode(c.env)
+      ? 'commercial_subscription_plans'
+      : 'subscriptions';
     const tenants = await c.env.DB.prepare(
       `SELECT t.id,t.name,t.slug,t.active,t.created_at AS createdAt,s.plan_id AS plan,s.active AS subscriptionActive,CASE WHEN p.unlimited_shipments=1 THEN NULL ELSE p.monthly_limit END AS monthlyLimit,p.unlimited_shipments AS unlimitedShipments,
       COALESCE(u.used,0) AS used,(SELECT COUNT(*) FROM memberships m WHERE m.tenant_id=t.id AND m.active=1) AS userCount
-      FROM tenants t JOIN subscriptions s ON s.tenant_id=t.id JOIN plans p ON p.id=s.plan_id LEFT JOIN monthly_usage u ON u.tenant_id=t.id AND u.month=strftime('%Y-%m','now','-5 hours') ORDER BY t.created_at DESC LIMIT 1000`,
+      FROM tenants t JOIN ${subscriptionPlans} s ON s.tenant_id=t.id JOIN plans p ON p.id=s.plan_id LEFT JOIN monthly_usage u ON u.tenant_id=t.id AND u.month=strftime('%Y-%m','now','-5 hours') ORDER BY t.created_at DESC LIMIT 1000`,
     ).all();
     const plans = await c.env.DB.prepare(
       'SELECT id,name,CASE WHEN unlimited_shipments=1 THEN NULL ELSE monthly_limit END AS monthlyLimit,unlimited_shipments AS unlimitedShipments,commercially_available AS commerciallyAvailable,price,annual_price_cents AS annualPriceCents,max_users AS maxUsers,features FROM plans ORDER BY price',

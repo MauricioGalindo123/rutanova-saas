@@ -21,6 +21,11 @@ export const manualPaymentSchema = z
     amountCents: z.number().int().min(1).max(120000000),
   })
   .strict();
+export const manualVerifiedPaymentSchema = manualPaymentSchema.extend({
+  billingCycle: z.enum(['monthly', 'annual']),
+  note: z.string().trim().min(4).max(500),
+  confirmedExternally: z.literal(true),
+});
 const instant = z
   .string()
   .datetime({ offset: true })
@@ -115,4 +120,11 @@ export interface ManualBillingOverview {
   periods: ManualPeriod[];
   current: ManualPeriod | null;
   notice: ReturnType<typeof subscriptionNotice>;
+  subscription?: ManualSubscriptionState;
+}
+export interface ManualSubscriptionState {
+  status: 'free' | 'active' | 'suspended' | 'expired' | 'scheduled' | 'historical' | 'trial';
+  startsAt: string | null;
+  endsAt: string | null;
+  daysRemaining: number | null;
 }

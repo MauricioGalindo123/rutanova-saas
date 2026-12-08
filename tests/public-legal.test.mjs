@@ -35,7 +35,7 @@ function fixture(overrides = {}) {
   };
 }
 test('textos aprobados condicionan el proveedor al permiso efectivo y conservan restricciones de catálogo, documentos y WhatsApp', () => {
-  assert.equal(APPROVED_LEGAL_VERSION, '2026-12-07-pilot-v1');
+  assert.equal(APPROVED_LEGAL_VERSION, '2026-12-08-commercial-v3');
   for (const doc of APPROVED_LEGAL_DOCUMENTS) {
     assert.doesNotMatch(doc.markdown, /Proveedor de catálogo|BORRADOR PRIVADO/);
     assert.match(doc.markdown, /Excel \(\.xlsx\)/);
@@ -47,7 +47,7 @@ test('textos aprobados condicionan el proveedor al permiso efectivo y conservan 
     /no cobrará suscripciones durante la etapa beta gratuita/,
   );
   assert.match(APPROVED_LEGAL_DOCUMENTS[1].markdown, /no hay cobro ni renovación automáticos/);
-  assert.match(APPROVED_LEGAL_DOCUMENTS[1].markdown, /\| Pro \| S\/ 59 \| Pendiente/);
+  assert.match(APPROVED_LEGAL_DOCUMENTS[1].markdown, /\| Pro \| S\/ 59 \| S\/ 590 \|/);
   assert.match(APPROVED_LEGAL_DOCUMENTS[1].markdown, /sin.*|no.*guías oficiales/s);
 });
 
@@ -55,7 +55,7 @@ test('revisión aprobada de dos planes y preferencias no afirma verificaciones n
   const [privacy, terms, dpa] = APPROVED_LEGAL_DOCUMENTS.map((d) => d.markdown);
   assert.match(
     terms,
-    /\| Pro \| S\/ 59 \| Pendiente[^\n]+Sin límite comercial mensual \| Hasta 10 usuarios/,
+    /\| Pro \| S\/ 59 \| S\/ 590 \| Sin límite comercial mensual \| Hasta 10 usuarios/,
   );
   assert.doesNotMatch(terms, /\| Empresa \|/);
   assert.match(terms, /suscripciones, períodos y condiciones previamente contratados se conservan/);

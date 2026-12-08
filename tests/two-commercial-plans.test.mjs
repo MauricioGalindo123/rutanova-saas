@@ -120,7 +120,7 @@ test('oferta comercial sólo Gratis y Pro: 30 o ilimitado, precios aprobados y c
     PUBLIC_PLANS.map((p) => [p.price, p.annualPriceCents]),
     [
       [0, 0],
-      [59, null],
+      [59, 59000],
     ],
   );
   const free = PUBLIC_PLANS[0],
@@ -333,7 +333,7 @@ test('Empresa histórica conserva contrato, acceso y precio; no se ofrece ni adm
   }
 });
 
-test('0026 publica59 sin anual nueva y conserva íntegros snapshots, vigencias y Empresa históricos', async () => {
+test('la nueva oferta anual conserva snapshots, vigencias y Empresa históricos', async () => {
   const f = fixture();
   try {
     f.db.exec(
@@ -388,6 +388,24 @@ test('0026 publica59 sin anual nueva y conserva íntegros snapshots, vigencias y
       service.request({ planId: 'pro', billingCycle: 'annual' }, 'new-unapproved-annual-request'),
       { status: 422 },
     );
+    f.db.exec(
+      readFileSync(
+        new URL('../migrations-production/0028_pro_annual_offer.sql', import.meta.url),
+        'utf8',
+      ),
+    );
+    assert.deepEqual(snapshot(), before);
+    const freeBusiness = new ManualBillingService(f.d1, {
+      user: { id: 'owner-free', role: 'user' },
+      tenant: { id: 'free' },
+      membership: { role: 'admin' },
+    });
+    const annual = await freeBusiness.request(
+      { planId: 'pro', billingCycle: 'annual' },
+      'new-approved-annual-request',
+    );
+    assert.equal(annual.amount_cents, 59000);
+    assert.equal(annual.duration_months, 12);
     const monthly = await service.request(
       { planId: 'pro', billingCycle: 'monthly' },
       'new-approved-monthly-request',

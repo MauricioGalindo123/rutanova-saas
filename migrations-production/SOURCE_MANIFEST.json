@@ -218,6 +218,22 @@
       "productionSha256": "8343656450063a5586866fa20ed35a7bcc360a257f9f9b79c91412036b054af4",
       "byteIdentical": true,
       "difference": null
+    },
+    {
+      "source": "migrations/0028_pro_annual_offer.sql",
+      "production": "migrations-production/0028_pro_annual_offer.sql",
+      "sourceSha256": "ba831231ac7c2be6c62988087289f4530659c3ac48dd0fc1b15345fc267c0484",
+      "productionSha256": "ba831231ac7c2be6c62988087289f4530659c3ac48dd0fc1b15345fc267c0484",
+      "byteIdentical": true,
+      "difference": null
+    },
+    {
+      "source": "migrations/0029_commercial_entitlements.sql",
+      "production": "migrations-production/0029_commercial_entitlements.sql",
+      "sourceSha256": "31a52133315db218d47e30dd5bb497c41f6719bae70dbf5cff3d22ac8bdacd11",
+      "productionSha256": "31a52133315db218d47e30dd5bb497c41f6719bae70dbf5cff3d22ac8bdacd11",
+      "byteIdentical": true,
+      "difference": null
     }
   ],
   "hashFormat": "sha256-git-lf-v1"

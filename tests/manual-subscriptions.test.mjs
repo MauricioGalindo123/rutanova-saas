@@ -37,7 +37,9 @@ function fixture(commercial = true, historicalAnnualOffer = false) {
     ['collaborator', 'user'],
   ]) {
     sqlite
-      .prepare('INSERT INTO user(id,name,email,created_at,updated_at,role) VALUES (?,?,?,?,?,?)')
+      .prepare(
+        'INSERT INTO user(id,name,email,created_at,updated_at,role,email_verified) VALUES (?,?,?,?,?,?,1)',
+      )
       .run(id, id, `${id}@example.invalid`, 1, 1, role);
   }
   for (const id of ['a', 'b']) {

@@ -1,7 +1,7 @@
 import { LabelOutput } from './LabelOutput';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, Check, CreditCard, LockKeyhole, BarChart3 } from 'lucide-react';
+import { Download, LockKeyhole, BarChart3 } from 'lucide-react';
 import {
   Badge,
   Empty,
@@ -22,10 +22,8 @@ import {
   type Shipment,
   type Tenant,
 } from './lib/api';
-import { type CommercialPlan, planFeatures } from './lib/plans';
 import type { ShipmentList } from './ShipmentsPage';
-import BillingCyclePicker from './BillingCyclePicker';
-import { annualSavingCents, type BillingCycle } from '../shared/plan-pricing';
+import ManualSubscriptionsPage from './ManualSubscriptionsPage';
 export function PlanGate({ feature }: { feature: string }) {
   return (
     <div className="panel plan-gate">
@@ -424,85 +422,5 @@ export function StatisticsPage() {
   );
 }
 export function SubscriptionPage() {
-  const { session } = useAuth();
-  const s = session!.subscription;
-  const plans = useLoad<{ plans: CommercialPlan[] }>('/api/plans');
-  const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
-  return (
-    <>
-      <PageTitle
-        eyebrow="CRECE A TU RITMO"
-        title="Tu suscripción"
-        description="Capacidad para tu operación, con control desde el servidor."
-      />
-      {session!.membership.role === 'admin' && (
-        <Link to={'/app/pagos-manuales?cycle=' + billingCycle} className="button secondary">
-          Solicitar plan o reportar pago manual
-        </Link>
-      )}
-      <section className="panel subscription-current">
-        <div className="stat-icon orange">
-          <CreditCard size={26} />
-        </div>
-        <div>
-          <span>PLAN ACTUAL</span>
-          <h2>{s.name}</h2>
-          <p>
-            {s.monthlyLimit === null
-              ? `${s.used} pedidos registrados este mes · Pedidos ilimitados.`
-              : `${s.used} de ${s.monthlyLimit} pedidos válidos usados este mes. La cuota de Gratis se renueva mensualmente.`}
-          </p>
-          {s.monthlyLimit !== null && <progress value={s.used} max={s.monthlyLimit} />}
-        </div>
-        <span className="demo-tag">Activación manual</span>
-      </section>
-      {plans.error && <Notice kind="error">No se pudieron cargar los planes: {plans.error}</Notice>}
-      {plans.loading && <Spinner />}
-      <BillingCyclePicker value={billingCycle} onChange={setBillingCycle} />
-      <div className="plans-grid app-plans">
-        {plans.data?.plans.map((p) => (
-          <article className={'plan ' + (p.id === s.plan ? 'current-plan' : '')} key={p.id}>
-            <h3>{p.name}</h3>
-            <div className="plan-price">
-              <small>S/</small>
-              {billingCycle === 'annual'
-                ? p.annualPriceCents == null
-                  ? '—'
-                  : p.annualPriceCents / 100
-                : p.price}
-              <span>{billingCycle === 'annual' ? '/ año' : '/ mes'}</span>
-            </div>
-            {billingCycle === 'annual' && p.id !== 'gratis' && p.annualPriceCents != null && (
-              <p>Ahorro anual: S/ {annualSavingCents(p) / 100} frente a 12 mensualidades.</p>
-            )}
-            <ul>
-              {planFeatures(p).map((f) => (
-                <li key={f}>
-                  <Check size={16} />
-                  {f}
-                </li>
-              ))}
-            </ul>
-            <strong className="plan-state">
-              {p.id === s.plan ? 'Tu plan actual' : 'Habilitación por RutaNova'}
-            </strong>
-            {session!.membership.role === 'admin' && p.id !== 'gratis' && (
-              <Link
-                className="button secondary"
-                to={'/app/pagos-manuales?plan=' + p.id + '&cycle=' + billingCycle}
-              >
-                Consultar {p.name} {billingCycle === 'annual' ? 'anual' : 'mensual'}
-              </Link>
-            )}
-          </article>
-        ))}
-      </div>
-      <Notice>
-        Contratación por WhatsApp y pago manual por Yape, Plin o transferencia según las
-        instrucciones del operador. La activación requiere verificación externa del ingreso y
-        aprobación del superadministrador; no hay cobros automáticos. Durante la beta gratuita no se
-        reciben pagos.
-      </Notice>
-    </>
-  );
+  return <ManualSubscriptionsPage />;
 }

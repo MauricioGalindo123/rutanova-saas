@@ -139,7 +139,7 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
           {publicMode && !accessEnabled && (
             <small role="status">
               {loginEnabled
-                ? 'Registro por invitación para clientes piloto. Si ya tienes cuenta, inicia sesión.'
+                ? 'Si ya tienes cuenta, inicia sesión.'
                 : 'El registro y el acceso se habilitarán al abrir la aplicación.'}
             </small>
           )}
@@ -363,7 +363,10 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
                 <span>{billingCycle === 'annual' ? '/ año' : '/ mes'}</span>
               </div>
               {billingCycle === 'annual' && p.id !== 'gratis' && p.annualPriceCents != null && (
-                <p>Ahorra S/ {annualSavingCents(p) / 100} al año frente a 12 mensualidades.</p>
+                <p>
+                  <strong>2 meses gratis.</strong> Ahorra S/ {annualSavingCents(p) / 100} con un
+                  pago único por 12 meses.
+                </p>
               )}
               {p.id === 'gratis' ? (
                 <AccessLink
@@ -383,7 +386,7 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
                   href={
                     'https://wa.me/51924868826?text=' +
                     encodeURIComponent(
-                      `Hola, quiero consultar el plan ${p.name} ${billingCycle === 'annual' ? 'anual' : 'mensual'} de RutaNova. Solicito las condiciones e instrucciones antes de pagar.`,
+                      `Hola, quiero solicitar el plan ${p.name} ${billingCycle === 'annual' ? 'anual' : 'mensual'} de RutaNova por S/ ${billingCycle === 'annual' ? (p.annualPriceCents ?? p.price * 100) / 100 : p.price}. Quisiera coordinar el pago y la activación.`,
                     )
                   }
                 >

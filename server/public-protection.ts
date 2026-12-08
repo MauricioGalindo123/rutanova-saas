@@ -113,21 +113,25 @@ export async function verifySubmission(
   return ticket.nonce;
 }
 export async function protectPublicQuota(c: AppContext, tenantId: string) {
+  const commercial = commercialMode(c.env);
+  const subscriptionPlans = commercial ? 'commercial_subscription_plans' : 'subscriptions';
+  const subscription = await c.env.DB.prepare(
+    `SELECT plan_id AS id,active FROM ${subscriptionPlans} WHERE tenant_id=?`,
+  )
+    .bind(tenantId)
+    .first<{ id: string; active: number }>();
+  if (!subscription) fail(404, 'El formulario no está disponible.');
   if (
-    (await effectiveManualSubscription(c.env.DB, tenantId)) === false ||
-    (commercialMode(c.env) && (await commercialPilotEffective(c.env.DB, tenantId)) === false)
+    !subscription.active ||
+    (!(commercial && subscription.id === 'gratis') &&
+      (await effectiveManualSubscription(c.env.DB, tenantId)) === false) ||
+    (commercial && (await commercialPilotEffective(c.env.DB, tenantId)) === false)
   )
     fail(
       402,
       'El negocio debe renovar o reactivar su suscripción para recibir nuevas solicitudes.',
       'SUBSCRIPTION_INACTIVE',
     );
-  const subscription = await c.env.DB.prepare(
-    'SELECT p.id,p.monthly_limit AS monthlyLimit FROM subscriptions s JOIN plans p ON p.id=s.plan_id WHERE s.tenant_id=?',
-  )
-    .bind(tenantId)
-    .first<{ id: string; monthlyLimit: number }>();
-  if (!subscription) fail(404, 'El formulario no está disponible.');
   const minute = subscription.id === 'gratis' ? 3 : subscription.id === 'pro' ? 6 : 15;
   const hour = subscription.id === 'gratis' ? 6 : subscription.id === 'pro' ? 20 : 60;
   try {

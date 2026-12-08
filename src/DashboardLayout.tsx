@@ -24,6 +24,7 @@ import {
 import { useAuth } from './context';
 import { Logo, Spinner, Notice } from './components';
 import { api, json } from './lib/api';
+import { subscriptionPlanName } from './lib/subscription-display';
 const items = [
   { path: '', label: 'Inicio', icon: LayoutDashboard },
   { path: 'envios', label: 'Envíos', icon: Package },
@@ -33,7 +34,7 @@ const items = [
   { path: 'exportaciones', label: 'Exportaciones', icon: Download },
   { path: 'estadisticas', label: 'Estadísticas', icon: BarChart3 },
   { path: 'usuarios', label: 'Usuarios', icon: Users },
-  { path: 'suscripcion', label: 'Suscripción', icon: CreditCard },
+  { path: 'suscripcion', label: 'Mi plan', icon: CreditCard },
   { path: 'configuracion', label: 'Configuración', icon: Settings },
   { path: 'privacidad', label: 'Privacidad', icon: ShieldCheck },
 ];
@@ -128,7 +129,7 @@ export default function DashboardLayout() {
         <div className="sidebar-bottom">
           <div className="plan-meter">
             <div>
-              <span>Plan {subscription.name}</span>
+              <span>Plan {subscriptionPlanName(subscription.plan, subscription.name)}</span>
               <strong>
                 {subscription.monthlyLimit === null
                   ? `${subscription.used} pedidos este mes · sin límite mensual`
