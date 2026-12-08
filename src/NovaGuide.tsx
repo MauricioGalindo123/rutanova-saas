@@ -166,6 +166,8 @@ function visibleTarget(name: string) {
   if (!el) return null;
   const rect = el.getBoundingClientRect();
   if (rect.width === 0 || rect.height === 0) return null;
+  // Fuera de pantalla (por ejemplo, el menú lateral cerrado en celular).
+  if (rect.right <= 0 || rect.left >= window.innerWidth) return null;
   const style = getComputedStyle(el);
   if (style.visibility === 'hidden' || el.closest('[inert]')) return null;
   return el;

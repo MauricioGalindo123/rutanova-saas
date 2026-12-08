@@ -127,10 +127,8 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
             <span /> EL SIGUIENTE PASO DE TU NEGOCIO <ArrowUpRight size={13} />
           </div>
           <h1>
-            Menos desorden.
-            <br />
-            Más envíos.
-            <br />
+            Menos desorden. <br />
+            Más envíos. <br />
             <span>Todo en movimiento.</span>
           </h1>
           <p>
@@ -170,8 +168,7 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
               <Route size={24} />
             </span>
             <div>
-              De tu negocio a todo el Perú.
-              <br />
+              De tu negocio a todo el Perú. <br />
               <strong>Con orden, desde el primer pedido.</strong>
             </div>
           </div>
@@ -194,8 +191,7 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
       <section className="carriers-strip">
         <div className="wrap">
           <span>
-            PENSADO PARA TUS
-            <br />
+            PENSADO PARA TUS <br />
             <strong>despachos de cada día</strong>
           </span>
           <div>
@@ -209,8 +205,7 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
             <small>Selección de agencias</small>
           </div>
           <p>
-            Elige transportista y agencia.
-            <br />
+            Elige transportista y agencia. <br />
             Sin integración directa ni guías oficiales.
           </p>
         </div>
@@ -316,14 +311,12 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
           <div>
             <span className="eyebrow orange-text">SIMPLE DESDE EL PRIMER DÍA</span>
             <h2>
-              De un enlace a un envío.
-              <br />
+              De un enlace a un envío. <br />
               Así de claro.
             </h2>
           </div>
           <p>
-            Menos mensajes sueltos, menos datos repetidos.
-            <br />
+            Menos mensajes sueltos, menos datos repetidos. <br />
             Un proceso que tu equipo y tus clientes entienden.
           </p>
         </div>
@@ -335,8 +328,7 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
             <div>
               <span className="eyebrow orange-text">UN ESPACIO PARA AVANZAR</span>
               <h2>
-                Tu operación merece
-                <br />
+                Tu operación merece <br />
                 estar en orden.
               </h2>
             </div>
@@ -502,13 +494,11 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
         <div data-reveal="left">
           <span className="eyebrow orange-text">RESOLVAMOS TUS DUDAS</span>
           <h2>
-            Claro desde
-            <br />
+            Claro desde <br />
             el comienzo.
           </h2>
           <p>
-            Más orden para tu negocio,
-            <br />
+            Más orden para tu negocio, <br />
             sin complicar tus envíos.
           </p>
         </div>
@@ -549,8 +539,7 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
         <div>
           <span className="eyebrow">EL PRÓXIMO PASO EMPIEZA AQUÍ</span>
           <h2>
-            Tu negocio no se detiene.
-            <br />
+            Tu negocio no se detiene. <br />
             Tus envíos tampoco.
           </h2>
           <p>{brand.slogan}</p>

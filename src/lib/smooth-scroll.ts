@@ -19,7 +19,13 @@ export function useSmoothScroll() {
       root.style.setProperty('--rn-scroll', String(Math.min(1, y / max)));
       setScrolled(y > 24);
       if (reduced) return;
+      // En celular el mapa del hero queda pegado al texto: sin parallax.
+      const narrow = window.innerWidth < 900;
       for (const el of parallax) {
+        if (narrow) {
+          el.style.transform = '';
+          continue;
+        }
         const factor = Number(el.dataset.parallax) || 0.1;
         el.style.transform = `translate3d(0, ${(y * factor).toFixed(1)}px, 0)`;
       }
