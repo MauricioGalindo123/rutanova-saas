@@ -1183,12 +1183,19 @@ html {
 }
 .landing .marketing-nav.is-scrolled {
   height: 70px;
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+/* Fondo de vidrio a todo el ancho sin recortar el menú desplegable del celular */
+.landing .marketing-nav.is-scrolled::before {
+  content: '';
+  position: absolute;
+  inset: 0 -100vmax;
+  z-index: -1;
   background: rgba(13, 18, 30, 0.78);
   backdrop-filter: blur(14px) saturate(1.4);
   -webkit-backdrop-filter: blur(14px) saturate(1.4);
-  box-shadow: 0 0 0 100vmax rgba(13, 18, 30, 0.78);
-  clip-path: inset(0 -100vmax -1px);
-  border-bottom-color: rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  pointer-events: none;
 }
 
 /* ---------- Hero: aurora y avisos en vivo ---------- */
@@ -2436,29 +2443,29 @@ html {
   }
   .rn-live-toast {
     min-width: 0;
-    max-width: 230px;
-    gap: 8px;
-    padding: 7px 12px 7px 7px;
-    border-radius: 12px;
+    max-width: 200px;
+    gap: 7px;
+    padding: 4px 11px 4px 4px;
+    border-radius: 999px;
+    box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.7);
   }
   .rn-live-toast strong {
-    font-size: 12px;
+    font-size: 11px;
+    white-space: nowrap;
   }
-  .rn-live-toast small {
-    font-size: 10.5px;
-  }
+  .rn-live-toast small,
   .rn-live-toast em,
   .rn-live-dots {
     display: none;
   }
   .rn-live-icon {
-    width: 28px;
-    height: 28px;
-    border-radius: 9px;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
   }
   .rn-live-icon svg {
-    width: 15px;
-    height: 15px;
+    width: 12px;
+    height: 12px;
   }
   .hero .hero-visual.hero-visual-map {
     margin-top: 14px;
