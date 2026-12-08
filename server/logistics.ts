@@ -17,9 +17,6 @@ import {
 export const logisticsCarriers = ['shalom', 'marvisur', 'olva'] as const;
 export type LogisticsCarrier = (typeof logisticsCarriers)[number];
 export const TRACKING_PERU_ORIGIN = 'https://api.tracking-peru.com';
-// A provider listing or active flag does not establish destination pickup capability.
-export const trackingPickupVisibility =
-  "(a.external_provider IS NULL OR a.external_provider NOT IN ('tracking-peru','tracking-peru-direct') OR json_type(a.services,'$.pickup')='true')";
 export class LogisticsError extends Error {
   code: string;
   retryAfterSeconds: number;
@@ -47,8 +44,8 @@ const agencySchema = z.object({
       lng: z.number().min(-180).max(180).nullish(),
     })
     .nullish(),
-  services: z.record(z.string(), z.boolean()).nullish(),
-  active: z.boolean().optional(),
+  services: z.record(z.string(), z.boolean().nullable()).nullish(),
+  active: z.boolean().nullish(),
   synced_at: z.iso.datetime({ offset: true }).nullish(),
   extra: z.object({ ciudad: text(200).nullish(), lugar_over: text(200).nullish() }).nullish(),
 });
@@ -86,7 +83,7 @@ export interface NormalizedAgency {
   locality: string;
   latitude: number | null;
   longitude: number | null;
-  services: Record<string, boolean>;
+  services: Record<string, boolean | null>;
   active: boolean;
   upstreamSyncedAt: string | null;
 }
@@ -125,7 +122,7 @@ export async function normalizeAgency(
     latitude: a.geo?.lat ?? null,
     longitude: a.geo?.lng ?? null,
     services: a.services || {},
-    active: a.active !== false,
+    active: carrier === 'shalom' ? a.active === true : a.active !== false,
     upstreamSyncedAt: a.synced_at || null,
   };
 }

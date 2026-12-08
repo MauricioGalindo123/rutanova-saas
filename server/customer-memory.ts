@@ -2,7 +2,7 @@ import type { Hono } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { csvPublicVisibility } from './csv-catalog.ts';
-import { trackingPickupVisibility } from './logistics.ts';
+import { trackingPickupStatus, trackingPickupVisibility } from './catalog.ts';
 import { isCarrierEnabled } from './carrier-policy.ts';
 import { agencyCarrierIds, isAgencyCarrier, type AgencyCarrierId } from '../shared/carriers';
 import { authorize, body, fail, hash, id, rateLimit, tenantFulfillment } from './lib';
@@ -113,9 +113,10 @@ async function availableAgency(
   if (!isCarrierEnabled(c.env, carrier) || !JSON.parse(tenant.enabled_carriers).includes(carrier))
     return null;
   const visibility = csvPublicVisibility(c.env, tenant.id);
-  const query = `SELECT a.id,a.carrier_id AS carrierId,a.name,a.department,a.province,a.district,a.address,COALESCE(a.locality,'') AS locality,a.active,a.is_demo AS isDemo,a.source,a.updated_at AS updatedAt,a.catalog_verification AS verificationStatus,a.operational_status AS operationalStatus FROM agencies a JOIN carriers c ON c.id=a.carrier_id WHERE a.id=? AND a.carrier_id=? AND a.active=1 AND c.active=1 AND ${visibility.sql} AND ${trackingPickupVisibility} AND (a.external_provider IS NULL OR a.external_provider<>'tracking-peru-direct')${c.env.ENVIRONMENT === 'production' ? ' AND a.is_demo=0' : ''}`;
+  const pickup = trackingPickupVisibility(c.env, tenant.id);
+  const query = `SELECT a.id,a.carrier_id AS carrierId,a.name,a.department,a.province,a.district,a.address,COALESCE(a.locality,'') AS locality,a.active,a.is_demo AS isDemo,a.source,a.updated_at AS updatedAt,a.catalog_verification AS verificationStatus,a.operational_status AS operationalStatus,${trackingPickupStatus} FROM agencies a JOIN carriers c ON c.id=a.carrier_id WHERE a.id=? AND a.carrier_id=? AND a.active=1 AND c.active=1 AND ${visibility.sql} AND ${pickup.sql} AND (a.external_provider IS NULL OR a.external_provider<>'tracking-peru-direct')${c.env.ENVIRONMENT === 'production' ? ' AND a.is_demo=0' : ''}`;
   const row = await c.env.DB.prepare(query)
-    .bind(agencyId, carrier, ...visibility.values)
+    .bind(agencyId, carrier, ...visibility.values, ...pickup.values)
     .first<CustomerMemoryAgency>();
   return row ? { ...row, active: Boolean(row.active), isDemo: Boolean(row.isDemo) } : null;
 }

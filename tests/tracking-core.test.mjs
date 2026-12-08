@@ -461,9 +461,16 @@ test('webhook dedup/association/order/terminal guards are atomic and persist onl
 test('local disable never calls undocumented cancellation nor frees remote slots; expiry releases capacity', async (t) => {
   const f = fixture();
   t.after(() => f.db.close());
+  live(f.env);
+  f.env.ENVIRONMENT = 'production';
   await guide(f);
   reserveSub(f, f.db.prepare('SELECT * FROM shipment_tracking').get());
-  const disabled = await disableAutomaticTracking(f.env, f.p, 'one');
+  let calls = 0;
+  const disabled = await disableAutomaticTracking(f.env, f.p, 'one', at, async () => {
+    calls++;
+    return new Response(null, { status: 204 });
+  });
+  assert.equal(calls, 0);
   assert.equal(disabled.tracking.automatic.state, 'disabled_pending');
   assert.equal(disabled.tracking.automatic.reservedSlot, true);
   await expectCode(
@@ -471,6 +478,9 @@ test('local disable never calls undocumented cancellation nor frees remote slots
       saveTrackingGuide(f.env, f.p, 'one', { carrierId: 'marvisur', trackingNumber: 'CHANGE' }, at),
     'TRACKING_RECONCILIATION_REQUIRED',
   );
+  const status = disabled.tracking.status;
+  await apply(f, event({ id: 'update-after-disabled' }));
+  assert.equal((await getShipmentTracking(f.env, f.p, 'one')).tracking.status, status);
   await apply(f, event({ id: 'expired', event: 'tracking.expired' }));
   assert.equal(
     f.db.prepare('SELECT reserved_slot FROM tracking_subscriptions').get().reserved_slot,

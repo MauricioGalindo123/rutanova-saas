@@ -21,8 +21,18 @@ export default function SettingsPage() {
   const [file, setFile] = useState<File | null>(null);
   const [logoVersion, setLogoVersion] = useState(0);
   const catalog = useLoad<{
-    carriers: (Carrier & { selectable?: boolean; unavailableReason?: string })[];
+    carriers: (Carrier & {
+      selectable?: boolean;
+      unavailableReason?: string;
+      allowsUnknownPickup?: boolean;
+    })[];
   }>('/api/catalog/carriers?scope=configuration');
+  const unknownPickupCarriers = (catalog.data?.carriers || []).filter(
+    (carrier) =>
+      (carrier.id === 'shalom' || carrier.id === 'olva') &&
+      (carrier.allowsUnknownPickup === true ||
+        fulfillment.agencyPickupUnknown?.[carrier.id] === true),
+  );
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -181,6 +191,44 @@ export default function SettingsPage() {
               </div>
               {catalog.error && <Notice kind="error">{catalog.error}</Notice>}
             </fieldset>
+            {unknownPickupCarriers.length > 0 && (
+              <fieldset className="v2-settings-section">
+                <legend>Agencias con recojo por confirmar</legend>
+                <p className="muted">
+                  La información desconocida no confirma ni prohíbe el recojo. Activa esta opción
+                  sólo si tu negocio confirmará la disponibilidad con la agencia antes de coordinar
+                  el envío.
+                </p>
+                {unknownPickupCarriers.map((carrier) => (
+                  <label className="check-label" style={{ minHeight: 44 }} key={carrier.id}>
+                    <input
+                      type="checkbox"
+                      checked={
+                        fulfillment.agencyPickupUnknown?.[carrier.id as 'shalom' | 'olva'] === true
+                      }
+                      onChange={(event) =>
+                        setFulfillment({
+                          ...fulfillment,
+                          agencyPickupUnknown: {
+                            shalom: fulfillment.agencyPickupUnknown?.shalom === true,
+                            olva: fulfillment.agencyPickupUnknown?.olva === true,
+                            [carrier.id]: event.target.checked,
+                          },
+                        })
+                      }
+                    />
+                    <span>
+                      Permitir agencias de {carrier.id === 'olva' ? 'Olva Courier' : 'Shalom'} con
+                      recojo por confirmar
+                    </span>
+                  </label>
+                ))}
+                <small>
+                  El formulario mostrará el aviso de recojo pendiente de confirmación. Guarda la
+                  configuración para aplicar esta preferencia únicamente a tu negocio.
+                </small>
+              </fieldset>
+            )}
             <FulfillmentSettingsEditor
               value={fulfillment}
               onChange={setFulfillment}

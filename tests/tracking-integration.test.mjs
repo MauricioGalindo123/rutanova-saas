@@ -7,6 +7,8 @@ import { fixture } from './tracking-fixture.mjs';
 import { saveTrackingGuide, issueTrackingLink } from '../server/tracking-service.ts';
 import { APPROVED_LEGAL_VERSION } from '../shared/approved-legal.ts';
 import { productionFetch } from '../server/production-gate.ts';
+import { digestTracking } from '../server/tracking-domain.ts';
+import { createHmac } from 'node:crypto';
 
 mkdirSync(new URL('../.test-state/', import.meta.url), { recursive: true });
 const outfile = new URL('../.test-state/tracking-integration-entry.mjs', import.meta.url);
@@ -178,6 +180,203 @@ test('production asset allowlist serves only token tracking route with noindex, 
       assert.equal(response.status, path === '/seguimiento/' + 'a'.repeat(64) ? 200 : 404);
       if (response.status === 200) assert.match(response.headers.get('x-robots-tag'), /noindex/);
     }
+  } finally {
+    f.db.close();
+  }
+});
+
+test('initial nested ping passes production and CSRF gates once atomically, writing only a metadata receipt', async () => {
+  const f = fixture(),
+    originalFetch = globalThis.fetch;
+  let external = 0;
+  globalThis.fetch = async () => {
+    external++;
+    throw Error('EXTERNAL_REQUEST_FORBIDDEN');
+  };
+  try {
+    f.db.exec(
+      "CREATE TABLE production_meta(id INTEGER PRIMARY KEY,purpose TEXT); INSERT INTO production_meta VALUES(1,'rutanova-production-v1')",
+    );
+    const token = 'a'.repeat(64),
+      tokenHash = await digestTracking(token);
+    const env = {
+      ...runtime(f.env),
+      TRACKING_AUTOMATIC_ENABLED: 'false',
+      TRACKING_WEBHOOKS_ENABLED: 'false',
+      TRACKING_WEBHOOK_BOOTSTRAP_SHA256: tokenHash,
+      TRACKING_WEBHOOK_BOOTSTRAP_EXPIRES_AT: new Date(Date.now() + 120000).toISOString(),
+    };
+    const body = JSON.stringify({
+      event: 'webhook.ping',
+      data: { challenge: 'INITIAL-SYNTHETIC-CHALLENGE' },
+    });
+    const send = () =>
+      productionFetch(
+        new Request(
+          'https://app.rutanova.org.pe/api/integrations/tracking-peru/webhook?registration=' +
+            token,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Origin: 'https://external-provider.example.test',
+              'Sec-Fetch-Site': 'cross-site',
+              'X-Webhook-Event': 'webhook.ping',
+            },
+            body,
+          },
+        ),
+        env,
+        context,
+        (request, bindings, ctx) => app.fetch(request, bindings, ctx),
+      );
+    const before = f.db.prepare('SELECT total_changes() AS n').get().n;
+    const responses = await Promise.all([send(), send()]);
+    assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
+    assert.equal(
+      await responses.find((r) => r.status === 200).text(),
+      'INITIAL-SYNTHETIC-CHALLENGE',
+    );
+    assert.equal(
+      (await responses.find((r) => r.status === 409).json()).error,
+      'WEBHOOK_BOOTSTRAP_USED',
+    );
+    assert.equal(f.db.prepare('SELECT total_changes() AS n').get().n - before, 1);
+    const receipt = f.db.prepare('SELECT * FROM tracking_webhook_events').get();
+    assert.equal(receipt.event_id, 'bootstrap:' + tokenHash);
+    assert.equal(receipt.event_type, 'webhook.ping.bootstrap');
+    assert.equal(receipt.payload_hash, await digestTracking(new TextEncoder().encode(body)));
+    assert.equal(receipt.processing_key, 'bootstrap-consumed');
+    assert.equal(JSON.stringify(receipt).includes(token), false);
+    assert.equal(JSON.stringify(receipt).includes('INITIAL-SYNTHETIC-CHALLENGE'), false);
+    assert.equal(external, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    f.db.close();
+  }
+});
+
+test('bootstrap rejects bad nonce, expired or overlong window, unsigned non-ping and existing normal operation without writes', async () => {
+  const f = fixture();
+  try {
+    const token = 'a'.repeat(64);
+    const base = {
+      ...runtime(f.env),
+      TRACKING_AUTOMATIC_ENABLED: 'false',
+      TRACKING_WEBHOOKS_ENABLED: 'false',
+      TRACKING_WEBHOOK_BOOTSTRAP_SHA256: await digestTracking(token),
+      TRACKING_WEBHOOK_BOOTSTRAP_EXPIRES_AT: new Date(Date.now() + 120000).toISOString(),
+    };
+    const nested = { event: 'webhook.ping', data: { challenge: 'SYNTHETIC-CHALLENGE' } };
+    const cases = [
+      { env: base, token: 'b'.repeat(64), status: 401, error: 'WEBHOOK_BOOTSTRAP_UNAUTHORIZED' },
+      {
+        env: {
+          ...base,
+          TRACKING_WEBHOOK_BOOTSTRAP_EXPIRES_AT: new Date(Date.now() - 1000).toISOString(),
+        },
+        status: 503,
+      },
+      {
+        env: {
+          ...base,
+          TRACKING_WEBHOOK_BOOTSTRAP_EXPIRES_AT: new Date(Date.now() + 600000).toISOString(),
+        },
+        status: 503,
+      },
+      { env: { ...base, TRACKING_AUTOMATIC_ENABLED: 'true' }, status: 503 },
+      { env: { ...base, TRACKING_WEBHOOKS_ENABLED: 'true' }, status: 503 },
+      { env: { ...base, TRACKING_WEBHOOK_SECRET: 'ALREADY-INSTALLED-SECRET' }, status: 503 },
+      {
+        env: base,
+        event: 'tracking.updated',
+        status: 422,
+        error: 'WEBHOOK_BOOTSTRAP_PING_REQUIRED',
+      },
+      {
+        env: base,
+        body: { event: 'tracking.updated', data: nested.data },
+        status: 422,
+        error: 'WEBHOOK_BOOTSTRAP_PING_REQUIRED',
+      },
+      {
+        env: base,
+        body: { challenge: 'ROOT-ONLY-UNSIGNED' },
+        status: 422,
+        error: 'WEBHOOK_BOOTSTRAP_PING_REQUIRED',
+      },
+      {
+        env: {
+          ...base,
+          TRACKING_WEBHOOK_SECRET: 'ALREADY-INSTALLED-SECRET',
+          TRACKING_WEBHOOKS_ENABLED: 'true',
+        },
+        status: 401,
+        error: 'WEBHOOK_UNAUTHORIZED',
+      },
+    ];
+    const before = f.db.prepare('SELECT total_changes() AS n').get().n;
+    for (const item of cases) {
+      const response = await app.fetch(
+        new Request(
+          'https://app.rutanova.org.pe/api/integrations/tracking-peru/webhook?registration=' +
+            (item.token || token),
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Webhook-Event': item.event || 'webhook.ping',
+            },
+            body: JSON.stringify(item.body || nested),
+          },
+        ),
+        item.env,
+        context,
+      );
+      assert.equal(response.status, item.status, await response.clone().text());
+      if (item.error) assert.equal((await response.json()).error, item.error);
+    }
+    assert.equal(f.db.prepare('SELECT total_changes() AS n').get().n, before);
+  } finally {
+    f.db.close();
+  }
+});
+
+test('installed secret accepts canonical nested signed ping and always rejects unsigned ping', async () => {
+  const f = fixture();
+  try {
+    const env = {
+      ...runtime(f.env),
+      TRACKING_WEBHOOKS_ENABLED: 'true',
+      TRACKING_WEBHOOK_SECRET: 'INSTALLED-SYNTHETIC-SECRET',
+    };
+    const body = JSON.stringify({
+        event: 'webhook.ping',
+        data: { challenge: 'NESTED-SIGNED-CHALLENGE' },
+      }),
+      stamp = String(Math.floor(Date.now() / 1000));
+    const signature = createHmac('sha256', env.TRACKING_WEBHOOK_SECRET)
+      .update(stamp + '.' + body)
+      .digest('hex');
+    for (const signed of [true, false]) {
+      const response = await app.fetch(
+        new Request('https://app.rutanova.org.pe/api/integrations/tracking-peru/webhook', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Webhook-Event': 'webhook.ping',
+            'X-Webhook-Event-Id': 'signed-nested-ping',
+            ...(signed ? { 'X-Webhook-Signature': `t=${stamp},v1=${signature}` } : {}),
+          },
+          body,
+        }),
+        env,
+        context,
+      );
+      assert.equal(response.status, signed ? 200 : 401);
+      if (signed) assert.equal(await response.text(), 'NESTED-SIGNED-CHALLENGE');
+    }
+    assert.equal(f.db.prepare('SELECT count(*) AS n FROM tracking_webhook_events').get().n, 0);
   } finally {
     f.db.close();
   }

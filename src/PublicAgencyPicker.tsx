@@ -10,9 +10,31 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import type { Agency } from './lib/api';
+import type { AgencyPickupStatus } from '../shared/fulfillment';
 import './public-agency-picker.css';
 
 type GeographyField = 'department' | 'province' | 'district';
+const pickupLabels: Record<AgencyPickupStatus, string> = {
+  confirmed: 'Recojo confirmado',
+  unavailable: 'Recojo no permitido',
+  unknown: 'Recojo por confirmar',
+};
+function agencyPickupStatus(agency: Agency): AgencyPickupStatus | null {
+  if (agency.pickupStatus) return agency.pickupStatus;
+  if (agency.externalProvider !== 'tracking-peru') return null;
+  return agency.services?.pickup === true
+    ? 'confirmed'
+    : agency.services?.pickup === false
+      ? 'unavailable'
+      : 'unknown';
+}
+function PickupBadge({ status }: { status: AgencyPickupStatus | null }) {
+  return status ? (
+    <small className="rn-agency-pickup-badge" data-pickup-status={status}>
+      {pickupLabels[status]}
+    </small>
+  ) : null;
+}
 export interface PublicAgencyPickerProps {
   agencies: Agency[];
   selectedAgency: Agency | null;
@@ -106,6 +128,7 @@ export default function PublicAgencyPicker({
   const listId = id + '-options';
   const hintId = id + '-hint';
   const errorId = id + '-error';
+  const pickupWarningId = id + '-pickup-warning';
   const [open, setOpen] = useState(false);
   const [activeOption, setActiveOption] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -118,6 +141,7 @@ export default function PublicAgencyPicker({
   const canGoForward = page * Math.max(1, pageSize) < total;
   const source = sourceLink(selectedAgency?.sourceUrl);
   const updated = updateLabel(lastSyncedAt);
+  const selectedPickupStatus = selectedAgency ? agencyPickupStatus(selectedAgency) : null;
 
   useEffect(() => setActiveOption(-1), [search, page, loading]);
   useEffect(() => {
@@ -197,6 +221,7 @@ export default function PublicAgencyPicker({
           </span>
           <div className="rn-agency-selected-info">
             <strong>{selectedAgency.name}</strong>
+            <PickupBadge status={selectedPickupStatus} />
             {locationLabel(selectedAgency) && <span>{locationLabel(selectedAgency)}</span>}
             {selectedAgency.address && <p>{selectedAgency.address}</p>}
             {(selectedAgency.verificationStatus === 'pendiente' ||
@@ -214,6 +239,7 @@ export default function PublicAgencyPicker({
             ref={changeRef}
             onClick={clearSelection}
             disabled={disabled}
+            aria-describedby={selectedPickupStatus === 'unknown' ? pickupWarningId : undefined}
           >
             Cambiar agencia
           </button>
@@ -304,6 +330,7 @@ export default function PublicAgencyPicker({
                         <MapPin size={17} aria-hidden="true" />
                         <div>
                           <strong>{agency.name}</strong>
+                          <PickupBadge status={agencyPickupStatus(agency)} />
                           {locationLabel(agency) && <span>{locationLabel(agency)}</span>}
                           {agency.address && <p>{agency.address}</p>}
                           {distanceLabel(agency) && <small>{distanceLabel(agency)}</small>}
@@ -347,6 +374,12 @@ export default function PublicAgencyPicker({
       {fieldError && (
         <p id={errorId} className="rn-agency-field-error" role="alert">
           {fieldError}
+        </p>
+      )}
+      {selectedPickupStatus === 'unknown' && (
+        <p className="rn-agency-pickup-warning" id={pickupWarningId} role="status">
+          Esta agencia no informa disponibilidad de recojo. El negocio debe confirmarla con la
+          agencia antes de coordinar el envío.
         </p>
       )}
       {selectedAgency && !selectedAgency.district && (

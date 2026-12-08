@@ -1,4 +1,5 @@
 import type { AgencyCarrierId } from './carriers';
+import type { AgencyPickupStatus } from './fulfillment';
 
 export interface CustomerMemoryDelivery {
   department: string;
@@ -23,6 +24,7 @@ export interface CustomerMemoryAgency {
   updatedAt: string;
   verificationStatus?: string;
   operationalStatus?: string;
+  pickupStatus?: AgencyPickupStatus;
 }
 export interface CustomerMemorySuggestion {
   common: { recipientName: string; phone: string };

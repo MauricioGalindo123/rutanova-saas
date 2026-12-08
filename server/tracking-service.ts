@@ -560,7 +560,11 @@ export async function disableAutomaticTracking(
     .bind(at.toISOString(), g.id, p.tenant.id)
     .run();
   await trackingAudit(env, p, 'tracking.automatic_disabled_pending', shipmentId);
-  if (sub.provider_subscription_id && env.TRACKING_PROVIDER_ENABLED === 'true') {
+  if (
+    sub.provider_subscription_id &&
+    env.TRACKING_PROVIDER_ENABLED === 'true' &&
+    (env.ENVIRONMENT !== 'production' || env.TRACKING_SUBSCRIPTION_DELETE_APPROVED === 'true')
+  ) {
     trackingLiveApproval(env, at);
     const reservation = await reserveTrackingRequest(env, 'subscribe', at);
     try {
@@ -618,12 +622,14 @@ export async function applyTrackingWebhook(
   ];
   if (sub) {
     const occurred = Date.parse(snap.occurredAt);
+    const allowUpdates =
+      "EXISTS(SELECT 1 FROM tracking_subscriptions current WHERE current.id=? AND current.state<>'disabled_pending' AND coalesce(current.ended_reason,'') NOT IN ('cancelled','disabled'))";
     // Timestamp AND sequence guards prevent stale snapshots and terminal regressions.
     const accept =
       'EXISTS(SELECT 1 FROM tracking_webhook_events WHERE event_id=? AND processing_key=?) AND provider_occurred_at<=? AND (provider_occurred_at<? OR provider_seq<?) AND (?<0 OR provider_seq<=?) AND terminal=0';
     statements.push(
       env.DB.prepare(
-        `UPDATE shipment_tracking SET status=?,terminal=?,delivered=?,provider_occurred_at=?,provider_seq=max(provider_seq,?),updated_at=? WHERE id=? AND version=? AND ${accept}`,
+        `UPDATE shipment_tracking SET status=?,terminal=?,delivered=?,provider_occurred_at=?,provider_seq=max(provider_seq,?),updated_at=? WHERE id=? AND version=? AND ${accept} AND ${allowUpdates}`,
       ).bind(
         snap.status,
         Number(snap.terminal),
@@ -640,6 +646,7 @@ export async function applyTrackingWebhook(
         snap.sequence,
         snap.sequence,
         snap.sequence,
+        sub.id,
       ),
     );
     statements.push(
@@ -655,15 +662,15 @@ export async function applyTrackingWebhook(
     );
     statements.push(
       env.DB.prepare(
-        "INSERT OR IGNORE INTO tracking_history(tracking_id,guide_version,status,occurred_at,source,dedup_key) SELECT g.id,g.version,json_extract(j.value,'$.status'),json_extract(j.value,'$.occurredAt'),'provider',json_extract(j.value,'$.key') FROM shipment_tracking g,json_each(?) j WHERE g.id=? AND g.version=? AND EXISTS(SELECT 1 FROM tracking_webhook_events WHERE event_id=? AND processing_key=?) AND NOT EXISTS(SELECT 1 FROM tracking_history h WHERE h.tracking_id=g.id AND h.guide_version=g.version AND h.status=json_extract(j.value,'$.status') AND h.occurred_at=json_extract(j.value,'$.occurredAt') AND h.source='provider')",
-      ).bind(movements, sub.tracking_id, sub.guide_version, eventId, processingKey),
+        `INSERT OR IGNORE INTO tracking_history(tracking_id,guide_version,status,occurred_at,source,dedup_key) SELECT g.id,g.version,json_extract(j.value,'$.status'),json_extract(j.value,'$.occurredAt'),'provider',json_extract(j.value,'$.key') FROM shipment_tracking g,json_each(?) j WHERE g.id=? AND g.version=? AND EXISTS(SELECT 1 FROM tracking_webhook_events WHERE event_id=? AND processing_key=?) AND ${allowUpdates} AND NOT EXISTS(SELECT 1 FROM tracking_history h WHERE h.tracking_id=g.id AND h.guide_version=g.version AND h.status=json_extract(j.value,'$.status') AND h.occurred_at=json_extract(j.value,'$.occurredAt') AND h.source='provider')`,
+      ).bind(movements, sub.tracking_id, sub.guide_version, eventId, processingKey, sub.id),
     );
     // A signed terminal/expiry event proves this immutable remote subscription ended,
     // even if a newer one-shot GET already made the local shipment snapshot terminal.
     if (snap.terminal || eventType === 'tracking.expired')
       statements.push(
         env.DB.prepare(
-          'UPDATE tracking_subscriptions SET state=?,reserved_slot=0,updated_at=? WHERE id=? AND provider_subscription_id=? AND EXISTS(SELECT 1 FROM tracking_webhook_events WHERE event_id=? AND processing_key=?)',
+          "UPDATE tracking_subscriptions SET state=?,reserved_slot=0,updated_at=?,ended_reason=CASE WHEN state='disabled_pending' THEN 'disabled' ELSE ended_reason END WHERE id=? AND provider_subscription_id=? AND EXISTS(SELECT 1 FROM tracking_webhook_events WHERE event_id=? AND processing_key=?)",
         ).bind(
           eventType === 'tracking.expired' ? 'expired' : 'terminal',
           snap.occurredAt,

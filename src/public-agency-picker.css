@@ -111,6 +111,34 @@
   color: var(--orange-ink);
   font-size: 12px;
 }
+.rn-agency-picker .rn-agency-pickup-badge {
+  display: inline-flex;
+  justify-self: start;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.rn-agency-picker .rn-agency-pickup-badge[data-pickup-status='unknown'],
+.rn-agency-picker .rn-agency-pickup-warning {
+  color: var(--orange-ink);
+  background: var(--orange-soft);
+  border: 1px solid var(--line);
+}
+.rn-agency-picker .rn-agency-pickup-warning {
+  margin: 0;
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
 .rn-agency-picker .rn-agency-option:hover,
 .rn-agency-picker .rn-agency-option[data-active='true'] {
   background: var(--orange-soft);

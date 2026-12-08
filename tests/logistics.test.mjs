@@ -77,6 +77,7 @@ const sample = (id, overrides = {}) => ({
     address: 'Dirección sintética ' + id,
   },
   services: { pickup: true },
+  active: true,
   synced_at: '2026-11-05T12:00:00Z',
   ...overrides,
 });

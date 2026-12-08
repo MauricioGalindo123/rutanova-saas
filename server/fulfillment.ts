@@ -7,11 +7,11 @@ import {
   selectedAgencyStatements,
   DirectLogisticsError,
 } from './direct-logistics.ts';
-import { trackingPickupVisibility, logisticsCarriers } from './logistics.ts';
+import { logisticsCarriers } from './logistics.ts';
 import { csvPublicVisibility } from './csv-catalog.ts';
 import { isCarrierEnabled } from './carrier-policy.ts';
 import { stagingWorkbookAvailable } from './staging-workbook.ts';
-import { agencyPage } from './catalog';
+import { agencyPage, trackingPickupVisibility } from './catalog';
 import { submissionProtection, verifySubmission, protectPublicQuota } from './public-protection';
 import { consentVersion } from './privacy';
 import { legalPacket, validatePublicLegalSelection } from './legal-documents';
@@ -122,17 +122,19 @@ export async function validateAgency(
   )
     fail(422, 'Transportista no habilitado.');
   const csvVisible = csvPublicVisibility(c.env, tenant.id);
+  const pickup = trackingPickupVisibility(c.env, tenant.id);
   const agency = await c.env.DB.prepare(
     'SELECT a.department,a.province,a.district,a.external_provider AS provider,a.is_demo AS isDemo,a.license_reference AS licenseReference FROM agencies a JOIN carriers c ON c.id=a.carrier_id WHERE a.id=? AND a.carrier_id=? AND a.active=1 AND c.active=1 AND (?=0 OR a.is_demo=0) AND ' +
       csvVisible.sql +
       ' AND ' +
-      trackingPickupVisibility,
+      pickup.sql,
   )
     .bind(
       data.agencyId,
       data.carrierId,
       Number(c.env.ENVIRONMENT === 'production'),
       ...csvVisible.values,
+      ...pickup.values,
     )
     .first<{
       department: string;
@@ -481,7 +483,12 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
     let customerRemembered = false;
     if (saved.id === shipmentId) {
       try {
-        customerRemembered = await rememberCustomerAfterShipment(c, tenant, saved.id, rememberCustomer === true);
+        customerRemembered = await rememberCustomerAfterShipment(
+          c,
+          tenant,
+          saved.id,
+          rememberCustomer === true,
+        );
       } catch {
         // Optional preferences must never turn an already saved order into a failed retry.
         customerRemembered = false;

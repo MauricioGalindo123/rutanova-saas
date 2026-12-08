@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fixture } from './tracking-fixture.mjs';
-import { startCatalogSync, advanceCatalogSync } from '../server/logistics.ts';
+import { startCatalogSync, advanceCatalogSync, normalizeAgency } from '../server/logistics.ts';
+import { agencyPage, configurableCarriers, initialCatalog } from '../server/catalog.ts';
 import { reserveTrackingRequest, settleTrackingRequest } from '../server/tracking-quota.ts';
 import { trackingProductionReady } from '../server/tracking-production.ts';
 
@@ -40,6 +41,111 @@ const agency = (id) => ({
   },
   services: { pickup: true },
   active: true,
+});
+
+test('unknown pickup uses each tenant preference consistently across cached agencies and geographic filters', async (t) => {
+  const f = fixture();
+  t.after(() => f.db.close());
+  const env = { ...catalogEnv(f), TRACKING_UNCONFIRMED_PICKUP_ENABLED: 'true' };
+  f.db
+    .prepare('UPDATE tenants SET fulfillment_settings=? WHERE id=?')
+    .run(JSON.stringify({ agencyPickupUnknown: { shalom: true, olva: true } }), f.p.tenant.id);
+  for (const [carrier, records] of [
+    [
+      'shalom',
+      [
+        ['open', null, true],
+        ['missing', undefined, true],
+        ['no', false, true],
+        ['closed', null, false],
+        ['unknown-state', null, undefined],
+      ],
+    ],
+    ['olva', [['unknown', undefined, undefined]]],
+    [
+      'marvisur',
+      [
+        ['confirmed', true, true],
+        ['restricted', null, true],
+      ],
+    ],
+  ]) {
+    for (const [id, pickup, active] of records) {
+      const record = await normalizeAgency(
+        {
+          ...agency(id),
+          carrier,
+          services: { ...(pickup === undefined ? {} : { pickup }) },
+          active,
+        },
+        carrier,
+      );
+      f.db
+        .prepare(
+          "INSERT INTO agencies(id,carrier_id,name,department,province,district,address,active,location_id,source,external_provider,external_id,services,license_reference) VALUES(?,?,?,?,?,?,?,?,'tracking-location','Synthetic only','tracking-peru',?,?,?)",
+        )
+        .run(
+          record.id,
+          carrier,
+          record.name,
+          record.department,
+          record.province,
+          record.district,
+          record.address,
+          Number(record.active),
+          record.externalId,
+          JSON.stringify(record.services),
+          env.LOGISTICS_LICENSE_REFERENCE,
+        );
+    }
+    f.db.prepare('UPDATE agencies SET active=0 WHERE id=?').run('tracking-agency-' + carrier);
+  }
+  const enabled = ['shalom', 'marvisur', 'olva'];
+  const directory = (tenantId, carrierId, options = {}) => {
+    const query = { carrierId, browse: '1' };
+    return agencyPage(
+      { env: { ...env, ...options }, req: { query: (key) => query[key] } },
+      enabled,
+      false,
+      true,
+      undefined,
+      tenantId,
+    );
+  };
+  const open = await directory(f.p.tenant.id, 'shalom');
+  assert.deepEqual(
+    open.agencies.map((row) => row.pickupStatus),
+    ['unknown', 'unknown'],
+  );
+  assert.deepEqual(open.departments, ['LIMA']);
+  assert.equal((await directory(f.other.tenant.id, 'shalom')).total, 0);
+  assert.equal(
+    (await directory(f.p.tenant.id, 'shalom', { TRACKING_UNCONFIRMED_PICKUP_ENABLED: 'false' }))
+      .total,
+    0,
+  );
+  assert.equal(
+    (await directory(f.p.tenant.id, 'shalom', { LOGISTICS_CATALOG_CACHE_APPROVED: 'false' })).total,
+    0,
+  );
+  assert.equal((await directory(f.p.tenant.id, 'olva')).agencies[0]?.pickupStatus, 'unknown');
+  assert.deepEqual(
+    (await directory(f.p.tenant.id, 'marvisur')).agencies.map((row) => row.pickupStatus),
+    ['confirmed'],
+  );
+  assert.equal((await initialCatalog(env, enabled, false, f.p.tenant.id)).carriers.length, 3);
+  const settings = await configurableCarriers(env, f.other.tenant.id);
+  assert.deepEqual(
+    settings
+      .filter((carrier) => carrier.allowsUnknownPickup)
+      .map(({ id }) => id)
+      .sort(),
+    ['olva', 'shalom'],
+  );
+  assert.deepEqual(
+    settings.filter((carrier) => carrier.selectable).map(({ id }) => id),
+    ['marvisur'],
+  );
 });
 const provider =
   (records, calls = []) =>

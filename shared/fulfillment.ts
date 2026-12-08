@@ -59,6 +59,10 @@ export const scheduleSchema = z
     'La anticipación mínima no puede superar el plazo máximo.',
   );
 export type Schedule = z.infer<typeof scheduleSchema>;
+export type AgencyPickupStatus = 'confirmed' | 'unavailable' | 'unknown';
+export const agencyPickupUnknownSchema = z
+  .object({ shalom: z.boolean().default(false), olva: z.boolean().default(false) })
+  .strict();
 export const deliveryZoneSchema = z
   .object({
     id: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/),
@@ -176,6 +180,7 @@ export function normalizeWhatsApp(countryCode: string, number: string): string {
 }
 const fulfillmentSettingsSchema = z
   .object({
+    agencyPickupUnknown: agencyPickupUnknownSchema.optional(),
     whatsapp: z
       .object({
         enabled: z.boolean(),

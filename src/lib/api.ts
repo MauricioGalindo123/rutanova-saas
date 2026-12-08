@@ -1,5 +1,5 @@
 import type { ReminderSettings } from '../../shared/operations';
-import type { FulfillmentSettings } from '../../shared/fulfillment';
+import type { FulfillmentSettings, AgencyPickupStatus } from '../../shared/fulfillment';
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -87,7 +87,8 @@ export interface Agency {
   latitude?: number | null;
   longitude?: number | null;
   distanceKm?: number | null;
-  services?: Record<string, boolean>;
+  services?: Record<string, boolean | null>;
+  pickupStatus?: AgencyPickupStatus;
   syncedAt?: string | null;
   upstreamSyncedAt?: string | null;
   sourceUrl?: string | null;

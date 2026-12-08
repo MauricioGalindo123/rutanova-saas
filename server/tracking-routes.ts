@@ -4,6 +4,7 @@ import type { AppEnvironment } from './types';
 import { authorize, body, fail, rateLimit, superadmin } from './lib';
 import {
   boundedTrackingText,
+  digestTracking,
   trackingConfig,
   TrackingError,
   verifyTrackingSignature,
@@ -148,7 +149,24 @@ export function registerTracking(
   });
   // This endpoint deliberately has no session/tenant auth: only raw-body provider HMAC.
   app.post('/api/integrations/tracking-peru/webhook', async (c) => {
-    if (c.env.TRACKING_WEBHOOKS_ENABLED !== 'true' || !c.env.TRACKING_WEBHOOK_SECRET?.trim())
+    const now = Date.now(),
+      registration = c.req.query('registration') || '';
+    const expiry = z.iso
+      .datetime({ offset: true })
+      .safeParse(c.env.TRACKING_WEBHOOK_BOOTSTRAP_EXPIRES_AT);
+    const expiresAt = expiry.success ? Date.parse(expiry.data) : 0;
+    const bootstrap =
+      !c.env.TRACKING_WEBHOOK_SECRET?.trim() &&
+      c.env.TRACKING_AUTOMATIC_ENABLED !== 'true' &&
+      c.env.TRACKING_WEBHOOKS_ENABLED !== 'true' &&
+      /^[a-f0-9]{64}$/.test(c.env.TRACKING_WEBHOOK_BOOTSTRAP_SHA256 || '') &&
+      /^[a-f0-9]{64}$/.test(registration) &&
+      expiresAt > now &&
+      expiresAt - now <= 300000;
+    if (
+      !bootstrap &&
+      (c.env.TRACKING_WEBHOOKS_ENABLED !== 'true' || !c.env.TRACKING_WEBHOOK_SECRET?.trim())
+    )
       return c.json({ error: 'WEBHOOK_DISABLED' }, 503);
     const declaredLength = Number(c.req.header('content-length'));
     if (declaredLength > 131072) return c.json({ error: 'WEBHOOK_TOO_LARGE' }, 413);
@@ -176,10 +194,43 @@ export function registerTracking(
       raw.set(chunk, offset);
       offset += chunk.byteLength;
     }
+    if (bootstrap) {
+      if ((await digestTracking(registration)) !== c.env.TRACKING_WEBHOOK_BOOTSTRAP_SHA256)
+        return c.json({ error: 'WEBHOOK_BOOTSTRAP_UNAUTHORIZED' }, 401);
+      let input: unknown;
+      try {
+        input = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(raw));
+      } catch {
+        return c.json({ error: 'WEBHOOK_INVALID' }, 422);
+      }
+      const ping = z
+        .object({
+          event: z.literal('webhook.ping').optional(),
+          data: z.object({ challenge: z.string().min(1).max(4096) }),
+        })
+        .safeParse(input);
+      if (c.req.header('X-Webhook-Event') !== 'webhook.ping' || !ping.success)
+        return c.json({ error: 'WEBHOOK_BOOTSTRAP_PING_REQUIRED' }, 422);
+      // This atomic metadata receipt is the only write permitted for an unsigned initial ping.
+      // No raw token/challenge is retained; retries cannot register a second logical bootstrap.
+      const receipt = await c.env.DB.prepare(
+        "INSERT INTO tracking_webhook_events(event_id,event_type,payload_hash,processing_key,received_at) VALUES(?,'webhook.ping.bootstrap',?,'bootstrap-consumed',?) ON CONFLICT(event_id) DO NOTHING RETURNING event_id",
+      )
+        .bind(
+          'bootstrap:' + c.env.TRACKING_WEBHOOK_BOOTSTRAP_SHA256,
+          await digestTracking(raw),
+          new Date(now).toISOString(),
+        )
+        .first();
+      if (!receipt) return c.json({ error: 'WEBHOOK_BOOTSTRAP_USED' }, 409);
+      return c.text(ping.data.data.challenge);
+    }
+    const secret = c.env.TRACKING_WEBHOOK_SECRET;
+    if (!secret?.trim()) return c.json({ error: 'WEBHOOK_DISABLED' }, 503);
     const signature = c.req.header('X-Webhook-Signature') || '';
     if (
       !(await verifyTrackingSignature(
-        c.env.TRACKING_WEBHOOK_SECRET,
+        secret,
         signature,
         raw,
         Date.now(),
@@ -197,8 +248,13 @@ export function registerTracking(
       return c.json({ error: 'WEBHOOK_INVALID' }, 422);
     }
     if (eventType === 'webhook.ping') {
-      const ping = z.object({ challenge: z.string().min(1).max(4096) }).safeParse(data);
-      return ping.success ? c.text(ping.data.challenge) : c.json({ error: 'WEBHOOK_INVALID' }, 422);
+      const challenge = z.string().min(1).max(4096);
+      const ping = z
+        .union([z.object({ data: z.object({ challenge }) }), z.object({ challenge })])
+        .safeParse(data);
+      return ping.success
+        ? c.text('data' in ping.data ? ping.data.data.challenge : ping.data.challenge)
+        : c.json({ error: 'WEBHOOK_INVALID' }, 422);
     }
     const parsed = webhookSchema.safeParse(data);
     if (!parsed.success) return c.json({ error: 'WEBHOOK_INVALID' }, 422);
