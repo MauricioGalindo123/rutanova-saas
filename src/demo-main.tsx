@@ -6,6 +6,7 @@ import '@fontsource/inter/latin-600.css';
 import '@fontsource/inter/latin-700.css';
 import '@fontsource/inter/latin-800.css';
 import './styles.css';
+import './experience.css';
 import './demo.css';
 captureDemoInvitation();
 ReactDOM.createRoot(document.getElementById('root')!).render(<DemoSite />);

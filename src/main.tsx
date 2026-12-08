@@ -8,13 +8,16 @@ import '@fontsource/inter/latin-700.css';
 import '@fontsource/inter/latin-800.css';
 import App from './App';
 import { brand } from './lib/brand';
+import BootSplash from './BootSplash';
 Object.entries(brand.colors).forEach(([key, value]) =>
   document.documentElement.style.setProperty('--brand-' + key, value),
 );
 import { AuthProvider } from './context';
 import './styles.css';
+import './experience.css';
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
+    <BootSplash />
     <BrowserRouter>
       <AuthProvider>
         <App />

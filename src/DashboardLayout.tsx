@@ -1,4 +1,5 @@
 import NotificationBell from './NotificationBell';
+import NovaGuide from './NovaGuide';
 import './operations.css';
 import { useRef, useState } from 'react';
 import { useFocusScope, useMobileMenu } from './lib/accessibility';
@@ -47,7 +48,7 @@ export default function DashboardLayout() {
   const sidebar = useRef<HTMLElement>(null);
   const mobile = useMobileMenu();
   useFocusScope(sidebar, mobile && menu, () => setMenu(false));
-  if (loading) return <Spinner />;
+  if (loading) return <Spinner fullscreen />;
   if (!session)
     return (
       <Navigate to="/login" replace state={{ returnTo: location.pathname + location.search }} />
@@ -110,6 +111,7 @@ export default function DashboardLayout() {
             .map((i) => (
               <NavLink
                 key={i.path}
+                data-tour={'nav-' + (i.path || 'inicio')}
                 to={'/app' + (i.path ? '/' + i.path : '')}
                 end={i.path === ''}
                 onClick={() => setMenu(false)}
@@ -127,7 +129,7 @@ export default function DashboardLayout() {
           )}
         </nav>
         <div className="sidebar-bottom">
-          <div className="plan-meter">
+          <div className="plan-meter" data-tour="plan-meter">
             <div>
               <span>Plan {subscriptionPlanName(subscription.plan, subscription.name)}</span>
               <strong>
@@ -181,13 +183,20 @@ export default function DashboardLayout() {
         </header>
         <main className="app-content">
           {error && <Notice kind="error">{error}</Notice>}
-          <Outlet />
+          <div className="page-enter" key={location.pathname}>
+            <Outlet />
+          </div>
         </main>
         <footer className="app-footer">
           <span>RutaNova · Tu negocio, en movimiento.</span>
           <Link to="/legal/privacidad">Privacidad y datos</Link>
         </footer>
       </div>
+      <NovaGuide
+        userId={user.id}
+        userName={user.name.split(' ')[0]}
+        isAdmin={membership.role === 'admin'}
+      />
     </div>
   );
 }

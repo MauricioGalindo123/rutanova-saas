@@ -12,6 +12,7 @@ const allowedSourceModules = new Set([
   'src/demo-showcase.css',
   'src/demo-label.ts',
   'src/PublicForm.tsx',
+  'src/PublicFormExtras.tsx',
   'src/PublicAgencyPicker.tsx',
   'src/PublicDeliveryPicker.tsx',
   // Shared public UI only; demo data never enables the customer-memory feature.
@@ -32,6 +33,7 @@ const allowedSourceModules = new Set([
   'src/LegalPage.tsx',
   'src/components.tsx',
   'src/styles.css',
+  'src/experience.css',
   'src/lib/api.ts',
   'src/lib/brand.ts',
   'src/lib/plans.ts',

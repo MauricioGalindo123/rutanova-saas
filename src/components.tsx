@@ -43,13 +43,92 @@ export function Logo({ compact = false, light = false }: { compact?: boolean; li
     </Link>
   );
 }
-export function Spinner() {
+export function Spinner({ fullscreen = false }: { fullscreen?: boolean }) {
   return (
-    <div className="loading" role="status">
-      <LoaderCircle className="spin" size={26} />
+    <div className={'loading rn-loader' + (fullscreen ? ' is-fullscreen' : '')} role="status">
+      <div className="rn-loader-road" aria-hidden="true">
+        <span className="rn-loader-pin start" />
+        <span className="rn-loader-line" />
+        <span className="rn-loader-pin end" />
+        <span className="rn-loader-truck">
+          <svg viewBox="0 0 48 32" width="48" height="32" fill="none">
+            <rect x="2" y="6" width="26" height="18" rx="4" fill={brand.colors.orange} />
+            <path d="M28 12h9l7 7v5H28z" fill={brand.colors.graphite} />
+            <path d="M31 14h5l4 5h-9z" fill={brand.colors.amber} />
+            <circle cx="11" cy="26" r="4" fill={brand.colors.graphite} />
+            <circle cx="11" cy="26" r="1.6" fill={brand.colors.white} />
+            <circle cx="36" cy="26" r="4" fill={brand.colors.graphite} />
+            <circle cx="36" cy="26" r="1.6" fill={brand.colors.white} />
+            <path
+              d="M8 12h12M8 17h8"
+              stroke={brand.colors.white}
+              strokeWidth="2.4"
+              strokeLinecap="round"
+            />
+          </svg>
+        </span>
+      </div>
+      <LoaderCircle className="spin rn-loader-fallback" size={26} aria-hidden="true" />
       <span>Cargando información…</span>
     </div>
   );
+}
+/** Anima un número desde 0 hasta su valor. Con movimiento reducido lo muestra directo. */
+export function CountUp({
+  value,
+  pad = 0,
+  duration = 900,
+}: {
+  value: number;
+  pad?: number;
+  duration?: number;
+}) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (!value || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setShown(value);
+      return;
+    }
+    let frame = 0;
+    const start = performance.now();
+    const tick = (time: number) => {
+      const progress = Math.min(1, (time - start) / duration);
+      setShown(Math.round(value * (1 - Math.pow(1 - progress, 3))));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value, duration]);
+  return <>{pad ? String(shown).padStart(pad, '0') : shown}</>;
+}
+/**
+ * Muestra con una transición suave los elementos con data-reveal cuando entran en pantalla.
+ * Sin IntersectionObserver o con movimiento reducido se muestran de inmediato.
+ */
+export function useReveal(key: unknown = null) {
+  useEffect(() => {
+    const items = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]:not(.is-in)'));
+    if (
+      !('IntersectionObserver' in window) ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      items.forEach((item) => item.classList.add('is-in'));
+      return;
+    }
+    document.documentElement.classList.add('rn-reveal-ready');
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries)
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-in');
+            observer.unobserve(entry.target);
+          }
+      },
+      { rootMargin: '0px 0px -8% 0px', threshold: 0.12 },
+    );
+    items.forEach((item) => observer.observe(item));
+    return () => observer.disconnect();
+  }, [key]);
 }
 export function Notice({
   children,
@@ -128,6 +207,7 @@ export function Empty({
   return (
     <div className="empty">
       <div className="empty-icon">
+        <span className="empty-orbit" aria-hidden="true" />
         <PackageOpen size={32} />
       </div>
       <h3>{title}</h3>

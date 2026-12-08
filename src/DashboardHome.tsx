@@ -10,9 +10,9 @@ import {
   Link2,
   Clock3,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { brand } from './lib/brand';
-import { Badge, Empty, Notice, PageTitle, Spinner, useLoad } from './components';
+import { Badge, CountUp, Empty, Notice, PageTitle, Spinner, useLoad } from './components';
 import { useAuth } from './context';
 import { formatDate, formatScheduledDate, type Shipment, type Status } from './lib/api';
 export interface DashboardData {
@@ -65,26 +65,28 @@ export default function DashboardHome() {
           <h2>Tu próximo pedido empieza con un enlace.</h2>
           <p>Comparte tu formulario y recibe los datos de tus clientes, sin mensajes dispersos.</p>
         </div>
-        <button className="button light" onClick={copy}>
+        <button className="button light" onClick={copy} data-tour="copy-link">
           <Copy size={16} />
           {copied || 'Copiar mi enlace'}
         </button>
       </div>
-      <div className="stats-grid">
+      <div className="stats-grid" data-tour="stats">
         {[
           { key: 'recibido', label: 'Pedidos recibidos', icon: ClipboardList, color: 'orange' },
           { key: 'preparacion', label: 'En preparación', icon: Package, color: 'amber' },
           { key: 'empaquetado', label: 'Empaquetados', icon: PackageCheck, color: 'purple' },
           { key: 'despachado', label: 'Despachados', icon: Truck, color: 'green' },
-        ].map((s) => (
-          <article className="stat-card" key={s.key}>
+        ].map((s, i) => (
+          <article className="stat-card" key={s.key} style={{ '--i': i } as CSSProperties}>
             <div>
               <span>{s.label}</span>
               <span className={'stat-icon ' + s.color}>
                 <s.icon size={20} />
               </span>
             </div>
-            <strong>{String(data.counts[s.key as Status] || 0).padStart(2, '0')}</strong>
+            <strong>
+              <CountUp value={data.counts[s.key as Status] || 0} pad={2} />
+            </strong>
             <small>Estado interno del negocio</small>
           </article>
         ))}
@@ -166,7 +168,9 @@ export default function DashboardHome() {
             <Truck size={20} />
           </div>
           <div className="carrier-total">
-            <strong>{data.counts.total}</strong>
+            <strong>
+              <CountUp value={data.counts.total} />
+            </strong>
             <span>registros en tu negocio</span>
           </div>
           {data.byCarrier.length ? (

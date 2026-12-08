@@ -45,7 +45,7 @@ export default function App() {
     window.scrollTo(0, 0);
   }, [location.pathname]);
   return (
-    <Suspense fallback={<Spinner />}>
+    <Suspense fallback={<Spinner fullscreen />}>
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/registro" element={<AuthPage mode="register" />} />

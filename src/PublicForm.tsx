@@ -49,6 +49,7 @@ import {
 } from '../shared/fulfillment';
 import FulfillmentCalendar from './FulfillmentCalendar';
 import { TurnstileChallenge } from './TurnstileChallenge';
+import { Confetti, FormProgress } from './PublicFormExtras';
 interface SubmissionProtection {
   formToken: string;
   expiresAt: string;
@@ -884,8 +885,10 @@ export default function PublicForm({
             </span>
           </div>
         </header>
+        {!confirmation && <FormProgress />}
         {confirmation ? (
           <section className="confirmation" aria-live="polite">
+            <Confetti />
             <div className="success-icon">
               <CircleCheck size={36} aria-hidden="true" />
             </div>

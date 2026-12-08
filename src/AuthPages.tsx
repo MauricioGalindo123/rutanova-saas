@@ -1,7 +1,19 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { TurnstileChallenge } from './TurnstileChallenge';
 import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
-import { ArrowRight, ArrowLeft, Check, ShieldCheck, Eye, EyeOff, Route } from 'lucide-react';
+import {
+  ArrowRight,
+  ArrowLeft,
+  Check,
+  ShieldCheck,
+  Eye,
+  EyeOff,
+  Route,
+  ClipboardList,
+  Package,
+  Truck,
+} from 'lucide-react';
+import { NovaBot } from './NovaGuide';
 import { Logo, Field, Notice, useLoad } from './components';
 import type { LegalPacket } from './ApprovedLegalDocument';
 import { api, json, ApiError } from './lib/api';
@@ -140,8 +152,12 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
     }
   }
   return (
-    <main className="auth-page">
+    <main className={'auth-page rn-auth is-' + mode}>
       <aside className="auth-aside">
+        <div className="rn-auth-aurora" aria-hidden="true">
+          <i />
+          <i />
+        </div>
         <Logo light />
         <div>
           <div className="eyebrow orange-text">TU NEGOCIO, EN MOVIMIENTO</div>
@@ -167,6 +183,29 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
               Pensado para negocios peruanos.
             </li>
           </ul>
+          <div className="rn-auth-stack" aria-hidden="true">
+            {[
+              {
+                icon: ClipboardList,
+                title: 'Pedido recibido',
+                text: 'Arequipa · Shalom',
+                cls: 'one',
+              },
+              { icon: Package, title: 'Empaquetado', text: 'Trujillo · Olva Courier', cls: 'two' },
+              { icon: Truck, title: 'Despachado', text: 'Cusco · Marvisur', cls: 'three' },
+            ].map((card) => (
+              <div key={card.cls} className={'rn-auth-card ' + card.cls}>
+                <span>
+                  <card.icon size={17} />
+                </span>
+                <div>
+                  <strong>{card.title}</strong>
+                  <small>{card.text}</small>
+                </div>
+                <Check size={16} />
+              </div>
+            ))}
+          </div>
           <div className="auth-route">
             <Route size={72} />
             <span>
@@ -175,6 +214,16 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'forgot' | 're
               <strong>Más posibilidades.</strong>
             </span>
           </div>
+        </div>
+        <div className="rn-auth-nova" aria-hidden="true">
+          <NovaBot size={58} waving />
+          <p>
+            {mode === 'register'
+              ? '¡Bienvenido! Te acompaño en tus primeros envíos.'
+              : mode === 'login'
+                ? '¡Hola de nuevo! Tus pedidos te esperan.'
+                : 'Tranquilo, recuperamos tu acceso en un momento.'}
+          </p>
         </div>
         <small>Tus envíos, en orden. Tu negocio, en movimiento.</small>
       </aside>

@@ -7,9 +7,35 @@
     <meta name="description" content="Recibe los datos de tus clientes, organiza pedidos y prepara tus despachos con RutaNova, una plataforma para negocios peruanos." />
     <title>RutaNova · Tus envíos, en orden</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <style>
+      .rn-boot { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(circle at 50% 38%, #1f2937 0%, #111827 62%); color: #f9fafb; font-family: Inter, system-ui, sans-serif; z-index: 9999; }
+      .rn-boot-box { display: grid; justify-items: center; gap: 18px; }
+      .rn-boot-mark { width: 64px; height: 64px; animation: rn-boot-pop 0.9s cubic-bezier(.2,.9,.3,1.3) both; }
+      .rn-boot-name { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+      .rn-boot-name span { color: #f97316; }
+      .rn-boot-bar { position: relative; width: 168px; height: 4px; border-radius: 9px; background: rgba(255,255,255,.12); overflow: hidden; }
+      .rn-boot-bar::after { content: ""; position: absolute; inset: 0; width: 40%; border-radius: inherit; background: linear-gradient(90deg, #f97316, #fbbf24); animation: rn-boot-run 1.1s ease-in-out infinite; }
+      .rn-boot small { color: #9ca3af; font-size: 12.5px; letter-spacing: .02em; }
+      @keyframes rn-boot-pop { from { transform: scale(.6) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
+      @keyframes rn-boot-run { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+      @media (prefers-reduced-motion: reduce) { .rn-boot-mark, .rn-boot-bar::after { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="rn-boot" role="status" aria-label="Cargando RutaNova">
+        <div class="rn-boot-box">
+          <svg class="rn-boot-mark" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+            <rect width="40" height="40" rx="12" fill="#F97316" />
+            <path d="M10 28V13h10a6 6 0 0 1 0 12h-4M21 20l9 9m-6 0h6v-6" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="12" cy="28" r="2" fill="#FBBF24" />
+          </svg>
+          <div class="rn-boot-name">Ruta<span>Nova</span></div>
+          <div class="rn-boot-bar"></div>
+          <small>Preparando tu ruta…</small>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

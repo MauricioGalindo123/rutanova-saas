@@ -16,12 +16,17 @@ import {
   Link2,
   LayoutDashboard,
   BarChart3,
+  AlertTriangle,
+  CheckCircle2,
+  MessageCircle,
+  Sparkles,
 } from 'lucide-react';
-import { useState } from 'react';
-import { Logo, useLoad } from './components';
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { Logo, useLoad, useReveal } from './components';
 import { planFeatures, type CommercialPlan } from './lib/plans';
 import { brand } from './lib/brand';
 import BillingCyclePicker from './BillingCyclePicker';
+import { useSmoothScroll } from './lib/smooth-scroll';
 import { annualSavingCents, type BillingCycle } from '../shared/plan-pricing';
 function AccessLink({
   publicMode,
@@ -66,9 +71,13 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
   );
   const accessEnabled = !publicMode || site.data?.appAccessEnabled === true;
   const loginEnabled = accessEnabled || site.data?.loginAccessEnabled === true;
+  useReveal(plans.data);
+  const scrolled = useSmoothScroll();
+  const delay = (d: number) => ({ '--d': d }) as CSSProperties;
   return (
     <div className="landing">
-      <header className="marketing-nav wrap">
+      <div className="rn-scroll-progress" aria-hidden="true" />
+      <header className={'marketing-nav wrap' + (scrolled ? ' is-scrolled' : '')}>
         <Logo light />
         <nav className={menu ? 'open' : ''} aria-label="Navegación principal">
           <a href="#como-funciona" onClick={() => setMenu(false)}>
@@ -108,6 +117,11 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
         </div>
       </header>
       <section className="hero wrap">
+        <div className="rn-aurora" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </div>
         <div className="hero-copy">
           <div className="hero-tag">
             <span /> EL SIGUIENTE PASO DE TU NEGOCIO <ArrowUpRight size={13} />
@@ -164,7 +178,9 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
         </div>
 
         <div className="hero-visual hero-visual-map">
+          <LiveToasts />
           <img
+            data-parallax="-0.06"
             src="/rutanova-mapa-integrado.webp"
             alt="Mapa de rutas de envíos de RutaNova en Perú"
             className="hero-map-image"
@@ -199,8 +215,104 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
           </p>
         </div>
       </section>
+      <div className="rn-marquee" aria-label="Despacha a todo el Perú">
+        <div className="rn-marquee-track">
+          {[0, 1].map((copy) => (
+            <div key={copy} aria-hidden={copy === 1 ? true : undefined}>
+              {cities.map((city) => (
+                <span key={city}>
+                  <i /> {city}
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+      <section className="marketing-section wrap rn-compare" aria-labelledby="antes-despues">
+        <div className="center-intro" data-reveal>
+          <span className="eyebrow orange-text">EL CAMBIO SE NOTA DESDE EL PRIMER PEDIDO</span>
+          <h2 id="antes-despues">Del chat desordenado a un pedido listo para despachar.</h2>
+          <p>Lo mismo que hoy te toma diez mensajes, tu cliente lo completa en un solo enlace.</p>
+        </div>
+        <div className="rn-compare-grid">
+          <article className="rn-compare-card is-before" data-reveal="left">
+            <small>
+              <MessageCircle size={14} /> Así se pide hoy
+            </small>
+            <h3>Datos sueltos en el chat</h3>
+            <div className="rn-chat">
+              {[
+                ['me', '¿Me pasas tu DNI y a qué agencia te lo mando?'],
+                ['', 'shalom de arequipa creo 😅'],
+                ['me', '¿Cuál sede? Hay varias…'],
+                ['', 'la del centro, el dni te lo paso en la noche'],
+                ['me', '¿Y quién recoge? ¿Tu número sigue siendo el mismo?'],
+              ].map(([who, text], i) => (
+                <div
+                  key={text}
+                  className={'rn-bubble ' + who}
+                  style={{ '--b': i } as CSSProperties}
+                >
+                  {text}
+                  <em>{['10:02', '10:41', '10:43', '13:15', '18:20'][i]}</em>
+                </div>
+              ))}
+            </div>
+            <div className="rn-chat-alert">
+              <AlertTriangle size={16} /> Faltan datos y el paquete no sale hoy.
+            </div>
+          </article>
+          <div className="rn-compare-arrow" aria-hidden="true">
+            <span>
+              <ArrowRight size={26} />
+            </span>
+          </div>
+          <article className="rn-compare-card is-after" data-reveal="right">
+            <small>
+              <Sparkles size={14} /> Con RutaNova
+            </small>
+            <h3>Un pedido completo, en orden</h3>
+            <div className="rn-order">
+              <div className="rn-order-head">
+                <strong>Pedido de ejemplo</strong>
+                <span className="badge recibido">
+                  <i />
+                  Recibido
+                </span>
+              </div>
+              <dl>
+                {[
+                  ['Destinatario', 'Cliente de ejemplo'],
+                  ['Documento', 'DNI verificado'],
+                  ['Transportista', 'Shalom'],
+                  ['Agencia', 'Arequipa · sede Centro'],
+                  ['Despacho', 'Según tu calendario'],
+                ].map(([k, v], i) => (
+                  <div key={k} style={{ display: 'contents' }}>
+                    <dt>{k}</dt>
+                    <dd style={{ '--b': i } as CSSProperties}>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="rn-order-steps" aria-hidden="true">
+                {[0, 1, 2, 3].map((i) => (
+                  <i key={i} style={{ '--b': i } as CSSProperties} />
+                ))}
+              </div>
+            </div>
+            <ul className="rn-after-points">
+              <li>
+                <CheckCircle2 size={16} /> Tu cliente llena todo desde su celular, sin cuenta.
+              </li>
+              <li>
+                <CheckCircle2 size={16} /> Sabes qué preparar, qué empacar y qué ya salió.
+              </li>
+            </ul>
+          </article>
+        </div>
+      </section>
       <section id="como-funciona" className="marketing-section wrap">
-        <div className="section-intro">
+        <div className="section-intro" data-reveal>
           <div>
             <span className="eyebrow orange-text">SIMPLE DESDE EL PRIMER DÍA</span>
             <h2>
@@ -215,41 +327,11 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
             Un proceso que tu equipo y tus clientes entienden.
           </p>
         </div>
-        <div className="steps">
-          {[
-            {
-              n: '01',
-              icon: Link2,
-              title: 'Comparte tu formulario',
-              text: 'Crea el espacio de tu negocio y comparte tu enlace personalizado con tus clientes.',
-            },
-            {
-              n: '02',
-              icon: ClipboardList,
-              title: 'Recibe los datos completos',
-              text: 'Tu cliente elige transportista y agencia, y registra la información para su envío.',
-            },
-            {
-              n: '03',
-              icon: Truck,
-              title: 'Prepara tu siguiente despacho',
-              text: 'Revisa tus pedidos, organiza la preparación y mantén sus estados internos al día.',
-            },
-          ].map((s) => (
-            <article key={s.n}>
-              <div className="step-top">
-                <s.icon size={26} />
-                <span>{s.n}</span>
-              </div>
-              <h3>{s.title}</h3>
-              <p>{s.text}</p>
-            </article>
-          ))}
-        </div>
+        <HowItWorks />
       </section>
       <section id="funciones" className="features-section">
         <div className="wrap">
-          <div className="section-intro">
+          <div className="section-intro" data-reveal>
             <div>
               <span className="eyebrow orange-text">UN ESPACIO PARA AVANZAR</span>
               <h2>
@@ -267,8 +349,8 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
               Conoce tu nuevo espacio <ArrowUpRight size={18} />
             </AccessLink>
           </div>
-          <div className="feature-grid">
-            <article className="feature-main">
+          <div className="feature-grid" onMouseMove={spotlight}>
+            <article className="feature-main" data-reveal="zoom">
               <div className="feature-icon">
                 <LayoutDashboard />
               </div>
@@ -318,8 +400,8 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
                 title: 'Menos pasos repetidos',
                 text: 'Evita duplicados por reintentos y prepara etiquetas internas desde tus registros.',
               },
-            ].map((f) => (
-              <article key={f.title}>
+            ].map((f, i) => (
+              <article key={f.title} data-reveal style={delay(i + 1)}>
                 <div className="feature-icon">
                   <f.icon />
                 </div>
@@ -331,7 +413,7 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
         </div>
       </section>
       <section id="planes" className="marketing-section wrap">
-        <div className="center-intro">
+        <div className="center-intro" data-reveal>
           <span className="eyebrow orange-text">CRECE A TU RITMO</span>
           <h2>Un plan para cada etapa.</h2>
           <p>Empieza con 30 pedidos válidos al mes. Con Pro, gestiona pedidos ilimitados.</p>
@@ -348,8 +430,13 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
           <p role="status">Los planes no están disponibles temporalmente. Inténtalo más tarde.</p>
         )}
         <div className="plans-grid">
-          {plans.data?.plans.map((p) => (
-            <article key={p.id} className={'plan ' + (p.id === 'pro' ? 'recommended' : '')}>
+          {plans.data?.plans.map((p, i) => (
+            <article
+              key={p.id}
+              className={'plan ' + (p.id === 'pro' ? 'recommended' : '')}
+              data-reveal
+              style={delay(i)}
+            >
               {p.id === 'pro' && <div className="recommended-tag">PARA NEGOCIOS EN MOVIMIENTO</div>}
               <h3>{p.name}</h3>
               <p>{brand.plans.find((plan) => plan.id === p.id)?.description}</p>
@@ -412,7 +499,7 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
         </p>
       </section>
       <section className="faq-section wrap">
-        <div>
+        <div data-reveal="left">
           <span className="eyebrow orange-text">RESOLVAMOS TUS DUDAS</span>
           <h2>
             Claro desde
@@ -425,7 +512,7 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
             sin complicar tus envíos.
           </p>
         </div>
-        <div className="faq-list">
+        <div className="faq-list" data-reveal="right">
           {[
             [
               '¿RutaNova crea guías oficiales de transporte?',
@@ -458,7 +545,7 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
           ))}
         </div>
       </section>
-      <section className="cta-section wrap">
+      <section className="cta-section wrap" data-reveal="zoom">
         <div>
           <span className="eyebrow">EL PRÓXIMO PASO EMPIEZA AQUÍ</span>
           <h2>
@@ -499,6 +586,228 @@ export default function Landing({ publicMode = false }: { publicMode?: boolean }
           <span>© {new Date().getFullYear()} RutaNova</span>
         </div>
       </footer>
+    </div>
+  );
+}
+
+const cities = [
+  'Lima',
+  'Arequipa',
+  'Trujillo',
+  'Cusco',
+  'Piura',
+  'Chiclayo',
+  'Huancayo',
+  'Iquitos',
+  'Pucallpa',
+  'Tacna',
+  'Puno',
+  'Cajamarca',
+  'Ica',
+  'Tarapoto',
+  'Ayacucho',
+  'Huaraz',
+];
+
+/** Brillo que sigue al mouse dentro de cada tarjeta de funcionalidades. */
+function spotlight(event: MouseEvent<HTMLDivElement>) {
+  const card = (event.target as HTMLElement).closest('article');
+  if (!card) return;
+  const box = card.getBoundingClientRect();
+  card.style.setProperty('--mx', event.clientX - box.left + 'px');
+  card.style.setProperty('--my', event.clientY - box.top + 'px');
+}
+
+const toastEvents = [
+  {
+    icon: ClipboardList,
+    title: 'Nuevo pedido recibido',
+    text: 'Arequipa · Shalom',
+    tone: 'orange',
+  },
+  { icon: Check, title: 'Datos completos', text: 'DNI, celular y agencia', tone: 'green' },
+  { icon: Package, title: 'Pedido empaquetado', text: 'Trujillo · Olva Courier', tone: 'amber' },
+  { icon: Truck, title: 'Despachado hoy', text: 'Cusco · Marvisur', tone: 'ink' },
+];
+
+/** Avisos de ejemplo que aparecen sobre el mapa, uno tras otro. */
+function LiveToasts() {
+  const [index, setIndex] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = window.setInterval(() => setIndex((i) => (i + 1) % toastEvents.length), 2600);
+    return () => window.clearInterval(timer);
+  }, []);
+  const event = toastEvents[index];
+  return (
+    <div className="rn-live" aria-hidden="true">
+      <div className={'rn-live-toast tone-' + event.tone} key={index}>
+        <span className="rn-live-icon">
+          <event.icon size={18} />
+        </span>
+        <div>
+          <strong>{event.title}</strong>
+          <small>{event.text}</small>
+        </div>
+        <em>ahora</em>
+      </div>
+      <div className="rn-live-dots">
+        {toastEvents.map((e, i) => (
+          <i key={e.title} className={i === index ? 'on' : ''} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const storySteps = [
+  {
+    n: '01',
+    icon: Link2,
+    title: 'Comparte tu formulario',
+    text: 'Crea el espacio de tu negocio y comparte tu enlace personalizado por WhatsApp, Instagram o donde vendas.',
+  },
+  {
+    n: '02',
+    icon: ClipboardList,
+    title: 'Recibe los datos completos',
+    text: 'Tu cliente elige transportista y agencia, y registra la información para su envío desde su celular, sin crear cuenta.',
+  },
+  {
+    n: '03',
+    icon: Truck,
+    title: 'Prepara tu siguiente despacho',
+    text: 'Revisa tus pedidos, organiza la preparación, imprime etiquetas y mantén sus estados internos al día.',
+  },
+];
+
+/** "Cómo funciona": los pasos avanzan con el scroll y el celular cambia de pantalla. */
+function HowItWorks() {
+  const [active, setActive] = useState(0);
+  const refs = useRef<(HTMLElement | null)[]>([]);
+  useEffect(() => {
+    if (!('IntersectionObserver' in window)) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries)
+          if (entry.isIntersecting) setActive(Number((entry.target as HTMLElement).dataset.step));
+      },
+      { rootMargin: '-45% 0px -45% 0px' },
+    );
+    refs.current.forEach((el) => el && observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div className="rn-story">
+      <div className="rn-story-steps">
+        {storySteps.map((step, i) => (
+          <article
+            key={step.n}
+            data-step={i}
+            ref={(el) => {
+              refs.current[i] = el;
+            }}
+            className={i === active ? 'is-active' : ''}
+          >
+            <div className="step-top">
+              <step.icon size={26} />
+              <span>{step.n}</span>
+            </div>
+            <h3>{step.title}</h3>
+            <p>{step.text}</p>
+          </article>
+        ))}
+      </div>
+      <div className="rn-story-stage" aria-hidden="true">
+        <div className="rn-phone">
+          <div className="rn-phone-notch" />
+          <div className={'rn-screen' + (active === 0 ? ' on' : '')}>
+            <div className="rn-screen-bar">
+              <b>Tu negocio</b>
+              <small>en línea</small>
+            </div>
+            <div className="rn-wa">
+              <p className="me">¡Hola! Para enviarte tu pedido llena tus datos aquí 👇</p>
+              <div className="rn-wa-link">
+                <span>
+                  <Link2 size={16} />
+                </span>
+                <div>
+                  <strong>Formulario de envío</strong>
+                  <small>rutanova.org.pe/form/tu-negocio</small>
+                </div>
+              </div>
+              <p>¡Perfecto, ya lo lleno! 🙌</p>
+            </div>
+          </div>
+          <div className={'rn-screen' + (active === 1 ? ' on' : '')}>
+            <div className="rn-screen-bar light">
+              <b>Datos de envío</b>
+              <small>Paso 2 de 3</small>
+            </div>
+            <div className="rn-form">
+              {['Nombre completo', 'DNI', 'Celular'].map((label) => (
+                <label key={label}>
+                  <small>{label}</small>
+                  <span>
+                    <Check size={13} /> Completo
+                  </span>
+                </label>
+              ))}
+              <small>Transportista</small>
+              <div className="rn-chips">
+                <span className="on">Shalom</span>
+                <span>Olva</span>
+                <span>Marvisur</span>
+              </div>
+              <label>
+                <small>Agencia de destino</small>
+                <span>Arequipa · Centro</span>
+              </label>
+              <button type="button" tabIndex={-1}>
+                Enviar mis datos
+              </button>
+            </div>
+          </div>
+          <div className={'rn-screen' + (active === 2 ? ' on' : '')}>
+            <div className="rn-screen-bar light">
+              <b>Tus envíos</b>
+              <small>Hoy</small>
+            </div>
+            <div className="rn-list">
+              {[
+                ['Cliente A', 'Arequipa · Shalom', 'recibido', 'Recibido'],
+                ['Cliente B', 'Trujillo · Olva', 'preparacion', 'En preparación'],
+                ['Cliente C', 'Cusco · Marvisur', 'despachado', 'Despachado'],
+              ].map(([name, place, status, label]) => (
+                <div key={name}>
+                  <span className="rn-avatar">{name.slice(-1)}</span>
+                  <div>
+                    <strong>{name}</strong>
+                    <small>{place}</small>
+                  </div>
+                  <span className={'badge ' + status}>
+                    <i />
+                    {label}
+                  </span>
+                </div>
+              ))}
+              <div className="rn-label">
+                <Package size={18} />
+                <div>
+                  <strong>Etiqueta lista</strong>
+                  <small>PDF térmico · QR</small>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="rn-story-dots">
+          {storySteps.map((step, i) => (
+            <i key={step.n} className={i === active ? 'on' : ''} />
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
