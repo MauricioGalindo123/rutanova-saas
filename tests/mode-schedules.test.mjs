@@ -119,8 +119,12 @@ test('backend valida agencia/delivery y aislamiento de calendarios antes del des
     destinations++;
   };
   const unavailable = (error) => error.status === 422;
-  assert.equal(await validateFulfillment(context, tenant, agency, validateDestination), null);
-  assert.equal(await validateFulfillment(context, tenant, delivery), null);
+  assert.deepEqual(await validateFulfillment(context, tenant, agency, validateDestination), {
+    internal: null, published: null,
+  });
+  assert.deepEqual(await validateFulfillment(context, tenant, delivery), {
+    internal: null, published: null,
+  });
   await assert.rejects(
     validateFulfillment(
       context,
