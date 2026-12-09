@@ -954,7 +954,7 @@ app.patch('/api/shipments/:id', async (c) => {
   if (fulfillmentChanged) {
     if (merged.scheduledDate) {
       const fee = await validateFulfillment(c, current.tenant, merged);
-      if ('deliveryZoneId' in data) deliveryFeeCents = fee;
+      if ('deliveryZoneId' in data) deliveryFeeCents = fee.internal;
     } else {
       // Historical records retain their nullable schedule until explicitly scheduled.
       await validateAgency(c, current.tenant, merged);

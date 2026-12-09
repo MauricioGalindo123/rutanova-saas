@@ -1,6 +1,6 @@
 // Commercial launch terms approved by the owner. Historical acceptances remain immutable.
 // Publication and effective date require separate authorization. Identity remains runtime-only.
-export const APPROVED_LEGAL_VERSION = '2026-12-09-commercial-v5';
+export const APPROVED_LEGAL_VERSION = '2026-12-09-commercial-v6';
 export const APPROVED_LEGAL_DOCUMENTS = [
   {
     id: 'privacidad',
@@ -31,7 +31,7 @@ También se generan identificadores, versiones aceptadas, marcas de tiempo, sesi
 
 Los datos de cuentas se utilizan para crear y administrar el acceso, verificar el correo, recuperar contraseñas, asignar permisos e identificar al negocio. Los datos de la relación comercial permiten gestionar el plan, las solicitudes de contratación o renovación, la revisión manual de pagos y los períodos habilitados; los pilotos gratuitos, cuando existan, se gestionan separadamente. El soporte utiliza los datos necesarios para atender la consulta y conservar la evidencia de su atención. Los controles de seguridad sirven para prevenir abuso, investigar incidentes y proteger el aislamiento entre empresas. Los registros de aceptación sirven para acreditar los actos que efectivamente se registraron, con las limitaciones indicadas en TERMINOS.md.
 
-Por cuenta del negocio, los datos de pedidos permiten recibir, organizar y actualizar solicitudes, coordinar destinos y fechas, generar resúmenes y herramientas internas y preparar exportaciones autorizadas. Un registro no genera una guía oficial ni confirma transporte, pago o entrega. Las tarifas internas de delivery no se muestran al comprador; el costo se comunica posteriormente por el negocio.
+Por cuenta del negocio, los datos de pedidos permiten recibir, organizar y actualizar solicitudes, coordinar destinos y fechas, generar resúmenes y herramientas internas y preparar exportaciones autorizadas. Un registro no genera una guía oficial ni confirma transporte, pago o entrega. Las tarifas internas de delivery se mantienen privadas. El formulario puede mostrar el precio de entrega que publique el negocio. Si el precio queda por confirmar, el negocio lo comunica posteriormente.
 
 Si lo eliges expresamente, RutaNova puede recordar para ese negocio tu nombre, teléfono y las últimas preferencias de delivery, Shalom y Marvisur por separado. Para delivery conserva dirección y referencia; para agencias conserva el identificador del destino, cuya disponibilidad se revisa antes de sugerirlo. No incluye DNI ni otros documentos, notas administrativas o una fecha de pedido anterior. Puedes revisar y cambiar cada sugerencia antes de registrar una solicitud.
 
@@ -171,7 +171,7 @@ Las etiquetas **PDF/QR son herramientas internas del negocio** y no sustituyen d
 
 WhatsApp requiere apertura y envío manual por la persona usuaria; el sistema no acredita que el mensaje haya sido enviado automáticamente. Se distingue el número del negocio del contacto comercial de RutaNova.
 
-En delivery propio la dirección exacta es obligatoria, la referencia es opcional y el DNI permanece deshabilitado. El comprador no visualiza automáticamente la tarifa interna de delivery. El negocio confirma posteriormente el costo; una tarifa desconocida no debe presentarse como cero. Esta regla no altera los importes que el negocio gestione internamente o acuerde directamente con su comprador.
+En delivery propio la dirección exacta es obligatoria, la referencia es opcional y el DNI permanece deshabilitado. El comprador puede ver el precio de entrega que publique el negocio para su distrito, incluido el delivery gratuito. Si el precio queda por confirmar, el negocio lo comunica posteriormente. Un precio desconocido no se presenta como cero. Esta regla no altera los importes que el negocio gestione internamente o acuerde directamente con su comprador.
 
 ## 6. Errores, cambios importantes y comunicaciones
 
@@ -230,7 +230,7 @@ Los cambios en pedidos y la configuración del negocio expresan instrucciones de
 
 No se autoriza publicidad, venta de bases, entrenamiento de modelos o combinación de datos entre negocios. RutaNova no es transportista ni genera guías oficiales. La selección de Shalom o Expreso Marvisur no transmite automáticamente datos al transportista; el negocio debe controlar la comunicación posterior que realice y los permisos del catálogo que utilice.
 
-El delivery mantiene dirección exacta obligatoria, referencia opcional y DNI deshabilitado. La tarifa interna no se muestra al comprador y el negocio confirma el costo después. Las etiquetas PDF/QR son herramientas internas. WhatsApp se utiliza mediante un enlace y envío manual; sus mensajes y copias quedan fuera del borrado directo de RutaNova. Estas reglas son coherentes con TERMINOS.md y PRIVACIDAD.md.
+El delivery mantiene dirección exacta obligatoria, referencia opcional y DNI deshabilitado. Las tarifas internas se mantienen privadas. El comprador puede ver el precio de entrega que publique el negocio. Si el precio queda por confirmar, el negocio lo comunica posteriormente. Las etiquetas PDF/QR son herramientas internas. WhatsApp se utiliza mediante un enlace y envío manual; sus mensajes y copias quedan fuera del borrado directo de RutaNova. Estas reglas son coherentes con TERMINOS.md y PRIVACIDAD.md.
 
 ## 3. Confidencialidad, acceso y controles comprobados
 

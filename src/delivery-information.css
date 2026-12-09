@@ -1,0 +1,14 @@
+.delivery-information {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.delivery-information p {
+  margin: 0;
+}
+
+.delivery-information-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

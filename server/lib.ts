@@ -277,7 +277,7 @@ function shipmentQuery(includeDocument: boolean) {
   return `SELECT s.id,s.reference,s.recipient_name AS recipientName,s.phone,${document}
   s.department,s.province,s.district,s.carrier_id AS carrierId,CASE WHEN s.delivery_method='delivery' THEN 'Delivery propio' ELSE COALESCE(s.carrier_name_snapshot,c.name) END AS carrierName,s.agency_id AS agencyId,COALESCE(s.agency_name_snapshot,a.name) AS agencyName,COALESCE(s.agency_address_snapshot,a.address) AS agencyAddress,
   s.delivery_method AS deliveryMethod,s.scheduled_date AS scheduledDate,s.delivery_zone_id AS deliveryZoneId,s.delivery_address AS deliveryAddress,s.delivery_reference AS deliveryReference,s.delivery_fee_cents AS deliveryFeeCents,
-  s.notes,s.status,s.created_at AS createdAt,s.updated_at AS updatedAt FROM shipments s LEFT JOIN carriers c ON c.id=s.carrier_id LEFT JOIN agencies a ON a.id=s.agency_id`;
+  s.delivery_public_fee_cents AS deliveryPublicFeeCents,s.notes,s.status,s.created_at AS createdAt,s.updated_at AS updatedAt FROM shipments s LEFT JOIN carriers c ON c.id=s.carrier_id LEFT JOIN agencies a ON a.id=s.agency_id`;
 }
 // Complete documents are requested only by authorized detail/export operations.
 export const shipmentSelect = shipmentQuery(true);

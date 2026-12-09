@@ -26,6 +26,7 @@ export interface PublicShipmentReceipt {
   district?: string;
   deliveryAddress?: string | null;
   deliveryReference?: string | null;
+  deliveryPublicFeeCents?: number;
 }
 /** Pick only receipt fields. Never carry documents, internal prices or provider/session tokens. */
 export function publicShipmentReceipt(value: unknown): PublicShipmentReceipt {
@@ -51,5 +52,14 @@ export function publicShipmentReceipt(value: unknown): PublicShipmentReceipt {
     if (typeof raw[field] === 'string') receipt[field] = raw[field] as string;
   if (raw.deliveryMethod === 'agency' || raw.deliveryMethod === 'delivery')
     receipt.deliveryMethod = raw.deliveryMethod;
+  const fee = raw.deliveryPublicFeeCents;
+  if (
+    receipt.deliveryMethod === 'delivery' &&
+    typeof fee === 'number' &&
+    Number.isInteger(fee) &&
+    fee >= 0 &&
+    fee <= 10000000
+  )
+    receipt.deliveryPublicFeeCents = fee;
   return receipt;
 }

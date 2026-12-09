@@ -76,6 +76,7 @@ export const deliveryZoneSchema = z
       .regex(/^\d{6}$/, 'El ubigeo debe tener seis dígitos.')
       .optional(),
     feeCents: z.number().int().min(0).max(10000000).nullable(),
+    publicFeeCents: z.number().int().min(0).max(10000000).nullable().optional(),
   })
   .strict()
   .superRefine((zone, ctx) => {
@@ -202,10 +203,22 @@ const fulfillmentSettingsSchema = z
     delivery: z
       .object({
         enabled: z.boolean(),
+        pricingMode: z.enum(['pending', 'flat', 'district']).optional(),
+        deliveryMessage: z.string().trim().max(300).optional(),
+        deliveryWindow: z
+          .object({
+            start: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+            end: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+            published: z.boolean(),
+          })
+          .strict()
+          .refine(({ start, end }) => start < end, 'La hora final debe ser posterior a la inicial.')
+          .optional(),
         flatRate: z
           .object({
             enabled: z.boolean(),
             feeCents: z.number().int().min(0).max(10000000).nullable(),
+            publicFeeCents: z.number().int().min(0).max(10000000).nullable().optional(),
           })
           .strict()
           .optional(),
@@ -228,10 +241,35 @@ const fulfillmentSettingsSchema = z
         (v) => !v.enabled || v.zones.some(deliveryZoneEnabled),
         'Habilita al menos una zona para activar delivery.',
       )
-      .refine(
-        (v) => !v.flatRate?.enabled || v.flatRate.feeCents !== null,
-        'Completa el importe de la tarifa plana.',
-      ),
+      .superRefine((delivery, ctx) => {
+        if (
+          (delivery.pricingMode === 'flat' &&
+            delivery.enabled &&
+            delivery.flatRate?.publicFeeCents == null) ||
+          (delivery.pricingMode === undefined &&
+            delivery.flatRate?.enabled &&
+            delivery.flatRate.feeCents === null)
+        )
+          ctx.addIssue({
+            code: 'custom',
+            path: ['flatRate', delivery.pricingMode === 'flat' ? 'publicFeeCents' : 'feeCents'],
+            message: 'Completa el importe de la tarifa plana.',
+          });
+        if (delivery.enabled && delivery.pricingMode === 'district')
+          delivery.zones.forEach((zone, index) => {
+            if (deliveryZoneEnabled(zone) && zone.publicFeeCents == null)
+              ctx.addIssue({
+                code: 'custom',
+                path: ['zones', index, 'publicFeeCents'],
+                message:
+                  'Completa el precio de delivery para ' +
+                  zone.district +
+                  ', ' +
+                  zone.province +
+                  '.',
+              });
+          });
+      }),
   })
   .strict();
 // Older tenants may have a single saved dispatch calendar. Seed only a missing
@@ -252,18 +290,61 @@ export const fulfillmentSchema = z.preprocess((input) => {
   return { ...settings, delivery: { ...delivery, schedule: settings.dispatchSchedule } };
 }, fulfillmentSettingsSchema);
 export type FulfillmentSettings = z.infer<typeof fulfillmentSchema>;
+export type DeliverySettings = FulfillmentSettings['delivery'];
+export interface DeliveryPresentation {
+  message?: string;
+  hours?: { start: string; end: string };
+}
 // Public coverage never includes the business's internal delivery fees.
 export type PublicFulfillmentSettings = Omit<FulfillmentSettings, 'delivery'> & {
-  delivery: Omit<FulfillmentSettings['delivery'], 'zones' | 'flatRate'> & {
-    zones: Omit<DeliveryZone, 'feeCents' | 'enabled'>[];
+  delivery: Pick<DeliverySettings, 'enabled' | 'schedule'> & {
+    zones: (Omit<DeliveryZone, 'feeCents' | 'enabled' | 'publicFeeCents'> & {
+      publicFeeCents?: number;
+    })[];
+    presentation?: DeliveryPresentation;
   };
 };
 export function publicDeliveryZones(
   zones: readonly DeliveryZone[],
+  delivery?: DeliverySettings,
 ): PublicFulfillmentSettings['delivery']['zones'] {
-  return zones
-    .filter(deliveryZoneEnabled)
-    .map(({ feeCents: _feeCents, enabled: _enabled, ...zone }) => zone);
+  return zones.filter(deliveryZoneEnabled).map((zone) => {
+    const {
+      feeCents: _feeCents,
+      enabled: _enabled,
+      publicFeeCents: _configuredFee,
+      ...publicZone
+    } = zone;
+    const fee = delivery ? publicDeliveryFee(delivery, zone) : null;
+    return fee === null ? publicZone : { ...publicZone, publicFeeCents: fee };
+  });
+}
+export function publicDeliveryFee(delivery: DeliverySettings, zone: DeliveryZone): number | null {
+  if (delivery.pricingMode === 'flat') return delivery.flatRate?.publicFeeCents ?? null;
+  if (delivery.pricingMode === 'district') return zone.publicFeeCents ?? null;
+  return null;
+}
+export function deliveryPresentation(delivery: DeliverySettings): DeliveryPresentation {
+  const window = delivery.deliveryWindow;
+  return {
+    ...(delivery.deliveryMessage ? { message: delivery.deliveryMessage.trim() } : {}),
+    ...(window?.published && window.start < window.end
+      ? { hours: { start: window.start, end: window.end } }
+      : {}),
+  };
+}
+export function deliveryCostLabel(fee?: number | null) {
+  return fee == null
+    ? DELIVERY_COST_PENDING
+    : fee === 0
+      ? 'Delivery gratis'
+      : 'Costo de entrega: S/ ' + (fee / 100).toFixed(2);
+}
+export function deliveryTimeLabel(time: string) {
+  const [hour, minute] = time.split(':').map(Number);
+  return (
+    (hour % 12 || 12) + ':' + String(minute).padStart(2, '0') + (hour < 12 ? ' a. m.' : ' p. m.')
+  );
 }
 export function deliveryFee(
   delivery: FulfillmentSettings['delivery'],
@@ -363,6 +444,7 @@ export interface SummaryShipment {
   scheduledDate?: string | null;
   deliveryAddress?: string | null;
   deliveryReference?: string | null;
+  deliveryPublicFeeCents?: number | null;
   status: string;
 }
 export function shortShipmentDate(date?: string | null): string {
@@ -409,6 +491,9 @@ export function buildShipmentSummary(_tenantName: string, s: SummaryShipment): s
         ]
       : [`🏢 Agencia: ${text(s.agencyName) || 'Por confirmar'}`]),
     `🚚 ${delivery ? 'Delivery' : carrier}`,
+    ...(delivery && s.deliveryPublicFeeCents != null
+      ? [deliveryCostLabel(s.deliveryPublicFeeCents)]
+      : []),
     `📅 ${shortShipmentDate(s.scheduledDate)}`,
   ].join('\n\n');
 }

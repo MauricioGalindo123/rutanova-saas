@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { Hono } from 'hono';
 import { registerHooks } from 'node:module';
 import { createHash } from 'node:crypto';
-import { defaultFulfillment, limaNow } from '../shared/fulfillment.ts';
+import { defaultFulfillment, fulfillmentSchema, limaNow } from '../shared/fulfillment.ts';
 const localSource = new URL('../', import.meta.url).href;
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -170,6 +170,9 @@ function fixture(t, { enabled = true, olva = false } = {}) {
     phone = '999222333',
     key = crypto.randomUUID(),
     address = 'Dirección ficticia 123',
+    zone = { id: 'memory-miraflores', district: 'MIRAFLORES' },
+    quote,
+    expectedStatus = 201,
   } = {}) {
     const ticket = await (await request('/api/public/memory-' + tenant + '/challenge')).json();
     clock += 1500;
@@ -178,7 +181,7 @@ function fixture(t, { enabled = true, olva = false } = {}) {
       phone,
       department: 'LIMA',
       province: 'LIMA',
-      district: 'MIRAFLORES',
+      district: method === 'delivery' ? zone.district : 'MIRAFLORES',
       deliveryMethod: method === 'delivery' ? 'delivery' : 'agency',
       scheduledDate: limaNow(new Date(Date.now() + 86400000)).date,
       privacyAccepted: true,
@@ -187,9 +190,10 @@ function fixture(t, { enabled = true, olva = false } = {}) {
       ...(remember ? { rememberCustomer: true } : {}),
       ...(method === 'delivery'
         ? {
-            deliveryZoneId: 'memory-miraflores',
+            deliveryZoneId: zone.id,
             deliveryAddress: address,
             deliveryReference: 'Referencia ficticia',
+            ...(quote !== undefined ? { deliveryQuotedFeeCents: quote } : {}),
           }
         : {
             carrierId: method,
@@ -204,7 +208,7 @@ function fixture(t, { enabled = true, olva = false } = {}) {
       body: JSON.stringify(payload),
     });
     const data = await response.json();
-    assert.equal(response.status, 201, JSON.stringify(data));
+    assert.equal(response.status, expectedStatus, JSON.stringify(data));
     return {
       response,
       data,
@@ -343,6 +347,68 @@ test('sin consentimiento no se guarda perfil; reintento idempotente no expide pe
   assert.equal(f.db.prepare('SELECT COUNT(*) n FROM customer_device_preferences').get().n, 1);
   assert.equal(f.db.prepare('SELECT used FROM monthly_usage WHERE tenant_id=?').get('a').used, 2);
   assert.equal(f.challengeCalls(), 2);
+});
+test('precios públicos de delivery son por empresa y distrito, se validan y quedan en el pedido', async (t) => {
+  const f = fixture(t);
+  const settings = JSON.parse(f.db.prepare("SELECT fulfillment_settings FROM tenants WHERE id='a'").get().fulfillment_settings);
+  const delivery = settings.delivery;
+  const save = () => f.db.prepare("UPDATE tenants SET fulfillment_settings=? WHERE id='a'").run(JSON.stringify(fulfillmentSchema.parse(settings)));
+  const publicOptions = async (tenant = 'a') =>
+    (await (await f.request('/api/public/memory-' + tenant)).json()).tenant.fulfillment.delivery;
+  delivery.zones[0].feeCents = 4200;
+  save();
+  const legacy = await publicOptions();
+  assert.equal(legacy.zones[0].feeCents, undefined);
+  assert.equal(legacy.zones[0].publicFeeCents, undefined);
+  const pending = await f.submit({ remember: false });
+  assert.equal(pending.data.shipment.deliveryPublicFeeCents, null);
+  assert.equal(pending.data.shipment.deliveryFeeCents, undefined);
+  assert.doesNotMatch(pending.data.whatsapp.message, /42\.00/);
+  delivery.pricingMode = 'flat';
+  delivery.flatRate = { enabled: false, feeCents: 9600 };
+  assert.equal(fulfillmentSchema.safeParse(settings).success, false);
+  delivery.flatRate.publicFeeCents = 1000;
+  delivery.deliveryMessage = 'El repartidor llamará antes de llegar.';
+  delivery.deliveryWindow = { start: '14:00', end: '20:00', published: true };
+  save();
+  const published = await publicOptions();
+  assert.equal(published.flatRate, undefined);
+  assert.equal(published.zones[0].publicFeeCents, 1000);
+  assert.deepEqual(published.presentation, {
+    message: delivery.deliveryMessage, hours: { start: '14:00', end: '20:00' },
+  });
+  assert.equal((await publicOptions('b')).zones[0].publicFeeCents, undefined);
+  const flat = await f.submit({ quote: 1000 });
+  assert.equal(flat.data.shipment.deliveryPublicFeeCents, 1000);
+  assert.match(flat.data.whatsapp.message, /S\/ 10\.00/);
+  delivery.pricingMode = 'district';
+  delivery.deliveryWindow.published = false;
+  assert.equal(fulfillmentSchema.safeParse(settings).success, false);
+  delivery.zones[0].publicFeeCents = 2500;
+  const freeZone = { id: 'memory-barranco', district: 'BARRANCO' };
+  delivery.zones.push({ ...freeZone, department: 'LIMA', province: 'LIMA', ubigeo: '150104', feeCents: null });
+  assert.equal(fulfillmentSchema.safeParse(settings).success, false);
+  delivery.zones[1].publicFeeCents = 0;
+  assert.equal(fulfillmentSchema.safeParse(settings).success, true);
+  save();
+  assert.deepEqual((await publicOptions()).zones.map(z => z.publicFeeCents), [2500, 0]);
+  assert.equal((await publicOptions()).presentation.hours, undefined);
+  const stale = await f.submit({ quote: 1000, expectedStatus: 409 });
+  assert.equal(stale.data.code, 'DELIVERY_QUOTE_CHANGED');
+  f.advance(61000);
+  const paid = await f.submit({ quote: 2500 });
+  const free = await f.submit({ quote: 0, zone: freeZone });
+  assert.equal(paid.data.shipment.deliveryPublicFeeCents, 2500);
+  assert.equal(free.data.shipment.deliveryPublicFeeCents, 0);
+  assert.match(free.data.whatsapp.message, /Delivery gratis/);
+  const replay = await f.request('/api/public/memory-a/shipments', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': flat.key },
+    body: JSON.stringify(flat.payload),
+  });
+  assert.equal(replay.status, 200);
+  assert.equal((await replay.json()).shipment.deliveryPublicFeeCents, 1000);
+  assert.deepEqual(f.db.prepare('SELECT delivery_public_fee_cents AS fee FROM shipments ORDER BY rowid').all().map(row => row.fee), [null, 1000, 2500, 0]);
 });
 test('un dispositivo recuerda A, B, C, A y B sin confundir perfiles ni duplicar pedidos', async (t) => {
   const f = fixture(t);

@@ -123,6 +123,7 @@ export interface Shipment {
   deliveryAddress?: string | null;
   deliveryReference?: string | null;
   deliveryFeeCents?: number | null;
+  deliveryPublicFeeCents?: number | null;
 }
 export const statusLabels: Record<Status, string> = {
   recibido: 'Recibido',

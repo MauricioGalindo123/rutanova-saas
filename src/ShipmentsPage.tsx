@@ -38,6 +38,7 @@ import {
   type Shipment,
   type Status,
 } from './lib/api';
+import { deliveryCostLabel } from '../shared/fulfillment';
 export interface ShipmentList {
   shipments: Shipment[];
   total: number;
@@ -226,9 +227,12 @@ function ShipmentDetail({
               {data.shipment.deliveryReference && (
                 <span>Referencia: {data.shipment.deliveryReference}</span>
               )}
-              {data.shipment.deliveryFeeCents != null && (
+              {data.shipment.deliveryMethod === 'delivery' && (
+                <span>{deliveryCostLabel(data.shipment.deliveryPublicFeeCents)}</span>
+              )}
+              {data.shipment.deliveryPublicFeeCents == null && data.shipment.deliveryFeeCents != null && (
                 <span>
-                  Tarifa registrada: S/ {(data.shipment.deliveryFeeCents / 100).toFixed(2)}
+                  Tarifa interna registrada: S/ {(data.shipment.deliveryFeeCents / 100).toFixed(2)}
                 </span>
               )}
               <span>

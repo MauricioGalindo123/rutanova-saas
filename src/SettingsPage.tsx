@@ -74,11 +74,12 @@ function SettingsSection({
       className={'panel rn-settings-section' + (error ? ' has-error' : '')}
       data-settings-section={id}
       open={open}
-      onToggle={(event) => {
-        if (event.target === event.currentTarget) onOpenChange(id, event.currentTarget.open);
-      }}
     >
       <summary
+        onClick={(event) => {
+          event.preventDefault();
+          onOpenChange(id, !open);
+        }}
         aria-label={titles[id]}
         aria-describedby={
           'settings-' + id + '-description' + (error ? ' settings-' + id + '-error' : '')
@@ -466,7 +467,7 @@ export default function SettingsPage() {
         <SettingsSection
           {...sectionProps('delivery')}
           icon={Bike}
-          description="Activa tu delivery, define cobertura y tarifas internas."
+          description="Configura la cobertura, los precios de entrega y el aviso público."
           summary={
             fulfillment.delivery.enabled
               ? fulfillment.delivery.zones.filter(deliveryZoneEnabled).length + ' zonas activas'

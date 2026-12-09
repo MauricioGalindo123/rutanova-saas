@@ -40,14 +40,16 @@ import {
   buildWhatsAppUrl,
   availability,
   defaultFulfillment,
+  publicDeliveryZones,
   DELIVERY_COST_NOTICE,
-  DELIVERY_COST_PENDING,
+  deliveryCostLabel,
   type PublicFulfillmentSettings,
   formatScheduledDate,
   deliveryZoneEnabled,
   enabledDeliveryZones,
 } from '../shared/fulfillment';
 import FulfillmentCalendar from './FulfillmentCalendar';
+import DeliveryInformation from './DeliveryInformation';
 import { TurnstileChallenge } from './TurnstileChallenge';
 import { Confetti, FormProgress } from './PublicFormExtras';
 interface SubmissionProtection {
@@ -307,7 +309,11 @@ export default function PublicForm({
       document.removeEventListener('visibilitychange', visibility);
     };
   }, [data?.serverNow]);
-  const fulfillment = data?.tenant.fulfillment || defaultFulfillment();
+  const defaults = defaultFulfillment();
+  const fulfillment: PublicFulfillmentSettings = data?.tenant.fulfillment ?? {
+    ...defaults,
+    delivery: { ...defaults.delivery, zones: publicDeliveryZones(defaults.delivery.zones) },
+  };
   const isDelivery = method === 'delivery';
   const phoneReady = demoMode || validBuyerWhatsApp(phone);
   const methodsReady = phoneReady && (demoMode || validRecipientName(recipientName));
@@ -553,6 +559,9 @@ export default function PublicForm({
             carrierId: undefined,
             agencyId: undefined,
             deliveryZoneId: zone!.id,
+            ...(!demoMode && (fulfillment.delivery.presentation || zone?.publicFeeCents != null)
+              ? { deliveryQuotedFeeCents: zone?.publicFeeCents ?? null }
+              : {}),
             documentType: undefined,
             documentNumber: undefined,
           }
@@ -636,6 +645,12 @@ export default function PublicForm({
         if (error.code === 'DATE_UNAVAILABLE') errors.scheduledDate = error.message;
         if (error.code === 'RECIPIENT_DOCUMENT_INVALID') errors.documentNumber = error.message;
         if (error.code === 'BUYER_PHONE_INVALID') errors.phone = error.message;
+        if (error.code === 'DELIVERY_QUOTE_CHANGED') {
+          protection.current = null;
+          setTurnstileToken('');
+          setChallengeAttempt((value) => value + 1);
+          reload();
+        }
         if (
           isDirectMode &&
           (error.code === 'DIRECT_SELECTION_INVALID' || error.code === 'DIRECT_SELECTION_CHANGED')
@@ -748,8 +763,7 @@ export default function PublicForm({
     if (!memoryProfile) return;
     const touched = memoryTouched.current;
     const { common, delivery, agencies } = memoryProfile;
-    if (!touched.name)
-      setRecipientName((value) => (value === common.recipientName ? '' : value));
+    if (!touched.name) setRecipientName((value) => (value === common.recipientName ? '' : value));
     if (delivery) {
       if (!touched.address)
         setDeliveryAddress((value) => (value === delivery.deliveryAddress ? '' : value));
@@ -1020,7 +1034,7 @@ export default function PublicForm({
                 )}
               </dl>
             )}
-            {confirmationDelivery && <p>{DELIVERY_COST_PENDING}</p>}
+            {confirmationDelivery && <p>{deliveryCostLabel(receipt?.deliveryPublicFeeCents)}</p>}
             {summary?.enabled && summary.url && (
               <>
                 <a
@@ -1367,7 +1381,16 @@ export default function PublicForm({
                               placeholder="Un punto de referencia"
                             />
                           </Field>
-                          <Notice>{DELIVERY_COST_NOTICE}</Notice>
+                          {zone ? (
+                            <DeliveryInformation
+                              fee={zone.publicFeeCents}
+                              presentation={fulfillment.delivery.presentation}
+                            />
+                          ) : !fulfillment.delivery.zones.some(
+                              (district) => district.publicFeeCents != null,
+                            ) && !fulfillment.delivery.presentation?.message ? (
+                            <Notice>{DELIVERY_COST_NOTICE}</Notice>
+                          ) : null}
                           {!rows.length && (
                             <Notice>
                               Este negocio aún no tiene zonas de delivery disponibles. Consulta con

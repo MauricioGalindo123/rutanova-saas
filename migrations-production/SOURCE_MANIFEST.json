@@ -242,6 +242,14 @@
       "productionSha256": "a61d579f2e9eb970f7bf4bfd220687003a03ae2ecbd5f7fad7ccafa2b63b1229",
       "byteIdentical": true,
       "difference": null
+    },
+    {
+      "source": "migrations/0031_delivery_public_price.sql",
+      "production": "migrations-production/0031_delivery_public_price.sql",
+      "sourceSha256": "7a6cd33088d7ae4803d0b9b5bc93157106ec5446dadfaa2a3284249dbe42bdad",
+      "productionSha256": "7a6cd33088d7ae4803d0b9b5bc93157106ec5446dadfaa2a3284249dbe42bdad",
+      "byteIdentical": true,
+      "difference": null
     }
   ],
   "hashFormat": "sha256-git-lf-v1"

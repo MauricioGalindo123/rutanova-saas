@@ -28,8 +28,10 @@ import {
   buildWhatsAppUrl,
   calendarDateSchema,
   deliveryFee,
+  deliveryPresentation,
   deliveryZoneEnabled,
   publicDeliveryZones,
+  publicDeliveryFee,
 } from '../shared/fulfillment';
 import {
   recipientDocumentError,
@@ -198,13 +200,16 @@ export async function validateFulfillment(
       fail(422, 'La dirección está fuera de la cobertura de delivery.');
     if (!data.deliveryAddress || data.deliveryAddress.trim().length < 5)
       fail(422, 'Completa la dirección de entrega.');
-    return deliveryFee(settings.delivery, zone);
+    return {
+      internal: deliveryFee(settings.delivery, zone),
+      published: publicDeliveryFee(settings.delivery, zone),
+    };
   }
   if (data.deliveryZoneId || data.deliveryAddress || data.deliveryReference)
     fail(422, 'La entrega por agencia no utiliza campos de delivery.');
   if (validateDirectDestination) await validateDirectDestination();
   else await validateAgency(c, tenant, data);
-  return null;
+  return { internal: null, published: null };
 }
 export function whatsappFor(tenant: TenantRow, shipment: SummaryShipment) {
   const settings = tenantFulfillment(tenant).whatsapp;
@@ -228,8 +233,12 @@ async function confirmation(c: AppContext, tenant: TenantRow, shipmentId: string
     .first<SavedShipment>();
   if (!saved) fail(404, 'Registro no encontrado.');
   // Only this response carries confirmation data. There is no unauthenticated lookup by ID.
-  const { documentNumber: _number, documentType: _type, ...safe } = saved;
-  if (saved.deliveryMethod === 'delivery') delete safe.deliveryFeeCents;
+  const {
+    documentNumber: _number,
+    documentType: _type,
+    deliveryFeeCents: _internalFee,
+    ...safe
+  } = saved;
   return { shipment: safe, whatsapp: whatsappFor(tenant, saved) };
 }
 export function registerFulfillment(app: Hono<AppEnvironment>) {
@@ -270,7 +279,8 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
           delivery: {
             enabled: fulfillment.delivery.enabled,
             schedule: fulfillment.delivery.schedule,
-            zones: publicDeliveryZones(fulfillment.delivery.zones),
+            zones: publicDeliveryZones(fulfillment.delivery.zones, fulfillment.delivery),
+            presentation: deliveryPresentation(fulfillment.delivery),
           },
         },
       },
@@ -378,6 +388,7 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
           turnstileToken: z.string().max(2048).optional(),
           agencySelectionToken: z.string().max(4096).optional(),
           rememberCustomer: z.boolean().optional(),
+          deliveryQuotedFeeCents: z.number().int().min(0).max(10000000).nullable().optional(),
         })
         .strict(),
     );
@@ -415,7 +426,7 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
     const nonce = await verifySubmission(c, tenant.id, formToken, turnstileToken);
     await protectPublicQuota(c, tenant.id);
     let directSelection: Awaited<ReturnType<typeof resolveDirectSelection>> | undefined;
-    const feeCents = await validateFulfillment(
+    const fee = await validateFulfillment(
       c,
       tenant,
       data,
@@ -433,6 +444,16 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
           }
         : undefined,
     );
+    if (
+      data.deliveryMethod === 'delivery' &&
+      (fee.published !== null || data.deliveryQuotedFeeCents !== undefined) &&
+      data.deliveryQuotedFeeCents !== fee.published
+    )
+      fail(
+        409,
+        'El precio de delivery cambió. Revisa el importe actualizado y vuelve a enviar.',
+        'DELIVERY_QUOTE_CHANGED',
+      );
     const shipmentId = id();
     const reference = `RN-${id().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
     // Concurrent retries skip INSERT entirely, therefore also skip quota increment.
@@ -458,11 +479,12 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
       data.deliveryZoneId || null,
       data.deliveryAddress || null,
       data.deliveryReference || null,
-      feeCents,
+      fee.internal,
+      fee.published,
       nonce,
     ];
     const shipmentStatement = c.env.DB.prepare(
-      `INSERT INTO shipments(id,tenant_id,reference,recipient_name,phone,document_type,document_number,department,province,district,carrier_id,agency_id,notes,privacy_version,idempotency_key,request_hash,delivery_method,scheduled_date,delivery_zone_id,delivery_address,delivery_reference,delivery_fee_cents,submission_nonce)
+      `INSERT INTO shipments(id,tenant_id,reference,recipient_name,phone,document_type,document_number,department,province,district,carrier_id,agency_id,notes,privacy_version,idempotency_key,request_hash,delivery_method,scheduled_date,delivery_zone_id,delivery_address,delivery_reference,delivery_fee_cents,delivery_public_fee_cents,submission_nonce)
       SELECT ${values.map(() => '?').join(',')} WHERE NOT EXISTS(SELECT 1 FROM shipments WHERE tenant_id=? AND idempotency_key=?)`,
     ).bind(...values, tenant.id, key);
     if (directSelection)

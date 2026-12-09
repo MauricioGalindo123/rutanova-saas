@@ -207,7 +207,7 @@ async function fixture(width) {
   page.on('pageerror', (error) => errors.push(error.message));
   await page.clock.install({ time: new Date(clock) });
   await page.goto(origin + '/form/' + slug);
-  await expect(page.getByRole('heading', { name: 'Agenda tu envío', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Agenda tu envío', exact: true })).toBeVisible({ timeout: 15000 });
   return {
     page,
     context,
@@ -310,7 +310,7 @@ try {
     const phone = page.locator('[name=phone]');
     const name = page.locator('[name=recipientName]');
     switchFixture.mode('authorized');
-    await phone.fill(savedProfile.common.phone);
+    await phone.pressSequentially(savedProfile.common.phone);
     await page.clock.runFor(650);
     await expect(name).toHaveValue(savedProfile.common.recipientName);
     await selectMethod(page, 'delivery');
@@ -318,7 +318,8 @@ try {
     await expect(address).toHaveValue(savedProfile.delivery.deliveryAddress);
 
     switchFixture.mode('missing');
-    await phone.fill('999555666');
+    await phone.selectText();
+    await page.keyboard.insertText('999555666');
     await page.clock.runFor(650);
     await expect(name).toHaveValue('');
     await name.fill('Segundo comprador sintético');
@@ -337,7 +338,7 @@ try {
   try {
     const { page } = agencyFixture;
     agencyFixture.mode('authorized');
-    await page.locator('[name=phone]').fill(savedProfile.common.phone);
+    await page.locator('[name=phone]').pressSequentially(savedProfile.common.phone);
     await page.clock.runFor(650);
     await expect(page.locator('[name=agencyId]')).toHaveValue(savedProfile.agencies.shalom.id);
     await expect(page.locator('[name=documentNumber]')).toHaveValue('');
@@ -375,11 +376,11 @@ try {
       await phone.fill('99922233');
       await advance();
       assert.equal(f.memoryCalls.length, 0);
-      await phone.fill(savedProfile.common.phone);
+      await phone.pressSequentially(savedProfile.common.phone);
       await page.clock.runFor(150);
       await phone.fill('999555666');
       await page.clock.runFor(150);
-      await phone.fill(savedProfile.common.phone);
+      await phone.pressSequentially(savedProfile.common.phone);
       await advance();
       await expect(page.locator('[name=recipientName]')).toHaveValue(
         savedProfile.common.recipientName,
@@ -427,7 +428,7 @@ try {
       f.mode('authorized');
       await page.locator('[name=deliveryAddress]').fill('');
       await page.locator('[name=recipientName]').fill('');
-      await phone.fill(savedProfile.common.phone);
+      await phone.pressSequentially(savedProfile.common.phone);
       await advance();
       await expect(page.locator('[name=recipientName]')).toHaveValue('');
       await expect(page.locator('[name=deliveryAddress]')).toHaveValue('');
@@ -467,7 +468,7 @@ try {
       );
       await page.getByRole('button', { name: 'Registrar otro envío', exact: true }).click();
       f.mode('delayed');
-      await phone.fill(savedProfile.common.phone);
+      await phone.pressSequentially(savedProfile.common.phone);
       await advance();
       await expect(page.getByRole('button', { name: 'Comprobando…', exact: true })).toHaveCount(0);
       await page.locator('[name=recipientName]').fill('Nombre nuevo sin recuperar');

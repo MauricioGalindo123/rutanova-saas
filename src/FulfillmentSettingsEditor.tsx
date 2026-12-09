@@ -9,6 +9,7 @@ import {
 } from '../shared/fulfillment';
 import { limaCoverage, MAX_DELIVERY_ZONES, deliveryZoneEnabled } from '../shared/delivery-coverage';
 import DeliveryCoverageEditor from './DeliveryCoverageEditor';
+import DeliveryPricingEditor from './DeliveryPricingEditor';
 
 export function ScheduleEditor({
   label,
@@ -429,59 +430,11 @@ export default function FulfillmentSettingsEditor({
             Habilita únicamente los distritos que atiendes. La cobertura pertenece a tu negocio;
             puedes combinar provincias de todo el Perú.
           </p>
-          <label className="check-label">
-            <input
-              type="checkbox"
-              checked={delivery.flatRate?.enabled || false}
-              onChange={(event) =>
-                onChange({
-                  ...value,
-                  delivery: {
-                    ...delivery,
-                    flatRate: {
-                      enabled: event.target.checked,
-                      feeCents: delivery.flatRate?.feeCents ?? null,
-                    },
-                  },
-                })
-              }
-            />
-            <span>Usar tarifa plana interna para todos los distritos cubiertos</span>
-          </label>
-          {delivery.flatRate?.enabled && (
-            <Field
-              label="Tarifa plana en soles"
-              hint="Sólo visible para tu negocio. Se conserva en cada solicitud nueva; no cambia los importes históricos ni se publica en el formulario."
-            >
-              <input
-                type="number"
-                min={0}
-                max={100000}
-                step="0.01"
-                required
-                value={delivery.flatRate.feeCents === null ? '' : delivery.flatRate.feeCents / 100}
-                onChange={(event) =>
-                  onChange({
-                    ...value,
-                    delivery: {
-                      ...delivery,
-                      flatRate: {
-                        enabled: true,
-                        feeCents:
-                          event.target.value === ''
-                            ? null
-                            : Math.round(Number(event.target.value) * 100),
-                      },
-                    },
-                  })
-                }
-              />
-            </Field>
-          )}
           <DeliveryCoverageEditor
             zones={delivery.zones}
             onChange={(zones) => onChange({ ...value, delivery: { ...delivery, zones } })}
           />
+          <DeliveryPricingEditor delivery={delivery} onChange={(next) => onChange({ ...value, delivery: next })} />
           <details>
             <summary>Cobertura opcional: provincia de Lima (43 distritos)</summary>
             <div className="form-stack">
@@ -593,23 +546,6 @@ export default function FulfillmentSettingsEditor({
                         minLength={2}
                         maxLength={100}
                         onChange={(event) => patchZone({ district: event.target.value })}
-                      />
-                    </Field>
-                    <Field label="Tarifa en S/ (opcional)">
-                      <input
-                        type="number"
-                        min={0}
-                        max={100000}
-                        step="0.01"
-                        defaultValue={zone.feeCents == null ? '' : zone.feeCents / 100}
-                        onChange={(event) =>
-                          patchZone({
-                            feeCents:
-                              event.target.value === ''
-                                ? null
-                                : Math.round(Number(event.target.value) * 100),
-                          })
-                        }
                       />
                     </Field>
                   </div>
