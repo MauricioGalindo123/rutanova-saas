@@ -258,7 +258,58 @@ async function layoutChecks(page) {
 }
 
 try {
-  for (const width of [390, 1440]) {
+  const switchFixture = await fixture(390);
+  try {
+    const { page } = switchFixture;
+    const phone = page.locator('[name=phone]');
+    const name = page.locator('[name=recipientName]');
+    switchFixture.mode('authorized');
+    await phone.fill(savedProfile.common.phone);
+    await page.clock.runFor(650);
+    await expect(name).toHaveValue(savedProfile.common.recipientName);
+    await selectMethod(page, 'delivery');
+    const address = page.locator('[name=deliveryAddress]');
+    await expect(address).toHaveValue(savedProfile.delivery.deliveryAddress);
+
+    switchFixture.mode('missing');
+    await phone.fill('999555666');
+    await page.clock.runFor(650);
+    await expect(name).toHaveValue('');
+    await name.fill('Segundo comprador sintético');
+    await expect(address).toHaveValue('');
+    assert.equal(switchFixture.submissions.length, 0);
+    assert.deepEqual(switchFixture.errors, []);
+    assert.deepEqual(switchFixture.external, []);
+    report.cases.push({ width: 390, phoneSwitchClearsAutofill: true });
+  } finally {
+    await switchFixture.context.close();
+  }
+
+  const previousMethod = savedProfile.lastMethod;
+  savedProfile.lastMethod = 'shalom';
+  const agencyFixture = await fixture(390);
+  try {
+    const { page } = agencyFixture;
+    agencyFixture.mode('authorized');
+    await page.locator('[name=phone]').fill(savedProfile.common.phone);
+    await page.clock.runFor(650);
+    await expect(page.locator('[name=agencyId]')).toHaveValue(savedProfile.agencies.shalom.id);
+    await expect(page.locator('[name=documentNumber]')).toHaveValue('');
+    await expect(page.locator('[name=scheduledDate]')).toHaveValue('');
+    await page.locator('[name=documentNumber]').fill('12345678');
+    await chooseDate(page);
+    await expect(page.locator('[name=scheduledDate]')).not.toHaveValue('');
+    await page.locator('[name=recipientName]').fill('Nombre ajustado por el comprador');
+    await expect(page.locator('[name=recipientName]')).toHaveValue('Nombre ajustado por el comprador');
+    assert.deepEqual(agencyFixture.external, []);
+    report.cases.push({ width: 390, agencyAutofilled: true, identityAndDateManual: true });
+  } finally {
+    savedProfile.lastMethod = previousMethod;
+    await agencyFixture.context.close();
+  }
+
+  const widths = process.argv.includes('--phone-switch-only') ? [] : [390, 1440];
+  for (const width of widths) {
     const f = await fixture(width);
     try {
       const { page } = f,

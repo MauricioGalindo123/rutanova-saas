@@ -1,0 +1,286 @@
+.rn-settings-page {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding-bottom: 24px;
+}
+.rn-settings-page .page-title {
+  margin-bottom: 2px;
+}
+.rn-settings-page .rn-settings-form {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.rn-settings-page .rn-settings-section {
+  min-width: 0;
+  margin: 0;
+  overflow: visible;
+}
+.rn-settings-page .rn-settings-section > summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  min-height: 84px;
+  padding: 19px 20px;
+  cursor: pointer;
+  list-style: none;
+  border-radius: inherit;
+}
+.rn-settings-page .rn-settings-section > summary::-webkit-details-marker {
+  display: none;
+}
+.rn-settings-page .rn-settings-section > summary:focus-visible,
+.rn-settings-page .rn-settings-feedback:focus-visible {
+  outline: 3px solid var(--orange);
+  outline-offset: 3px;
+}
+.rn-settings-page .rn-settings-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  color: var(--orange-ink);
+  background: var(--orange-soft);
+  border-radius: 9px;
+}
+.rn-settings-page .rn-settings-section-copy {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+.rn-settings-page .rn-settings-section-copy > strong {
+  font-size: 16px;
+  line-height: 1.4;
+  margin: 0;
+}
+.rn-settings-page .rn-settings-section-copy > span {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.rn-settings-page .rn-settings-section-copy > small {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--orange-ink);
+  overflow-wrap: anywhere;
+}
+.rn-settings-page .rn-settings-chevron {
+  flex: none;
+  margin-top: 8px;
+  color: var(--muted);
+  transition: transform 150ms ease;
+}
+.rn-settings-page .rn-settings-section[open] > summary .rn-settings-chevron {
+  transform: rotate(180deg);
+}
+.rn-settings-page .rn-settings-section[open] > summary {
+  border-bottom: 1px solid var(--line);
+  border-radius: 12px 12px 0 0;
+}
+.rn-settings-page .rn-settings-section-body {
+  display: grid;
+  gap: 18px;
+  padding: 20px;
+  min-width: 0;
+}
+.rn-settings-page .rn-settings-section:not([open]) > .rn-settings-section-body {
+  display: none;
+}
+.rn-settings-page .rn-settings-section.has-error {
+  border-color: var(--orange-ink);
+}
+.rn-settings-page .rn-settings-section-error {
+  margin: 0;
+  padding: 11px 13px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--orange-ink);
+  background: var(--orange-soft);
+  border-radius: 8px;
+}
+.rn-settings-page .rn-settings-section-body > .v2-settings-section,
+.rn-settings-page .rn-settings-section-body > .v2-schedule-editor {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+.rn-settings-page .rn-settings-section-body > .v2-settings-section > legend,
+.rn-settings-page .rn-settings-section-body > .v2-schedule-editor > legend {
+  font-size: 14px;
+  padding: 0;
+  margin-bottom: 12px;
+}
+.rn-settings-page .form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rn-settings-page .field,
+.rn-settings-page input,
+.rn-settings-page select,
+.rn-settings-page textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+.rn-settings-page input:not([type='checkbox']):not([type='radio']),
+.rn-settings-page select,
+.rn-settings-page textarea,
+.rn-settings-page .button {
+  min-height: 44px;
+}
+.rn-settings-page .button {
+  white-space: normal;
+}
+.rn-settings-page .check-label {
+  min-height: 44px;
+  align-items: center;
+}
+.rn-settings-page .check-label input {
+  margin-top: 0;
+}
+.rn-settings-page input[aria-invalid='true'],
+.rn-settings-page select[aria-invalid='true'],
+.rn-settings-page textarea[aria-invalid='true'] {
+  border-color: var(--orange-ink);
+  box-shadow: 0 0 0 2px var(--orange-soft);
+}
+.rn-settings-page .rn-settings-carriers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  margin-top: 10px;
+}
+.rn-settings-page .rn-settings-carriers label {
+  min-height: 48px;
+  font-size: 13px;
+}
+.rn-settings-page .rn-settings-carriers label > span {
+  display: grid;
+  gap: 5px;
+}
+.rn-settings-page .rn-settings-carriers small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.rn-settings-page .v2-weekdays {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}
+.rn-settings-page .v2-weekdays label {
+  min-height: 44px;
+  font-size: 13px;
+}
+.rn-settings-page .v2-date-list button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.rn-settings-page .v2-inline-heading .button,
+.rn-settings-page .rn-delivery-legacy button {
+  min-height: 44px;
+}
+.rn-settings-page .rn-settings-savebar {
+  position: sticky;
+  top: 12px;
+  z-index: 8;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  box-shadow: 0 8px 24px -18px var(--ink);
+}
+.rn-settings-page .rn-settings-savebar > span {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.rn-settings-page .rn-settings-savebar .button {
+  flex: none;
+}
+.rn-settings-page .rn-settings-advanced {
+  min-width: 0;
+}
+.rn-settings-page .rn-settings-advanced .panel {
+  margin: 0;
+  box-shadow: none;
+}
+.rn-settings-page .logo-upload-preview {
+  max-width: 400px;
+}
+.rn-settings-page .panel-note {
+  margin: 0;
+}
+.rn-settings-page [data-settings-section],
+.rn-settings-page input,
+.rn-settings-page select,
+.rn-settings-page textarea {
+  scroll-margin-block: 100px;
+}
+@media (max-width: 700px) {
+  .rn-settings-page {
+    gap: 12px;
+    padding-bottom: 104px;
+  }
+  .rn-settings-page .rn-settings-section > summary {
+    padding: 16px 14px;
+    gap: 10px;
+  }
+  .rn-settings-page .rn-settings-icon {
+    width: 34px;
+    height: 34px;
+  }
+  .rn-settings-page .rn-settings-section-copy > strong {
+    font-size: 15px;
+  }
+  .rn-settings-page .rn-settings-section-body {
+    padding: 17px 14px;
+    gap: 16px;
+  }
+  .rn-settings-page .form-grid,
+  .rn-settings-page .v2-vacation,
+  .rn-settings-page .rn-settings-carriers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rn-settings-page input:not([type='checkbox']):not([type='radio']),
+  .rn-settings-page select,
+  .rn-settings-page textarea {
+    font-size: 16px;
+  }
+  .rn-settings-page .v2-weekdays {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .rn-settings-page .rn-actions {
+    flex-wrap: wrap;
+  }
+  .rn-settings-page .rn-actions input[type='number'] {
+    min-width: 0;
+    flex: 1 1 120px;
+  }
+  .rn-settings-page .rn-settings-savebar {
+    position: fixed;
+    inset: auto 12px calc(12px + env(safe-area-inset-bottom)) 12px;
+    padding: 10px 68px 10px 10px;
+    z-index: 15;
+  }
+  .rn-settings-page .rn-settings-savebar > span {
+    display: none;
+  }
+  .rn-settings-page .rn-settings-savebar .button {
+    width: 100%;
+    min-height: 46px;
+  }
+  .rn-settings-page .rn-settings-advanced .panel-form,
+  .rn-settings-page .rn-settings-advanced .section-heading {
+    padding-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rn-settings-page .rn-settings-chevron {
+    transition: none;
+  }
+}

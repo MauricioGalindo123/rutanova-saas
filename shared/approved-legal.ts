@@ -1,6 +1,6 @@
 // Commercial launch terms approved by the owner. Historical acceptances remain immutable.
 // Publication and effective date require separate authorization. Identity remains runtime-only.
-export const APPROVED_LEGAL_VERSION = '2026-12-08-commercial-v4';
+export const APPROVED_LEGAL_VERSION = '2026-12-09-commercial-v5';
 export const APPROVED_LEGAL_DOCUMENTS = [
   {
     id: 'privacidad',
@@ -165,7 +165,7 @@ El negocio decide la información de sus pedidos y da instrucciones autorizadas 
 
 La importación técnica de un directorio no acredita que sus oficinas estén operativas ni concede derechos de redistribución. Los registros inconsistentes o sin datos esenciales no se ofrecen como destinos confirmados. El negocio puede aportar un catálogo para su propio formulario si declara y documenta que puede almacenarlo y mostrarlo con ese fin; debe mantener su exactitud y comunicar su revocación o vencimiento. La plataforma conserva la procedencia y los permisos declarados, sin presentarlos como una verificación física oficial.
 
-RutaNova **no es una transportista y no genera guías oficiales**. Una solicitud registrada no acredita despacho, recojo, disponibilidad de una agencia o entrega. El formulario ofrece las agencias habilitadas por el negocio con recojo informado por el proveedor. Para Shalom y Olva Courier, el negocio también puede habilitar agencias cuyo recojo figure como desconocido si confirma su disponibilidad. El formulario advierte al comprador cuando el proveedor no ha informado el servicio de recojo. La disponibilidad de Shalom, Expreso Marvisur y Olva Courier depende de esos datos. Su aparición no implica representación ni certificación de sus oficinas. Las condiciones de transporte y entrega deben confirmarse con el transportista que corresponda.
+RutaNova **no es una transportista y no genera guías oficiales**. Una solicitud registrada no acredita despacho, recojo, disponibilidad de una agencia o entrega. El formulario ofrece las agencias habilitadas por el negocio con recojo informado por el proveedor. Al habilitar Shalom u Olva Courier, el formulario también puede mostrar agencias cuyo recojo figura como desconocido. El formulario advierte al comprador y el negocio debe confirmar la disponibilidad con la agencia antes de coordinar el envío. La disponibilidad de Shalom, Expreso Marvisur y Olva Courier depende de esos datos. Su aparición no implica representación ni certificación de sus oficinas. Las condiciones de transporte y entrega deben confirmarse con el transportista que corresponda.
 
 Las etiquetas **PDF/QR son herramientas internas del negocio** y no sustituyen documentos oficiales ni garantizan seguimiento del transportista. El negocio debe revisar los datos antes de utilizarlas.
 

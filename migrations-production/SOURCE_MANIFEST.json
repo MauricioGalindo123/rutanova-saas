@@ -234,6 +234,14 @@
       "productionSha256": "31a52133315db218d47e30dd5bb497c41f6719bae70dbf5cff3d22ac8bdacd11",
       "byteIdentical": true,
       "difference": null
+    },
+    {
+      "source": "migrations/0030_customer_memory_devices.sql",
+      "production": "migrations-production/0030_customer_memory_devices.sql",
+      "sourceSha256": "a61d579f2e9eb970f7bf4bfd220687003a03ae2ecbd5f7fad7ccafa2b63b1229",
+      "productionSha256": "a61d579f2e9eb970f7bf4bfd220687003a03ae2ecbd5f7fad7ccafa2b63b1229",
+      "byteIdentical": true,
+      "difference": null
     }
   ],
   "hashFormat": "sha256-git-lf-v1"

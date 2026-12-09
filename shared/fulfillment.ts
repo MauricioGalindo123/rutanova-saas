@@ -60,7 +60,8 @@ export const scheduleSchema = z
   );
 export type Schedule = z.infer<typeof scheduleSchema>;
 export type AgencyPickupStatus = 'confirmed' | 'unavailable' | 'unknown';
-export const agencyPickupUnknownSchema = z
+// Accept the preference stored by the previous editor when loading or saving older tenants.
+const agencyPickupUnknownSchema = z
   .object({ shalom: z.boolean().default(false), olva: z.boolean().default(false) })
   .strict();
 export const deliveryZoneSchema = z

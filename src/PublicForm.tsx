@@ -182,6 +182,7 @@ export default function PublicForm({
   const formId = useId();
   const invalidFocusScheduled = useRef(false);
   const memoryTouched = useRef({ name: false, address: false, reference: false, location: false });
+  const latestPhone = useRef('');
   const [phone, setPhone] = useState('');
   const [recipientName, setRecipientName] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
@@ -242,6 +243,7 @@ export default function PublicForm({
     setConfirmationDelivery(storedDelivery(storageKey));
     setSummary(null);
     setReceipt(null);
+    latestPhone.current = '';
     setPhone('');
     setRecipientName('');
     setDeliveryAddress('');
@@ -729,15 +731,61 @@ export default function PublicForm({
     }
   }
   function useRememberedProfile(profile: CustomerMemorySuggestion, automatic = false) {
-    if (profile.common.phone !== nationalWhatsAppInput(phone)) return;
+    if (profile.common.phone !== latestPhone.current) return;
     setMemoryProfile(profile);
     if (!memoryTouched.current.name)
       setRecipientName((current) =>
         automatic && current ? current : profile.common.recipientName,
       );
     const rememberedMethod = !method && profile.lastMethod ? profile.lastMethod : method;
-    if (!method && rememberedMethod) setMethod(rememberedMethod);
+    if (!method && rememberedMethod) {
+      setMethod(rememberedMethod);
+      setDocumentType(allowedRecipientDocuments(rememberedMethod)[0] || '');
+    }
     applyRememberedMethod(rememberedMethod, profile, automatic);
+  }
+  function clearRememberedFields() {
+    if (!memoryProfile) return;
+    const touched = memoryTouched.current;
+    const { common, delivery, agencies } = memoryProfile;
+    if (!touched.name)
+      setRecipientName((value) => (value === common.recipientName ? '' : value));
+    if (delivery) {
+      if (!touched.address)
+        setDeliveryAddress((value) => (value === delivery.deliveryAddress ? '' : value));
+      if (!touched.reference)
+        setDeliveryReference((value) => (value === delivery.deliveryReference ? '' : value));
+      if (
+        method === 'delivery' &&
+        !touched.location &&
+        location.department === delivery.department &&
+        location.province === delivery.province &&
+        location.district === delivery.district
+      )
+        setLocation(emptyLocation);
+    }
+    if (
+      !touched.location &&
+      isAgencyCarrier(method) &&
+      selectedAgency &&
+      agencies[method]?.id === selectedAgency.id
+    ) {
+      setSelectedAgency(null);
+      setLocation({ ...emptyLocation, carrierId: method });
+    }
+  }
+  function changePhone(value: string) {
+    const next = nationalWhatsAppInput(value);
+    if (next === latestPhone.current) return;
+    latestPhone.current = next;
+    clearRememberedFields();
+    const document = form.current?.elements.namedItem('documentNumber');
+    if (document instanceof HTMLInputElement) document.value = '';
+    setScheduledDate('');
+    setDateNotice('');
+    setPhone(next);
+    setMemoryProfile(null);
+    setRememberCustomer(false);
   }
   function chooseAgency(agency: Agency) {
     geolocationAttempt.current++;
@@ -758,6 +806,7 @@ export default function PublicForm({
     });
   }
   function restart() {
+    latestPhone.current = '';
     memoryTouched.current = { name: false, address: false, reference: false, location: false };
     try {
       sessionStorage.removeItem(storageKey + ':reference');
@@ -782,6 +831,8 @@ export default function PublicForm({
     setRememberCustomer(false);
     setMemorySaved(null);
     setAgencyFilters({ ...emptyAgencyFilters });
+    setSelectedAgency(null);
+    setAgencyPage(1);
     setCopyStatus('');
     setTurnstileToken('');
     setChallengeAttempt((value) => value + 1);
@@ -1142,11 +1193,7 @@ export default function PublicForm({
                         maxLength={24}
                         value={demoMode ? demoProfile.phone : phone}
                         readOnly={demoMode || busy}
-                        onChange={(event) => {
-                          setPhone(nationalWhatsAppInput(event.target.value));
-                          setMemoryProfile(null);
-                          setRememberCustomer(false);
-                        }}
+                        onChange={(event) => changePhone(event.target.value)}
                         placeholder="999 123 456"
                         aria-describedby={[
                           formId + '-phone-hint',
@@ -1589,6 +1636,7 @@ export default function PublicForm({
             slug={slug || ''}
             disabled={busy}
             onForgot={() => {
+              clearRememberedFields();
               setMemoryProfile(null);
               setRememberCustomer(false);
               setMemoryResetKey((value) => value + 1);

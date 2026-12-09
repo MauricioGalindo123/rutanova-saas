@@ -8,21 +8,17 @@ import { carrierVisibilitySql } from './carrier-policy.ts';
 import type { Env } from './types';
 import type { AppContext } from './lib';
 
-const unknownPickupCandidate =
-  "a.external_provider='tracking-peru' AND a.carrier_id IN ('shalom','olva') AND coalesce(json_type(a.services,'$.pickup'),'null')='null'";
-const unknownPickupEnabled = (env: Env) => env.TRACKING_UNCONFIRMED_PICKUP_ENABLED === 'true';
-
-/** A carrier listing cannot establish pickup capability. Only the tenant can allow an unknown. */
-export function trackingPickupVisibility(env: Env, tenantId?: string) {
-  const allowUnknown = unknownPickupEnabled(env) && Boolean(tenantId);
-  return {
-    sql:
-      "(a.external_provider IS NULL OR a.external_provider NOT IN ('tracking-peru','tracking-peru-direct') OR json_type(a.services,'$.pickup')='true'" +
-      (allowUnknown
-        ? ` OR (${unknownPickupCandidate} AND EXISTS(SELECT 1 FROM tenants t WHERE t.id=? AND t.active=1 AND json_type(t.fulfillment_settings,'$.agencyPickupUnknown.' || a.carrier_id)='true')))`
-        : ')'),
-    values: allowUnknown ? [tenantId!] : [],
-  };
+/** The caller applies the business's enabled carriers and the catalog's license. */
+export function trackingPickupVisibility(env: Env) {
+  const allowUnknown =
+    env.TRACKING_UNCONFIRMED_PICKUP_ENABLED === 'true'
+      ? " OR (a.external_provider='tracking-peru' AND a.carrier_id IN ('shalom','olva') AND coalesce(json_type(a.services,'$.pickup'),'null')='null')"
+      : '';
+  return (
+    "(a.external_provider IS NULL OR a.external_provider NOT IN ('tracking-peru','tracking-peru-direct') OR json_type(a.services,'$.pickup')='true'" +
+    allowUnknown +
+    ')'
+  );
 }
 
 export const trackingPickupStatus =
@@ -38,16 +34,15 @@ export async function getCarriers(
   const values: string[] = [];
   if (env.ENVIRONMENT === 'production' && !includeInactive) {
     const visible = csvPublicVisibility(env, tenantId);
-    const pickup = trackingPickupVisibility(env, tenantId);
     where.push(
       'EXISTS(SELECT 1 FROM agencies a WHERE a.carrier_id=carriers.id AND a.active=1 AND a.is_demo=0 AND ' +
         visible.sql +
         ' AND ' +
-        pickup.sql +
+        trackingPickupVisibility(env) +
         " AND (a.external_provider IS NULL OR a.external_provider<>'tracking-peru-direct')" +
         ')',
     );
-    values.push(...visible.values, ...pickup.values);
+    values.push(...visible.values);
   }
   if (enabled) {
     where.push('id IN (SELECT value FROM json_each(?))');
@@ -85,25 +80,13 @@ export async function configurableCarriers(env: Env, tenantId?: string) {
   const publishable = new Set(
     (await getCarriers(env, undefined, false, tenantId)).map((carrier) => carrier.id),
   );
-  const visible = csvPublicVisibility(env, tenantId);
-  const unknown = unknownPickupEnabled(env)
-    ? await env.DB.prepare(
-        `SELECT DISTINCT a.carrier_id AS id FROM agencies a WHERE a.active=1 AND a.is_demo=0 AND ${unknownPickupCandidate} AND ${visible.sql}`,
-      )
-        .bind(...visible.values)
-        .all<{ id: string }>()
-    : null;
-  const allowUnknown = new Set(unknown?.results.map(({ id }) => id));
   return all.results.map((row) => ({
     ...row,
     active: Boolean(row.active),
     selectable: publishable.has(row.id),
-    allowsUnknownPickup: allowUnknown.has(row.id),
     unavailableReason: publishable.has(row.id)
       ? null
-      : allowUnknown.has(row.id)
-        ? 'Para ofrecer los destinos con recojo por confirmar, activa la opción correspondiente más abajo.'
-        : 'No hay destinos publicables para tu negocio. Puedes aportar un catálogo propio con permiso de uso o conservar esta preferencia mientras se autoriza el catálogo general.',
+      : 'No hay destinos publicables para tu negocio. Puedes aportar un catálogo propio con permiso de uso o conservar esta preferencia mientras se autoriza el catálogo general.',
   }));
 }
 function searchable(column: string): string {
@@ -147,13 +130,12 @@ export async function agencyPage(
   const values: string[] = [];
   if (!includeInactive) {
     const visible = csvPublicVisibility(c.env, tenantId);
-    const pickup = trackingPickupVisibility(c.env, tenantId);
     clauses.push(
       visible.sql,
-      pickup.sql,
+      trackingPickupVisibility(c.env),
       "(a.external_provider IS NULL OR a.external_provider<>'tracking-peru-direct')",
     );
-    values.push(...visible.values, ...pickup.values);
+    values.push(...visible.values);
   }
   if (enabled) {
     clauses.push('a.carrier_id IN (SELECT value FROM json_each(?))');
@@ -294,17 +276,16 @@ export async function initialCatalog(
     ' AND ' +
     carrierVisibilitySql(env, 'a.carrier_id');
   const visible = csvPublicVisibility(env, tenantId);
-  const pickup = trackingPickupVisibility(env, tenantId);
   const visibilityClause = includeInactive
     ? ''
     : ' AND ' +
       visible.sql +
       ' AND ' +
-      pickup.sql +
+      trackingPickupVisibility(env) +
       " AND (a.external_provider IS NULL OR a.external_provider<>'tracking-peru-direct')";
   const enabledClause = enabled ? ' AND a.carrier_id IN (SELECT value FROM json_each(?))' : '';
   const values = [
-    ...(includeInactive ? [] : [...visible.values, ...pickup.values]),
+    ...(includeInactive ? [] : visible.values),
     ...(enabled ? [JSON.stringify(enabled)] : []),
   ];
   const rows = await env.DB.prepare(

@@ -43,13 +43,20 @@ const agency = (id) => ({
   active: true,
 });
 
-test('unknown pickup uses each tenant preference consistently across cached agencies and geographic filters', async (t) => {
+test('agencies with unknown pickup follow the carriers enabled by each business', async (t) => {
   const f = fixture();
   t.after(() => f.db.close());
   const env = { ...catalogEnv(f), TRACKING_UNCONFIRMED_PICKUP_ENABLED: 'true' };
+  const enabled = ['shalom', 'marvisur', 'olva'];
+  f.db
+    .prepare('UPDATE tenants SET enabled_carriers=? WHERE id=?')
+    .run(JSON.stringify(enabled), f.p.tenant.id);
+  f.db
+    .prepare('UPDATE tenants SET enabled_carriers=? WHERE id=?')
+    .run(JSON.stringify(['marvisur']), f.other.tenant.id);
   f.db
     .prepare('UPDATE tenants SET fulfillment_settings=? WHERE id=?')
-    .run(JSON.stringify({ agencyPickupUnknown: { shalom: true, olva: true } }), f.p.tenant.id);
+    .run(JSON.stringify({ agencyPickupUnknown: { shalom: true, olva: true } }), f.other.tenant.id);
   for (const [carrier, records] of [
     [
       'shalom',
@@ -100,12 +107,12 @@ test('unknown pickup uses each tenant preference consistently across cached agen
     }
     f.db.prepare('UPDATE agencies SET active=0 WHERE id=?').run('tracking-agency-' + carrier);
   }
-  const enabled = ['shalom', 'marvisur', 'olva'];
   const directory = (tenantId, carrierId, options = {}) => {
     const query = { carrierId, browse: '1' };
+    const saved = f.db.prepare('SELECT enabled_carriers FROM tenants WHERE id=?').get(tenantId);
     return agencyPage(
       { env: { ...env, ...options }, req: { query: (key) => query[key] } },
-      enabled,
+      JSON.parse(saved.enabled_carriers),
       false,
       true,
       undefined,
@@ -119,6 +126,7 @@ test('unknown pickup uses each tenant preference consistently across cached agen
   );
   assert.deepEqual(open.departments, ['LIMA']);
   assert.equal((await directory(f.other.tenant.id, 'shalom')).total, 0);
+  assert.equal((await directory(f.other.tenant.id, 'olva')).total, 0);
   assert.equal(
     (await directory(f.p.tenant.id, 'shalom', { TRACKING_UNCONFIRMED_PICKUP_ENABLED: 'false' }))
       .total,
@@ -137,14 +145,10 @@ test('unknown pickup uses each tenant preference consistently across cached agen
   const settings = await configurableCarriers(env, f.other.tenant.id);
   assert.deepEqual(
     settings
-      .filter((carrier) => carrier.allowsUnknownPickup)
+      .filter((carrier) => carrier.selectable)
       .map(({ id }) => id)
       .sort(),
-    ['olva', 'shalom'],
-  );
-  assert.deepEqual(
-    settings.filter((carrier) => carrier.selectable).map(({ id }) => id),
-    ['marvisur'],
+    ['marvisur', 'olva', 'shalom'],
   );
 });
 const provider =

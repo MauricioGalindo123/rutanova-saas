@@ -282,11 +282,13 @@ export default function FulfillmentSettingsEditor({
   onChange,
   tenantName,
   slug,
+  section = 'all',
 }: {
   value: FulfillmentSettings;
   onChange: (value: FulfillmentSettings) => void;
   tenantName: string;
   slug: string;
+  section?: 'all' | 'whatsapp' | 'agency-calendar' | 'delivery' | 'delivery-calendar';
 }) {
   const [manualPage, setManualPage] = useState(1);
   const [manualOpen, setManualOpen] = useState(
@@ -327,350 +329,358 @@ export default function FulfillmentSettingsEditor({
   );
   return (
     <>
-      <fieldset className="v2-settings-section">
-        <legend>WhatsApp del negocio</legend>
-        <p className="muted">
-          Abre una conversación con el resumen preparado. El cliente confirma el envío en WhatsApp
-          personal o Business.
-        </p>
-        <label className="check-label">
-          <input
-            type="checkbox"
-            checked={value.whatsapp.enabled}
-            onChange={(event) => patchWhatsApp({ enabled: event.target.checked })}
-          />
-          <span>Activar resumen por WhatsApp</span>
-        </label>
-        <div className="form-grid">
-          <Field label="Código de país">
-            <select
-              value={value.whatsapp.countryCode}
-              onChange={(event) => patchWhatsApp({ countryCode: event.target.value })}
-            >
-              <option value="51">Perú (+51)</option>
-              <option value="54">Argentina (+54)</option>
-              <option value="591">Bolivia (+591)</option>
-              <option value="55">Brasil (+55)</option>
-              <option value="56">Chile (+56)</option>
-              <option value="57">Colombia (+57)</option>
-              <option value="593">Ecuador (+593)</option>
-              <option value="34">España (+34)</option>
-              <option value="1">Estados Unidos / Canadá (+1)</option>
-              <option value="52">México (+52)</option>
-              <option value="598">Uruguay (+598)</option>
-              <option value="58">Venezuela (+58)</option>
-            </select>
-          </Field>
-          <Field
-            label="Número de WhatsApp"
-            hint="Sin código de país. Para Perú: celular de 9 dígitos."
-          >
-            <input
-              type="tel"
-              required={value.whatsapp.enabled}
-              value={value.whatsapp.number}
-              maxLength={30}
-              placeholder="987654321"
-              onChange={(event) => patchWhatsApp({ number: event.target.value })}
-            />
-          </Field>
-        </div>
-        {numberError && (
-          <p className="v2-field-error" role="alert">
-            {numberError}
+      {(section === 'all' || section === 'whatsapp') && (
+        <fieldset className="v2-settings-section">
+          <legend>WhatsApp del negocio</legend>
+          <p className="muted">
+            Abre una conversación con el resumen preparado. El cliente confirma el envío en WhatsApp
+            personal o Business.
           </p>
-        )}
-        <details>
-          <summary>Ver ejemplo del mensaje</summary>
-          <pre className="v2-summary-preview">{preview}</pre>
-        </details>
-        {previewUrl && (
-          <a
-            className="button secondary small"
-            href={previewUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <MessageCircle size={16} />
-            Probar enlace de WhatsApp
-            <ExternalLink size={14} />
-          </a>
-        )}
-        <small>
-          Esta prueba abre un mensaje de ejemplo; tú decides si lo envías. La aplicación no confirma
-          entrega del mensaje.
-        </small>
-      </fieldset>
-      <ScheduleEditor
-        label="Calendario de despachos por agencia"
-        value={value.dispatchSchedule}
-        onChange={(dispatchSchedule) => onChange({ ...value, dispatchSchedule })}
-      />
-      <fieldset className="v2-settings-section">
-        <legend>Delivery propio</legend>
-        <label className="check-label">
-          <input
-            type="checkbox"
-            checked={delivery.enabled}
-            onChange={(event) =>
-              onChange({ ...value, delivery: { ...delivery, enabled: event.target.checked } })
-            }
-          />
-          <span>Activar Delivery propio</span>
-        </label>
-        <p className="muted">
-          Habilita únicamente los distritos que atiendes. La cobertura pertenece a tu negocio;
-          puedes combinar provincias de todo el Perú.
-        </p>
-        <label className="check-label">
-          <input
-            type="checkbox"
-            checked={delivery.flatRate?.enabled || false}
-            onChange={(event) =>
-              onChange({
-                ...value,
-                delivery: {
-                  ...delivery,
-                  flatRate: {
-                    enabled: event.target.checked,
-                    feeCents: delivery.flatRate?.feeCents ?? null,
-                  },
-                },
-              })
-            }
-          />
-          <span>Usar tarifa plana interna para todos los distritos cubiertos</span>
-        </label>
-        {delivery.flatRate?.enabled && (
-          <Field
-            label="Tarifa plana en soles"
-            hint="Sólo visible para tu negocio. Se conserva en cada solicitud nueva; no cambia los importes históricos ni se publica en el formulario."
-          >
+          <label className="check-label">
             <input
-              type="number"
-              min={0}
-              max={100000}
-              step="0.01"
-              required
-              value={delivery.flatRate.feeCents === null ? '' : delivery.flatRate.feeCents / 100}
+              type="checkbox"
+              checked={value.whatsapp.enabled}
+              onChange={(event) => patchWhatsApp({ enabled: event.target.checked })}
+            />
+            <span>Activar resumen por WhatsApp</span>
+          </label>
+          <div className="form-grid">
+            <Field label="Código de país">
+              <select
+                value={value.whatsapp.countryCode}
+                onChange={(event) => patchWhatsApp({ countryCode: event.target.value })}
+              >
+                <option value="51">Perú (+51)</option>
+                <option value="54">Argentina (+54)</option>
+                <option value="591">Bolivia (+591)</option>
+                <option value="55">Brasil (+55)</option>
+                <option value="56">Chile (+56)</option>
+                <option value="57">Colombia (+57)</option>
+                <option value="593">Ecuador (+593)</option>
+                <option value="34">España (+34)</option>
+                <option value="1">Estados Unidos / Canadá (+1)</option>
+                <option value="52">México (+52)</option>
+                <option value="598">Uruguay (+598)</option>
+                <option value="58">Venezuela (+58)</option>
+              </select>
+            </Field>
+            <Field
+              label="Número de WhatsApp"
+              hint="Sin código de país. Para Perú: celular de 9 dígitos."
+            >
+              <input
+                type="tel"
+                required={value.whatsapp.enabled}
+                value={value.whatsapp.number}
+                maxLength={30}
+                placeholder="987654321"
+                onChange={(event) => patchWhatsApp({ number: event.target.value })}
+              />
+            </Field>
+          </div>
+          {numberError && (
+            <p className="v2-field-error" role="alert">
+              {numberError}
+            </p>
+          )}
+          <details>
+            <summary>Ver ejemplo del mensaje</summary>
+            <pre className="v2-summary-preview">{preview}</pre>
+          </details>
+          {previewUrl && (
+            <a
+              className="button secondary small"
+              href={previewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <MessageCircle size={16} />
+              Probar enlace de WhatsApp
+              <ExternalLink size={14} />
+            </a>
+          )}
+          <small>
+            Esta prueba abre un mensaje de ejemplo; tú decides si lo envías. La aplicación no
+            confirma entrega del mensaje.
+          </small>
+        </fieldset>
+      )}
+      {(section === 'all' || section === 'agency-calendar') && (
+        <ScheduleEditor
+          label="Calendario de despachos por agencia"
+          value={value.dispatchSchedule}
+          onChange={(dispatchSchedule) => onChange({ ...value, dispatchSchedule })}
+        />
+      )}
+      {(section === 'all' || section === 'delivery') && (
+        <fieldset className="v2-settings-section">
+          <legend>Delivery propio</legend>
+          <label className="check-label">
+            <input
+              type="checkbox"
+              checked={delivery.enabled}
+              onChange={(event) =>
+                onChange({ ...value, delivery: { ...delivery, enabled: event.target.checked } })
+              }
+            />
+            <span>Activar Delivery propio</span>
+          </label>
+          <p className="muted">
+            Habilita únicamente los distritos que atiendes. La cobertura pertenece a tu negocio;
+            puedes combinar provincias de todo el Perú.
+          </p>
+          <label className="check-label">
+            <input
+              type="checkbox"
+              checked={delivery.flatRate?.enabled || false}
               onChange={(event) =>
                 onChange({
                   ...value,
                   delivery: {
                     ...delivery,
                     flatRate: {
-                      enabled: true,
-                      feeCents:
-                        event.target.value === ''
-                          ? null
-                          : Math.round(Number(event.target.value) * 100),
+                      enabled: event.target.checked,
+                      feeCents: delivery.flatRate?.feeCents ?? null,
                     },
                   },
                 })
               }
             />
-          </Field>
-        )}
-        <DeliveryCoverageEditor
-          zones={delivery.zones}
-          onChange={(zones) => onChange({ ...value, delivery: { ...delivery, zones } })}
-        />
-        <details>
-          <summary>Cobertura opcional: provincia de Lima (43 distritos)</summary>
-          <div className="form-stack">
+            <span>Usar tarifa plana interna para todos los distritos cubiertos</span>
+          </label>
+          {delivery.flatRate?.enabled && (
+            <Field
+              label="Tarifa plana en soles"
+              hint="Sólo visible para tu negocio. Se conserva en cada solicitud nueva; no cambia los importes históricos ni se publica en el formulario."
+            >
+              <input
+                type="number"
+                min={0}
+                max={100000}
+                step="0.01"
+                required
+                value={delivery.flatRate.feeCents === null ? '' : delivery.flatRate.feeCents / 100}
+                onChange={(event) =>
+                  onChange({
+                    ...value,
+                    delivery: {
+                      ...delivery,
+                      flatRate: {
+                        enabled: true,
+                        feeCents:
+                          event.target.value === ''
+                            ? null
+                            : Math.round(Number(event.target.value) * 100),
+                      },
+                    },
+                  })
+                }
+              />
+            </Field>
+          )}
+          <DeliveryCoverageEditor
+            zones={delivery.zones}
+            onChange={(zones) => onChange({ ...value, delivery: { ...delivery, zones } })}
+          />
+          <details>
+            <summary>Cobertura opcional: provincia de Lima (43 distritos)</summary>
+            <div className="form-stack">
+              <button
+                type="button"
+                className="button secondary small"
+                disabled={limaCoverage(delivery.zones).length > MAX_DELIVERY_ZONES}
+                onClick={() =>
+                  onChange({
+                    ...value,
+                    delivery: { ...delivery, zones: limaCoverage(delivery.zones) },
+                  })
+                }
+              >
+                Habilitar toda la provincia de Lima
+              </button>
+              <small>
+                Habilita sus 43 distritos sin incluir Callao ni perder las zonas y tarifas
+                guardadas. Puedes ajustar la selección en Cobertura por provincia.
+              </small>
+            </div>
+          </details>
+          <div className="v2-inline-heading">
+            <strong>Zonas manuales</strong>
             <button
               type="button"
               className="button secondary small"
-              disabled={limaCoverage(delivery.zones).length > MAX_DELIVERY_ZONES}
-              onClick={() =>
+              disabled={delivery.zones.length >= MAX_DELIVERY_ZONES}
+              onClick={() => {
+                setManualPage(Math.ceil((manualZones.length + 1) / manualPageSize));
+                setManualOpen(true);
                 onChange({
                   ...value,
-                  delivery: { ...delivery, zones: limaCoverage(delivery.zones) },
-                })
-              }
-            >
-              Habilitar toda la provincia de Lima
-            </button>
-            <small>
-              Habilita sus 43 distritos sin incluir Callao ni perder las zonas y tarifas guardadas.
-              Puedes ajustar la selección en Cobertura por provincia.
-            </small>
-          </div>
-        </details>
-        <div className="v2-inline-heading">
-          <strong>Zonas manuales</strong>
-          <button
-            type="button"
-            className="button secondary small"
-            disabled={delivery.zones.length >= MAX_DELIVERY_ZONES}
-            onClick={() => {
-              setManualPage(Math.ceil((manualZones.length + 1) / manualPageSize));
-              setManualOpen(true);
-              onChange({
-                ...value,
-                delivery: {
-                  ...delivery,
-                  zones: [
-                    ...delivery.zones,
-                    {
-                      id: crypto.randomUUID(),
-                      department: '',
-                      province: '',
-                      district: '',
-                      feeCents: null,
-                    },
-                  ],
-                },
-              });
-            }}
-          >
-            <Plus size={14} />
-            Agregar zona
-          </button>
-        </div>
-        {delivery.enabled && !delivery.zones.some(deliveryZoneEnabled) && (
-          <p className="v2-field-error">Habilita al menos una zona antes de guardar.</p>
-        )}
-        <details
-          className="rn-delivery-legacy"
-          open={manualOpen}
-          onToggle={(event) => setManualOpen(event.currentTarget.open)}
-        >
-          <summary>Editar zonas y tarifas por distrito ({manualZones.length} manuales)</summary>
-          <small>
-            Las zonas manuales anteriores conservan sus identificadores y tarifas. Los distritos del
-            directorio se administran en la selección por provincia.
-          </small>
-          {visibleManualZones.map((zone) => {
-            const incompleteDraft = [zone.department, zone.province, zone.district].some(
-              (name) => name.trim().length < 2,
-            );
-            const patchZone = (fields: Partial<typeof zone>) =>
-              onChange({
-                ...value,
-                delivery: {
-                  ...delivery,
-                  zones: delivery.zones.map((item) =>
-                    item.id === zone.id ? { ...item, ...fields } : item,
-                  ),
-                },
-              });
-            return (
-              <div className="v2-zone" key={zone.id}>
-                {!deliveryZoneEnabled(zone) && (
-                  <small className="muted">Zona desactivada; su configuración se conserva.</small>
-                )}
-                <div className="form-grid">
-                  <Field label="Departamento">
-                    <input
-                      value={zone.department}
-                      required
-                      minLength={2}
-                      maxLength={100}
-                      onChange={(event) => patchZone({ department: event.target.value })}
-                    />
-                  </Field>
-                  <Field label="Provincia">
-                    <input
-                      value={zone.province}
-                      required
-                      minLength={2}
-                      maxLength={100}
-                      onChange={(event) => patchZone({ province: event.target.value })}
-                    />
-                  </Field>
-                  <Field label="Distrito">
-                    <input
-                      value={zone.district}
-                      required
-                      minLength={2}
-                      maxLength={100}
-                      onChange={(event) => patchZone({ district: event.target.value })}
-                    />
-                  </Field>
-                  <Field label="Tarifa en S/ (opcional)">
-                    <input
-                      type="number"
-                      min={0}
-                      max={100000}
-                      step="0.01"
-                      defaultValue={zone.feeCents == null ? '' : zone.feeCents / 100}
-                      onChange={(event) =>
-                        patchZone({
-                          feeCents:
-                            event.target.value === ''
-                              ? null
-                              : Math.round(Number(event.target.value) * 100),
-                        })
-                      }
-                    />
-                  </Field>
-                </div>
-                <button
-                  type="button"
-                  className="button secondary small"
-                  onClick={() =>
-                    onChange({
-                      ...value,
-                      delivery: {
-                        ...delivery,
-                        zones: incompleteDraft
-                          ? delivery.zones.filter((item) => item.id !== zone.id)
-                          : delivery.zones.map((item) =>
-                              item.id === zone.id
-                                ? { ...item, enabled: !deliveryZoneEnabled(item) }
-                                : item,
-                            ),
+                  delivery: {
+                    ...delivery,
+                    zones: [
+                      ...delivery.zones,
+                      {
+                        id: crypto.randomUUID(),
+                        department: '',
+                        province: '',
+                        district: '',
+                        feeCents: null,
                       },
-                    })
-                  }
-                >
-                  {incompleteDraft
-                    ? 'Descartar borrador'
-                    : deliveryZoneEnabled(zone)
-                      ? 'Desactivar zona'
-                      : 'Reactivar zona'}
-                </button>
-              </div>
-            );
-          })}
-          {manualZones.length > manualPageSize && (
-            <div className="v2-inline-heading">
-              <span>
-                Página {currentManualPage} de {lastManualPage}
-              </span>
-              <div className="v2-detail-actions">
-                <button
-                  type="button"
-                  className="button secondary small"
-                  disabled={currentManualPage <= 1}
-                  onClick={() => setManualPage(currentManualPage - 1)}
-                >
-                  Zonas manuales anteriores
-                </button>
-                <button
-                  type="button"
-                  className="button secondary small"
-                  disabled={currentManualPage >= lastManualPage}
-                  onClick={() => setManualPage(currentManualPage + 1)}
-                >
-                  Más zonas manuales
-                </button>
-              </div>
-            </div>
+                    ],
+                  },
+                });
+              }}
+            >
+              <Plus size={14} />
+              Agregar zona
+            </button>
+          </div>
+          {delivery.enabled && !delivery.zones.some(deliveryZoneEnabled) && (
+            <p className="v2-field-error">Habilita al menos una zona antes de guardar.</p>
           )}
-        </details>
-        <a href={'/form/' + slug} target="_blank" rel="noopener noreferrer" className="text-link">
-          Vista previa del formulario guardado
-          <ExternalLink size={15} />
-        </a>
-      </fieldset>
-      <ScheduleEditor
-        label="Calendario de delivery propio"
-        delivery
-        value={delivery.schedule}
-        onChange={(schedule) => onChange({ ...value, delivery: { ...delivery, schedule } })}
-      />
+          <details
+            className="rn-delivery-legacy"
+            open={manualOpen}
+            onToggle={(event) => setManualOpen(event.currentTarget.open)}
+          >
+            <summary>Editar zonas y tarifas por distrito ({manualZones.length} manuales)</summary>
+            <small>
+              Las zonas manuales anteriores conservan sus identificadores y tarifas. Los distritos
+              del directorio se administran en la selección por provincia.
+            </small>
+            {visibleManualZones.map((zone) => {
+              const incompleteDraft = [zone.department, zone.province, zone.district].some(
+                (name) => name.trim().length < 2,
+              );
+              const patchZone = (fields: Partial<typeof zone>) =>
+                onChange({
+                  ...value,
+                  delivery: {
+                    ...delivery,
+                    zones: delivery.zones.map((item) =>
+                      item.id === zone.id ? { ...item, ...fields } : item,
+                    ),
+                  },
+                });
+              return (
+                <div className="v2-zone" key={zone.id}>
+                  {!deliveryZoneEnabled(zone) && (
+                    <small className="muted">Zona desactivada; su configuración se conserva.</small>
+                  )}
+                  <div className="form-grid">
+                    <Field label="Departamento">
+                      <input
+                        value={zone.department}
+                        required
+                        minLength={2}
+                        maxLength={100}
+                        onChange={(event) => patchZone({ department: event.target.value })}
+                      />
+                    </Field>
+                    <Field label="Provincia">
+                      <input
+                        value={zone.province}
+                        required
+                        minLength={2}
+                        maxLength={100}
+                        onChange={(event) => patchZone({ province: event.target.value })}
+                      />
+                    </Field>
+                    <Field label="Distrito">
+                      <input
+                        value={zone.district}
+                        required
+                        minLength={2}
+                        maxLength={100}
+                        onChange={(event) => patchZone({ district: event.target.value })}
+                      />
+                    </Field>
+                    <Field label="Tarifa en S/ (opcional)">
+                      <input
+                        type="number"
+                        min={0}
+                        max={100000}
+                        step="0.01"
+                        defaultValue={zone.feeCents == null ? '' : zone.feeCents / 100}
+                        onChange={(event) =>
+                          patchZone({
+                            feeCents:
+                              event.target.value === ''
+                                ? null
+                                : Math.round(Number(event.target.value) * 100),
+                          })
+                        }
+                      />
+                    </Field>
+                  </div>
+                  <button
+                    type="button"
+                    className="button secondary small"
+                    onClick={() =>
+                      onChange({
+                        ...value,
+                        delivery: {
+                          ...delivery,
+                          zones: incompleteDraft
+                            ? delivery.zones.filter((item) => item.id !== zone.id)
+                            : delivery.zones.map((item) =>
+                                item.id === zone.id
+                                  ? { ...item, enabled: !deliveryZoneEnabled(item) }
+                                  : item,
+                              ),
+                        },
+                      })
+                    }
+                  >
+                    {incompleteDraft
+                      ? 'Descartar borrador'
+                      : deliveryZoneEnabled(zone)
+                        ? 'Desactivar zona'
+                        : 'Reactivar zona'}
+                  </button>
+                </div>
+              );
+            })}
+            {manualZones.length > manualPageSize && (
+              <div className="v2-inline-heading">
+                <span>
+                  Página {currentManualPage} de {lastManualPage}
+                </span>
+                <div className="v2-detail-actions">
+                  <button
+                    type="button"
+                    className="button secondary small"
+                    disabled={currentManualPage <= 1}
+                    onClick={() => setManualPage(currentManualPage - 1)}
+                  >
+                    Zonas manuales anteriores
+                  </button>
+                  <button
+                    type="button"
+                    className="button secondary small"
+                    disabled={currentManualPage >= lastManualPage}
+                    onClick={() => setManualPage(currentManualPage + 1)}
+                  >
+                    Más zonas manuales
+                  </button>
+                </div>
+              </div>
+            )}
+          </details>
+          <a href={'/form/' + slug} target="_blank" rel="noopener noreferrer" className="text-link">
+            Vista previa del formulario guardado
+            <ExternalLink size={15} />
+          </a>
+        </fieldset>
+      )}
+      {(section === 'all' || section === 'delivery-calendar') && (
+        <ScheduleEditor
+          label="Calendario de delivery propio"
+          delivery
+          value={delivery.schedule}
+          onChange={(schedule) => onChange({ ...value, delivery: { ...delivery, schedule } })}
+        />
+      )}
     </>
   );
 }

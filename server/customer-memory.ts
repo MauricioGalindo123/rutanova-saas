@@ -59,9 +59,7 @@ interface StoredPreferences {
 }
 interface MemoryRow {
   id: string;
-  phone_hash: string;
   preferences_json: string;
-  expires_at: string;
 }
 function preferences(row: MemoryRow): StoredPreferences | null {
   try {
@@ -91,18 +89,15 @@ async function tenantFor(c: AppContext) {
   if (!tenant) fail(404, 'El formulario no está disponible.');
   return tenant;
 }
-async function storedFor(c: AppContext, tenant: TenantRow, phone?: string) {
-  const token = tokenFor(c);
-  if (!token) return null;
-  const row = await c.env.DB.prepare(
-    'SELECT id,phone_hash,preferences_json,expires_at FROM customer_device_preferences WHERE tenant_id=? AND token_hash=?',
+const deviceMatch = '(device_hash=? OR (device_hash IS NULL AND token_hash=?))';
+async function storedFor(c: AppContext, tenant: TenantRow, device: string, phone: string) {
+  return c.env.DB.prepare(
+    'SELECT id,preferences_json FROM customer_device_preferences WHERE tenant_id=? AND phone_hash=? AND expires_at>? AND ' +
+      deviceMatch +
+      ' ORDER BY updated_at DESC LIMIT 1',
   )
-    .bind(tenant.id, await hash(token))
+    .bind(tenant.id, phone, new Date().toISOString(), device, device)
     .first<MemoryRow>();
-  if (!row || row.expires_at <= new Date().toISOString()) return null;
-  if (phone !== undefined && row.phone_hash !== (await phoneHash(c.env, tenant.id, phone)))
-    return null;
-  return row;
 }
 async function availableAgency(
   c: AppContext,
@@ -113,10 +108,9 @@ async function availableAgency(
   if (!isCarrierEnabled(c.env, carrier) || !JSON.parse(tenant.enabled_carriers).includes(carrier))
     return null;
   const visibility = csvPublicVisibility(c.env, tenant.id);
-  const pickup = trackingPickupVisibility(c.env, tenant.id);
-  const query = `SELECT a.id,a.carrier_id AS carrierId,a.name,a.department,a.province,a.district,a.address,COALESCE(a.locality,'') AS locality,a.active,a.is_demo AS isDemo,a.source,a.updated_at AS updatedAt,a.catalog_verification AS verificationStatus,a.operational_status AS operationalStatus,${trackingPickupStatus} FROM agencies a JOIN carriers c ON c.id=a.carrier_id WHERE a.id=? AND a.carrier_id=? AND a.active=1 AND c.active=1 AND ${visibility.sql} AND ${pickup.sql} AND (a.external_provider IS NULL OR a.external_provider<>'tracking-peru-direct')${c.env.ENVIRONMENT === 'production' ? ' AND a.is_demo=0' : ''}`;
+  const query = `SELECT a.id,a.carrier_id AS carrierId,a.name,a.department,a.province,a.district,a.address,COALESCE(a.locality,'') AS locality,a.active,a.is_demo AS isDemo,a.source,a.updated_at AS updatedAt,a.catalog_verification AS verificationStatus,a.operational_status AS operationalStatus,${trackingPickupStatus} FROM agencies a JOIN carriers c ON c.id=a.carrier_id WHERE a.id=? AND a.carrier_id=? AND a.active=1 AND c.active=1 AND ${visibility.sql} AND ${trackingPickupVisibility(c.env)} AND (a.external_provider IS NULL OR a.external_provider<>'tracking-peru-direct')${c.env.ENVIRONMENT === 'production' ? ' AND a.is_demo=0' : ''}`;
   const row = await c.env.DB.prepare(query)
-    .bind(agencyId, carrier, ...visibility.values, ...pickup.values)
+    .bind(agencyId, carrier, ...visibility.values)
     .first<CustomerMemoryAgency>();
   return row ? { ...row, active: Boolean(row.active), isDemo: Boolean(row.isDemo) } : null;
 }
@@ -146,13 +140,23 @@ async function safeSuggestion(
     }),
   );
   return {
-    common: stored.common,
+    common: { recipientName: stored.common.recipientName, phone: stored.common.phone },
     ...(stored.lastMethod === 'delivery' && zone
       ? { lastMethod: 'delivery' as const }
       : stored.lastMethod && isAgencyCarrier(stored.lastMethod) && agencies[stored.lastMethod]
         ? { lastMethod: stored.lastMethod }
         : {}),
-    delivery: zone ? delivery! : null,
+    delivery:
+      zone && delivery
+        ? {
+            department: delivery.department,
+            province: delivery.province,
+            district: delivery.district,
+            deliveryZoneId: delivery.deliveryZoneId,
+            deliveryAddress: delivery.deliveryAddress,
+            deliveryReference: delivery.deliveryReference,
+          }
+        : null,
     agencies,
   };
 }
@@ -181,7 +185,15 @@ export function registerCustomerMemory(app: Hono<AppEnvironment>) {
       c,
       z.object({ phone: z.string().max(25).refine(validBuyerWhatsApp) }).strict(),
     );
-    const row = await storedFor(c, tenant, input.phone),
+    const token = tokenFor(c);
+    const row =
+        token &&
+        (await storedFor(
+          c,
+          tenant,
+          await hash(token),
+          await phoneHash(c.env, tenant.id, input.phone),
+        )),
       saved = row && preferences(row);
     // Unknown number, missing/expired permission and another device are indistinguishable.
     return c.json(
@@ -197,21 +209,14 @@ export function registerCustomerMemory(app: Hono<AppEnvironment>) {
       token = tokenFor(c);
     if (token) {
       const tokenHash = await hash(token);
-      const row = await c.env.DB.prepare(
-        'SELECT id FROM customer_device_preferences WHERE tenant_id=? AND token_hash=?',
-      )
-        .bind(tenant.id, tokenHash)
-        .first<{ id: string }>();
-      if (row) {
-        await c.env.DB.batch([
-          c.env.DB.prepare(
-            'DELETE FROM customer_device_preferences WHERE tenant_id=? AND id=?',
-          ).bind(tenant.id, row.id),
-          c.env.DB.prepare(
-            'INSERT INTO audit_events(id,tenant_id,actor_id,action,resource_id,metadata) VALUES(?,?,NULL,?,?,?)',
-          ).bind(id(), tenant.id, 'customer_memory.forgotten', row.id, '{"deviceCapability":true}'),
-        ]);
-      }
+      await c.env.DB.batch([
+        c.env.DB.prepare(
+          'DELETE FROM customer_device_preferences WHERE tenant_id=? AND ' + deviceMatch,
+        ).bind(tenant.id, tokenHash, tokenHash),
+        c.env.DB.prepare(
+          "INSERT INTO audit_events(id,tenant_id,actor_id,action,metadata) SELECT ?,?,NULL,'customer_memory.forgotten',json_object('deviceCapability',1,'profiles',changes()) WHERE changes()>0",
+        ).bind(id(), tenant.id),
+      ]);
     }
     deleteCookie(c, cookieFor(c), {
       path: path(tenant.slug),
@@ -231,7 +236,8 @@ export async function rememberCustomerAfterShipment(
   optedIn: boolean,
 ) {
   if (!customerMemoryEnabled(c.env)) return false;
-  if (!optedIn && !tokenFor(c)) return false;
+  let token = tokenFor(c);
+  if (!optedIn && !token) return false;
   const saved = await c.env.DB.prepare(
     'SELECT recipient_name,phone,delivery_method,department,province,district,delivery_zone_id,delivery_address,delivery_reference,carrier_id,agency_id FROM shipments WHERE tenant_id=? AND id=?',
   )
@@ -250,10 +256,11 @@ export async function rememberCustomerAfterShipment(
       agency_id: string | null;
     }>();
   if (!saved) return false;
-  const row = await storedFor(c, tenant, saved.phone),
-    old = row && preferences(row);
+  const buyerHash = await phoneHash(c.env, tenant.id, saved.phone);
+  let deviceHash = token ? await hash(token) : null;
+  const row = deviceHash && (await storedFor(c, tenant, deviceHash, buyerHash));
   // Only this device's existing authorization can renew without a new explicit opt-in.
-  if (!optedIn && !old) return false;
+  if (!optedIn && (!row || !preferences(row))) return false;
   const value: StoredPreferences = {
     version: 1,
     ...(saved.delivery_method === 'delivery'
@@ -262,8 +269,7 @@ export async function rememberCustomerAfterShipment(
         ? { lastMethod: saved.carrier_id }
         : {}),
     common: { recipientName: saved.recipient_name, phone: normalizePhone(saved.phone) },
-    agencies: { ...old?.agencies },
-    ...(old?.delivery ? { delivery: old.delivery } : {}),
+    agencies: {},
   };
   if (saved.delivery_method === 'delivery')
     value.delivery = {
@@ -283,8 +289,6 @@ export async function rememberCustomerAfterShipment(
     value.agencies[saved.carrier_id] = saved.agency_id;
   const now = new Date().toISOString(),
     expiresAt = new Date(Date.now() + lifetime * 1000).toISOString();
-  let token = tokenFor(c),
-    profileId = row?.id;
   const auditStatement = (resource: string) =>
     c.env.DB.prepare(
       'INSERT INTO audit_events(id,tenant_id,actor_id,action,resource_id,metadata) SELECT ?,?,NULL,\'customer_memory.remembered\',?,\'{"deviceCapability":true,"identityDocumentsStored":false}\' WHERE changes()=1',
@@ -320,26 +324,53 @@ export async function rememberCustomerAfterShipment(
     // A simultaneous 'forget' wins. Never recreate a revoked profile from a stale read.
     if (result[0].results.length !== 1) return false;
   } else {
-    token = Array.from(crypto.getRandomValues(new Uint8Array(32)))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
-    profileId = id();
-    await c.env.DB.batch([
+    const currentDevice =
+      deviceHash &&
+      (await c.env.DB.prepare(
+        'SELECT 1 FROM customer_device_preferences WHERE tenant_id=? AND expires_at>? AND ' +
+          deviceMatch +
+          ' LIMIT 1',
+      )
+        .bind(tenant.id, now, deviceHash, deviceHash)
+        .first());
+    if (!currentDevice) {
+      token = Array.from(crypto.getRandomValues(new Uint8Array(32)))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+      deviceHash = await hash(token);
+    }
+    const profileHash = await hash(deviceHash + ':' + buyerHash);
+    const result = await c.env.DB.batch([
       c.env.DB.prepare(
-        'INSERT INTO customer_device_preferences(id,tenant_id,token_hash,phone_hash,preferences_json,consent_version,consented_at,expires_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO customer_device_preferences(id,tenant_id,token_hash,phone_hash,preferences_json,consent_version,consented_at,expires_at,updated_at,device_hash) ' +
+          'SELECT ?,?,?,?,?,?,?,?,?,? WHERE (?=0 OR EXISTS(SELECT 1 FROM customer_device_preferences WHERE tenant_id=? AND expires_at>? AND ' +
+          deviceMatch +
+          ')) ' +
+          'ON CONFLICT(tenant_id,token_hash) DO UPDATE SET preferences_json=excluded.preferences_json,consent_version=excluded.consent_version,consented_at=excluded.consented_at,expires_at=excluded.expires_at,updated_at=excluded.updated_at ' +
+          'WHERE customer_device_preferences.expires_at<=? RETURNING id',
       ).bind(
-        profileId,
+        id(),
         tenant.id,
-        await hash(token),
-        await phoneHash(c.env, tenant.id, saved.phone),
+        profileHash,
+        buyerHash,
         JSON.stringify(value),
         consentVersion(c.env),
         now,
         expiresAt,
         now,
+        deviceHash,
+        Number(Boolean(currentDevice)),
+        tenant.id,
+        now,
+        deviceHash,
+        deviceHash,
+        now,
       ),
-      auditStatement(profileId),
+      c.env.DB.prepare(
+        'INSERT INTO audit_events(id,tenant_id,actor_id,action,resource_id,metadata) SELECT ?,?,NULL,\'customer_memory.remembered\',id,\'{"deviceCapability":true,"identityDocumentsStored":false}\' FROM customer_device_preferences WHERE tenant_id=? AND token_hash=? AND changes()=1',
+      ).bind(id(), tenant.id, tenant.id, profileHash),
     ]);
+    if (result[0].results.length !== 1) return false;
   }
   setCookie(c, cookieFor(c), token!, {
     path: path(tenant.slug),

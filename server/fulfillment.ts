@@ -122,19 +122,17 @@ export async function validateAgency(
   )
     fail(422, 'Transportista no habilitado.');
   const csvVisible = csvPublicVisibility(c.env, tenant.id);
-  const pickup = trackingPickupVisibility(c.env, tenant.id);
   const agency = await c.env.DB.prepare(
     'SELECT a.department,a.province,a.district,a.external_provider AS provider,a.is_demo AS isDemo,a.license_reference AS licenseReference FROM agencies a JOIN carriers c ON c.id=a.carrier_id WHERE a.id=? AND a.carrier_id=? AND a.active=1 AND c.active=1 AND (?=0 OR a.is_demo=0) AND ' +
       csvVisible.sql +
       ' AND ' +
-      pickup.sql,
+      trackingPickupVisibility(c.env),
   )
     .bind(
       data.agencyId,
       data.carrierId,
       Number(c.env.ENVIRONMENT === 'production'),
       ...csvVisible.values,
-      ...pickup.values,
     )
     .first<{
       department: string;

@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
 import { Hono } from 'hono';
 import { registerHooks } from 'node:module';
+import { createHash } from 'node:crypto';
 import { defaultFulfillment, limaNow } from '../shared/fulfillment.ts';
 const localSource = new URL('../', import.meta.url).href;
 registerHooks({
@@ -86,9 +87,7 @@ function fixture(t, { enabled = true, olva = false } = {}) {
         const row = db.prepare(sql).get(...values) || null;
         if (
           memoryReadHook &&
-          sql.startsWith(
-            'SELECT id,phone_hash,preferences_json,expires_at FROM customer_device_preferences',
-          )
+          sql.startsWith('SELECT id,preferences_json FROM customer_device_preferences')
         )
           await memoryReadHook();
         return row;
@@ -168,6 +167,7 @@ function fixture(t, { enabled = true, olva = false } = {}) {
     remember = true,
     cookie = '',
     recipient = 'Prueba sintética memoria',
+    phone = '999222333',
     key = crypto.randomUUID(),
     address = 'Dirección ficticia 123',
   } = {}) {
@@ -175,7 +175,7 @@ function fixture(t, { enabled = true, olva = false } = {}) {
     clock += 1500;
     const payload = {
       recipientName: recipient,
-      phone: '999222333',
+      phone,
       department: 'LIMA',
       province: 'LIMA',
       district: 'MIRAFLORES',
@@ -343,6 +343,84 @@ test('sin consentimiento no se guarda perfil; reintento idempotente no expide pe
   assert.equal(f.db.prepare('SELECT COUNT(*) n FROM customer_device_preferences').get().n, 1);
   assert.equal(f.db.prepare('SELECT used FROM monthly_usage WHERE tenant_id=?').get('a').used, 2);
   assert.equal(f.challengeCalls(), 2);
+});
+test('un dispositivo recuerda A, B, C, A y B sin confundir perfiles ni duplicar pedidos', async (t) => {
+  const f = fixture(t);
+  const first = await f.submit({ recipient: 'Cliente ficticio Alfa', phone: '999222333' });
+  const cookie = first.cookie;
+  assert.ok(cookie);
+  // Reproduce an existing single-buyer credential after the additive schema change.
+  f.db
+    .prepare('UPDATE customer_device_preferences SET device_hash=NULL,token_hash=?')
+    .run(createHash('sha256').update(cookie.split('=')[1]).digest('hex'));
+  for (const [phone, recipient, method] of [
+    ['999222334', 'Cliente ficticio Beta', 'shalom'],
+    ['999222335', 'Cliente ficticio Gama', 'delivery'],
+  ]) {
+    assert.deepEqual((await f.lookup(phone, cookie)).data, { available: false });
+    const order = await f.submit({ phone, recipient, cookie, method });
+    assert.equal(order.cookie, cookie);
+  }
+  assert.deepEqual((await f.lookup('999222333', cookie, 'b')).data, { available: false });
+  const profile = async (phone) => (await f.lookup(phone, cookie)).data.profile;
+  assert.equal((await profile('999222333')).common.recipientName, 'Cliente ficticio Alfa');
+  const b = await profile('999222334');
+  assert.equal(b.lastMethod, 'shalom');
+  assert.equal(b.agencies.shalom.district, 'MIRAFLORES');
+  assert.equal((await profile('999222335')).common.recipientName, 'Cliente ficticio Gama');
+  assert.doesNotMatch(JSON.stringify(b), /00000001|documentNumber|scheduledDate/);
+  assert.deepEqual((await f.lookup('999222334')).data, { available: false });
+  // The fourth new order stays within the existing per-minute limit.
+  f.advance(61000);
+  const returned = await f.submit({
+    phone: '999222333',
+    recipient: 'Cliente ficticio Alfa actualizado',
+    address: 'Dirección ficticia actualizada 321',
+    cookie,
+    remember: false,
+  });
+  assert.notEqual(returned.data.shipment.reference, first.data.shipment.reference);
+  const returnedB = await f.submit({
+    phone: '999222334',
+    recipient: 'Cliente ficticio Beta actualizado',
+    cookie,
+    remember: false,
+    method: 'marvisur',
+  });
+  assert.equal(returnedB.cookie, cookie);
+  assert.equal(
+    (await profile('999222333')).delivery.deliveryAddress,
+    'Dirección ficticia actualizada 321',
+  );
+  assert.equal((await profile('999222334')).lastMethod, 'marvisur');
+  assert.equal((await profile('999222335')).common.recipientName, 'Cliente ficticio Gama');
+  const retry = await f.request('/api/public/memory-a/shipments', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': returned.key, Cookie: cookie },
+    body: JSON.stringify(returned.payload),
+  });
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json()).shipment.reference, returned.data.shipment.reference);
+  assert.deepEqual(
+    f.db
+      .prepare(
+        'SELECT phone,COUNT(*) AS total FROM shipments WHERE tenant_id=? GROUP BY phone ORDER BY phone',
+      )
+      .all('a')
+      .map(({ phone, total }) => [phone, total]),
+    [
+      ['999222333', 2],
+      ['999222334', 2],
+      ['999222335', 1],
+    ],
+  );
+  assert.equal(f.db.prepare('SELECT used FROM monthly_usage WHERE tenant_id=?').get('a').used, 5);
+  const forget = await f.request('/api/public/memory-a/customer-memory', {
+    method: 'DELETE',
+    headers: { Cookie: cookie },
+  });
+  assert.equal(forget.status, 200);
+  assert.equal(f.db.prepare('SELECT count(*) AS n FROM customer_device_preferences').get().n, 0);
 });
 test('permiso vigente actualiza automáticamente después del pedido sin inventar una nueva aceptación', async (t) => {
   const f = fixture(t);

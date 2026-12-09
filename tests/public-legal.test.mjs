@@ -35,7 +35,7 @@ function fixture(overrides = {}) {
   };
 }
 test('textos aprobados condicionan el proveedor al permiso efectivo y conservan restricciones de catálogo, documentos y WhatsApp', () => {
-  assert.equal(APPROVED_LEGAL_VERSION, '2026-12-08-commercial-v4');
+  assert.equal(APPROVED_LEGAL_VERSION, '2026-12-09-commercial-v5');
   for (const doc of APPROVED_LEGAL_DOCUMENTS) {
     assert.doesNotMatch(doc.markdown, /Proveedor de catálogo|BORRADOR PRIVADO/);
     assert.match(doc.markdown, /Excel \(\.xlsx\)/);
