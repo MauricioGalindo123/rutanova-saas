@@ -24,7 +24,8 @@ export function FormProgress() {
       );
       const plain = fields.filter((el) => !(el instanceof HTMLInputElement && el.type === 'radio'));
       const done =
-        plain.filter((el) => el.value.trim() !== '' && el.checkValidity()).length +
+        // checkValidity() emits invalid events, which can focus other inputs while typing.
+        plain.filter((el) => el.value.trim() !== '' && el.validity.valid).length +
         Array.from(radios).filter((name) =>
           form.querySelector(`input[type=radio][name="${CSS.escape(name)}"]:checked`),
         ).length;

@@ -1,4 +1,4 @@
-import { chromium, expect } from '@playwright/test';
+import { chromium, webkit, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
@@ -32,11 +32,14 @@ const report = {
   cases: [],
   passed: false,
 };
-const browser = await chromium.launch({
-  channel: 'msedge',
-  headless: true,
-  args: ['--disable-background-networking', '--disable-sync', '--disable-extensions'],
-});
+const useWebKit = process.argv.includes('--webkit');
+const browser = useWebKit
+  ? await webkit.launch({ headless: true })
+  : await chromium.launch({
+      channel: 'msedge',
+      headless: true,
+      args: ['--disable-background-networking', '--disable-sync', '--disable-extensions'],
+    });
 const agency = (carrierId) => ({
   id: 'memory-synthetic-' + carrierId,
   externalId: 'memory-' + carrierId,
@@ -258,6 +261,49 @@ async function layoutChecks(page) {
 }
 
 try {
+  const typingFixture = await fixture(390);
+  try {
+    const { page } = typingFixture;
+    const phone = page.locator('[name=phone]');
+    typingFixture.mode('authorized');
+    await page.evaluate(() => {
+      window.__rnInvalidWhileTyping = 0;
+      document.addEventListener('invalid', () => window.__rnInvalidWhileTyping++, true);
+    });
+    await phone.focus();
+    const number = savedProfile.common.phone;
+    for (let i = 0; i < number.length - 1; i++) {
+      await phone.press(number[i]);
+      await expect(phone).toHaveValue(number.slice(0, i + 1));
+      await expect(phone).toBeFocused();
+    }
+    await page.clock.runFor(650);
+    assert.equal(typingFixture.memoryCalls.length, 0, 'No lookup for an incomplete number.');
+    assert.equal(await page.evaluate(() => window.__rnInvalidWhileTyping), 0);
+    await phone.press(number.at(-1));
+    await expect(phone).toHaveValue(number);
+    await page.clock.runFor(650);
+    await expect(page.locator('[name=recipientName]')).toHaveValue(savedProfile.common.recipientName);
+    await phone.focus();
+    await phone.press('End');
+    await phone.press('Backspace');
+    await expect(phone).toHaveValue(number.slice(0, -1));
+    await expect(phone).toBeFocused();
+    await phone.selectText();
+    await page.keyboard.insertText('999555666');
+    await expect(phone).toHaveValue('999555666');
+    await expect(phone).toBeFocused();
+    await page.clock.runFor(650);
+    await expect(page.locator('[name=recipientName]')).toHaveValue('');
+    assert.equal(await page.evaluate(() => window.__rnInvalidWhileTyping), 0);
+    assert.deepEqual(typingFixture.errors, []);
+    assert.deepEqual(typingFixture.external, []);
+    report.cases.push({ width: 390, browser: useWebKit ? 'webkit' : 'chromium', sequentialPhoneTyping: true, deletionAndInsertion: true, noPrematureInvalidEvents: true });
+  } finally {
+    await typingFixture.context.close();
+  }
+
+  if (!process.argv.includes('--phone-input-only')) {
   const switchFixture = await fixture(390);
   try {
     const { page } = switchFixture;
@@ -464,6 +510,7 @@ try {
     } finally {
       await f.context.close();
     }
+  }
   }
   report.passed = true;
 } finally {
