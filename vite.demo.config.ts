@@ -15,6 +15,8 @@ const allowedSourceModules = new Set([
   'src/PublicFormExtras.tsx',
   'src/PublicAgencyPicker.tsx',
   'src/PublicDeliveryPicker.tsx',
+  'src/DeliveryInformation.tsx',
+  'src/delivery-information.css',
   // Shared public UI only; demo data never enables the customer-memory feature.
   'src/CustomerMemoryControls.tsx',
   'src/public-agency-picker.css',
