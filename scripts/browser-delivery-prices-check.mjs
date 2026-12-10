@@ -89,10 +89,12 @@ for (const { name, engine, options } of [
     const settings = await context.newPage();
     await settings.goto(origin + '/app/configuracion');
     const section = settings.locator('details[data-settings-section="delivery"]');
-    const summary = section.locator(':scope > summary');
-    await summary.focus();
-    await summary.press('Enter');
-    await expect(section).toHaveAttribute('open', '');
+    const openSettings = async () => {
+      const summary = section.locator(':scope > summary');
+      await summary.press('Enter');
+      await expect(section).toHaveAttribute('open', '');
+    };
+    await openSettings();
     const mode = section.getByLabel('Modalidad de cobro', { exact: true });
     const announcement = section.getByLabel(/Mensaje de delivery/);
     const publishHours = section.getByRole('checkbox', {
@@ -123,25 +125,49 @@ for (const { name, engine, options } of [
       ).toBeVisible();
     };
     await expect(mode).toHaveValue('pending');
-    const chooseMode = async (value) => {
-      // WebKit's automation visibility check can misclassify native select controls inside details.
-      await mode.evaluate((element) => element.scrollIntoView({ block: 'center' }));
-      assert(
-        await mode.evaluate((element) => {
-          const rect = element.getBoundingClientRect();
-          return (
-            rect.width > 0 &&
-            rect.height > 0 &&
-            getComputedStyle(element).visibility === 'visible' &&
-            !element.disabled
+    const chooseMode = async (value, keys) => {
+      await mode.evaluate((element) => {
+        window.deliveryModeEvents = [];
+        for (const type of ['input', 'change']) {
+          element.addEventListener(
+            type,
+            (event) => {
+              window.deliveryModeEvents.push({
+                type,
+                value: element.value,
+                trusted: event.isTrusted,
+              });
+            },
+            { once: true },
           );
-        }),
+        }
+        element.scrollIntoView({ block: 'center' });
+      });
+      for (const key of keys) await mode.press(key);
+      await mode.press('Tab');
+      const events = await settings.evaluate(() => window.deliveryModeEvents);
+      assert(
+        events.some((event) => event.trusted && event.type === 'input'),
+        'Sin evento input nativo en ' + name + ': ' + JSON.stringify(events),
       );
-      await mode.selectOption(value, { force: name === 'WebKit' });
+      assert(
+        events.some((event) => event.trusted && event.type === 'change' && event.value === value),
+        'Sin cambio nativo a ' + value + ' en ' + name + ': ' + JSON.stringify(events),
+      );
+      await expect(mode, name + ' ' + JSON.stringify(events)).toHaveValue(value);
+    };
+    const verifySavedMode = async (value) => {
+      await settings.reload();
+      await openSettings();
       await expect(mode).toHaveValue(value);
     };
-    await chooseMode('flat');
-    await section.getByLabel(/Tarifa plana en soles/).pressSequentially('10,50');
+    await chooseMode('flat', ['ArrowDown']);
+    const flatPrice = section.getByLabel(/Tarifa plana en soles/);
+    await settings.getByRole('button', { name: 'Guardar configuración', exact: true }).click();
+    await expect(flatPrice).toHaveAttribute('aria-invalid', 'true');
+    await flatPrice.pressSequentially('10,50');
+    await expect(flatPrice).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(section.locator('.rn-settings-section-error')).toHaveCount(0);
     await announcement.pressSequentially('El repartidor te llamará antes de llegar.');
     await expect(announcement).toHaveValue('El repartidor te llamará antes de llegar.');
     await expect(section.locator('.delivery-information')).toContainText(
@@ -154,6 +180,8 @@ for (const { name, engine, options } of [
       'El repartidor te llamará antes de llegar.',
     );
     await save();
+    await verifySavedMode('flat');
+    await expect(section.getByLabel(/Tarifa plana en soles/)).toHaveValue('10.5');
 
     const buyer = await context.newPage();
     const card = buyer.locator('.delivery-information');
@@ -180,11 +208,14 @@ for (const { name, engine, options } of [
     await chooseDeliveryDistrict(buyer, 'BARRANCO');
     await expect(card).toContainText('Costo de entrega: S/ 10.50');
 
-    await chooseMode('district');
+    await chooseMode('district', ['ArrowDown']);
     await section.getByLabel(/Precio en S\/ · MIRAFLORES/).pressSequentially('25');
     await section.getByLabel(/Precio en S\/ · BARRANCO/).pressSequentially('0');
     await publishHours.uncheck();
     await save();
+    await verifySavedMode('district');
+    await expect(section.getByLabel(/Precio en S\/ · MIRAFLORES/)).toHaveValue('25');
+    await expect(section.getByLabel(/Precio en S\/ · BARRANCO/)).toHaveValue('0');
     await openDelivery();
     await expect(card).toContainText('Costo de entrega: S/ 25.00');
     await expect(card).not.toContainText('Horario de entrega');
@@ -192,9 +223,10 @@ for (const { name, engine, options } of [
     await expect(card).toContainText('Delivery gratis');
     await expect(card).not.toContainText('S/ 0.00');
 
-    await chooseMode('pending');
+    await chooseMode('pending', ['Home']);
     await announcement.fill('');
     await save();
+    await verifySavedMode('pending');
     await openDelivery();
     await expect(card).toContainText('Costo de delivery por confirmar');
     await expect(card).not.toContainText('S/');

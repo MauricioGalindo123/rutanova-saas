@@ -294,7 +294,7 @@ export default function SettingsPage() {
               : 'Revisa el formato y la longitud indicados.';
         revealControl(target, label + ': ' + problem);
       }}
-      onInputCapture={(event) => {
+      onChange={(event) => {
         const target = event.target;
         if (!(
           target instanceof HTMLInputElement ||
@@ -307,6 +307,7 @@ export default function SettingsPage() {
         const id = section?.dataset.settingsSection as SectionId | undefined;
         if (id && !section?.querySelector('input:invalid,select:invalid,textarea:invalid'))
           setSectionErrors((current) => {
+            if (!current[id]) return current;
             const next = { ...current };
             delete next[id];
             return next;
