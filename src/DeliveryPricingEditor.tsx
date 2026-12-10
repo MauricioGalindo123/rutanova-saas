@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  DELIVERY_COVERAGE_NAME_MAX_LENGTH,
   deliveryPresentation,
   deliveryZoneEnabled,
   publicDeliveryFee,
@@ -46,6 +47,17 @@ export default function DeliveryPricingEditor({
       : previewZone && publicDeliveryFee(delivery, previewZone);
   return (
     <div className="form-stack">
+      <Field
+        label="Nombre de la zona de cobertura"
+        hint="Aparece debajo de Delivery. Los distritos habilitados siguen delimitando la cobertura."
+      >
+        <input
+          placeholder="Ej. Lima y Callao"
+          maxLength={DELIVERY_COVERAGE_NAME_MAX_LENGTH}
+          value={delivery.coverageName ?? ''}
+          onChange={(event) => patch({ coverageName: event.target.value })}
+        />
+      </Field>
       <Field label="Modalidad de cobro">
         <select
           value={mode}
@@ -198,6 +210,7 @@ export default function DeliveryPricingEditor({
         <small>
           Vista previa{mode === 'district' && previewZone ? ' · ' + previewZone.district : ''}
         </small>
+        <p>Delivery{delivery.coverageName?.trim() ? ' — ' + delivery.coverageName.trim() : ''}</p>
         <DeliveryInformation fee={previewFee} presentation={deliveryPresentation(delivery)} />
       </div>
     </div>

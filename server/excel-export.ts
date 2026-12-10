@@ -88,8 +88,8 @@ export function shipmentWorkbook(rows: Record<string, unknown>[], timeZone = 'Am
           .map(([key], i) => {
             let value = row[key];
             if (key === 'status') value = states[String(value)] || value;
-            if (key === 'agencyName' && row.deliveryMethod === 'delivery')
-              value = 'Delivery propio';
+            if ((key === 'agencyName' || key === 'carrierName') && row.deliveryMethod === 'delivery')
+              value = 'Delivery';
             // Ignore residual identity data on historical delivery orders as well.
             if (
               (key === 'documentType' || key === 'documentNumber') &&

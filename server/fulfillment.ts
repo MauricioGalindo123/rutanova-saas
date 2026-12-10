@@ -29,6 +29,7 @@ import {
   calendarDateSchema,
   deliveryFee,
   deliveryPresentation,
+  deliveryHoursSchema,
   deliveryZoneEnabled,
   publicDeliveryZones,
   publicDeliveryFee,
@@ -49,7 +50,7 @@ import {
   id,
   phoneSchema,
   rateLimit,
-  shipmentSelect,
+  shipmentConfirmationSelect,
   tenantFulfillment,
 } from './lib';
 import type { AppContext } from './lib';
@@ -185,9 +186,9 @@ export async function validateFulfillment(
   );
   if (!available.available) fail(422, available.reason, 'DATE_UNAVAILABLE');
   if (delivery) {
-    if (!settings.delivery.enabled) fail(422, 'El negocio no tiene habilitado delivery propio.');
+    if (!settings.delivery.enabled) fail(422, 'El negocio no tiene habilitado delivery.');
     if (data.carrierId || data.agencyId)
-      fail(422, 'Delivery propio no utiliza transportista ni agencia.');
+      fail(422, 'Delivery no utiliza transportista ni agencia.');
     const zone = settings.delivery.zones.find(
       (zone) => zone.id === data.deliveryZoneId && deliveryZoneEnabled(zone),
     );
@@ -223,12 +224,23 @@ export function whatsappFor(tenant: TenantRow, shipment: SummaryShipment) {
 interface SavedShipment extends SummaryShipment {
   id: string;
   request_hash?: string;
+  deliveryPublicHoursJson?: string | null;
   documentNumber?: string | null;
   documentType?: string | null;
   [key: string]: unknown;
 }
+function savedDeliveryHours(shipment: SavedShipment) {
+  if (shipment.deliveryMethod !== 'delivery' || !shipment.deliveryPublicHoursJson)
+    return undefined;
+  try {
+    const hours = deliveryHoursSchema.safeParse(JSON.parse(shipment.deliveryPublicHoursJson));
+    return hours.success ? hours.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
 async function confirmation(c: AppContext, tenant: TenantRow, shipmentId: string) {
-  const saved = await c.env.DB.prepare(`${shipmentSelect} WHERE s.tenant_id=? AND s.id=?`)
+  const saved = await c.env.DB.prepare(`${shipmentConfirmationSelect} WHERE s.tenant_id=? AND s.id=?`)
     .bind(tenant.id, shipmentId)
     .first<SavedShipment>();
   if (!saved) fail(404, 'Registro no encontrado.');
@@ -237,9 +249,14 @@ async function confirmation(c: AppContext, tenant: TenantRow, shipmentId: string
     documentNumber: _number,
     documentType: _type,
     deliveryFeeCents: _internalFee,
+    deliveryPublicHoursJson: _storedHours,
     ...safe
   } = saved;
-  return { shipment: safe, whatsapp: whatsappFor(tenant, saved) };
+  const hours = savedDeliveryHours(saved);
+  return {
+    shipment: { ...safe, ...(hours ? { deliveryPublicHours: hours } : {}) },
+    whatsapp: whatsappFor(tenant, { ...saved, deliveryPublicHours: hours }),
+  };
 }
 export function registerFulfillment(app: Hono<AppEnvironment>) {
   registerCustomerMemory(app);
@@ -454,6 +471,9 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
         'El precio de delivery cambió. Revisa el importe actualizado y vuelve a enviar.',
         'DELIVERY_QUOTE_CHANGED',
       );
+    const hours = data.deliveryMethod === 'delivery'
+      ? deliveryPresentation(tenantFulfillment(tenant).delivery).hours
+      : undefined;
     const shipmentId = id();
     const reference = `RN-${id().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
     // Concurrent retries skip INSERT entirely, therefore also skip quota increment.
@@ -481,10 +501,11 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
       data.deliveryReference || null,
       fee.internal,
       fee.published,
+      hours ? JSON.stringify(hours) : null,
       nonce,
     ];
     const shipmentStatement = c.env.DB.prepare(
-      `INSERT INTO shipments(id,tenant_id,reference,recipient_name,phone,document_type,document_number,department,province,district,carrier_id,agency_id,notes,privacy_version,idempotency_key,request_hash,delivery_method,scheduled_date,delivery_zone_id,delivery_address,delivery_reference,delivery_fee_cents,delivery_public_fee_cents,submission_nonce)
+      `INSERT INTO shipments(id,tenant_id,reference,recipient_name,phone,document_type,document_number,department,province,district,carrier_id,agency_id,notes,privacy_version,idempotency_key,request_hash,delivery_method,scheduled_date,delivery_zone_id,delivery_address,delivery_reference,delivery_fee_cents,delivery_public_fee_cents,delivery_public_hours,submission_nonce)
       SELECT ${values.map(() => '?').join(',')} WHERE NOT EXISTS(SELECT 1 FROM shipments WHERE tenant_id=? AND idempotency_key=?)`,
     ).bind(...values, tenant.id, key);
     if (directSelection)
@@ -524,11 +545,11 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
   });
   app.get('/api/shipments/:id/whatsapp', async (c) => {
     const current = await authorize(c, 'shipments:read');
-    const shipment = await c.env.DB.prepare(`${shipmentSelect} WHERE s.tenant_id=? AND s.id=?`)
+    const shipment = await c.env.DB.prepare(`${shipmentConfirmationSelect} WHERE s.tenant_id=? AND s.id=?`)
       .bind(current.tenant.id, c.req.param('id'))
       .first<SavedShipment>();
     if (!shipment) fail(404, 'Registro no encontrado.');
     await audit(c, 'shipment.whatsapp_summary', shipment.id);
-    return c.json(whatsappFor(current.tenant, shipment));
+    return c.json(whatsappFor(current.tenant, { ...shipment, deliveryPublicHours: savedDeliveryHours(shipment) }));
   });
 }

@@ -165,7 +165,7 @@ export function LabelOutput({ prepared }: { prepared: PreparedLabels }) {
                     <dt>Entrega</dt>
                     <dd>
                       {shipment.deliveryMethod === 'delivery'
-                        ? 'Delivery propio'
+                        ? 'Delivery'
                         : shipment.carrierName}
                       .{' '}
                       {shipment.deliveryMethod === 'delivery'

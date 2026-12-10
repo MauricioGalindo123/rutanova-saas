@@ -210,6 +210,7 @@ export const shipments = sqliteTable(
     deliveryReference: text('delivery_reference'),
     deliveryFeeCents: integer('delivery_fee_cents'),
     deliveryPublicFeeCents: integer('delivery_public_fee_cents'),
+    deliveryPublicHoursJson: text('delivery_public_hours'),
     notes: text('notes').notNull().default(''),
     reminderRevision: integer('reminder_revision').notNull().default(0),
     status: text('status').notNull().default('recibido'),

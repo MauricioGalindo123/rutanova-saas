@@ -1,3 +1,5 @@
+import { deliveryHoursSchema, type DeliveryHours } from './fulfillment.ts';
+
 /** UI normalization only. The existing backend phone and document contracts remain unchanged. */
 export function nationalWhatsAppInput(value: string): string {
   const compact = value.trim();
@@ -27,6 +29,7 @@ export interface PublicShipmentReceipt {
   deliveryAddress?: string | null;
   deliveryReference?: string | null;
   deliveryPublicFeeCents?: number;
+  deliveryPublicHours?: DeliveryHours;
 }
 /** Pick only receipt fields. Never carry documents, internal prices or provider/session tokens. */
 export function publicShipmentReceipt(value: unknown): PublicShipmentReceipt {
@@ -61,5 +64,9 @@ export function publicShipmentReceipt(value: unknown): PublicShipmentReceipt {
     fee <= 10000000
   )
     receipt.deliveryPublicFeeCents = fee;
+  if (receipt.deliveryMethod === 'delivery') {
+    const hours = deliveryHoursSchema.safeParse(raw.deliveryPublicHours);
+    if (hours.success) receipt.deliveryPublicHours = hours.data;
+  }
   return receipt;
 }

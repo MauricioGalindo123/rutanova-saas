@@ -42,8 +42,8 @@ const titles: Record<SectionId, string> = {
   contact: 'Contacto y WhatsApp',
   carriers: 'Transportistas',
   'agency-calendar': 'Calendario de agencias',
-  delivery: 'Delivery propio y cobertura',
-  'delivery-calendar': 'Calendario de delivery propio',
+  delivery: 'Delivery y cobertura',
+  'delivery-calendar': 'Calendario de delivery',
   form: 'Personalización del formulario',
   logo: 'Logo del negocio',
   reminders: 'Recordatorios',
@@ -472,7 +472,7 @@ export default function SettingsPage() {
           summary={
             fulfillment.delivery.enabled
               ? fulfillment.delivery.zones.filter(deliveryZoneEnabled).length + ' zonas activas'
-              : 'Delivery propio desactivado'
+              : 'Delivery desactivado'
           }
         >
           <FulfillmentSettingsEditor {...editorProps} section="delivery" />

@@ -209,7 +209,7 @@ function ShipmentDetail({
               />
             </Field>
             <div className="detail-destination">
-              <strong>{data.shipment.carrierName}</strong>
+              <strong>{data.shipment.deliveryMethod === 'delivery' ? 'Delivery' : data.shipment.carrierName}</strong>
               <span>
                 {data.shipment.deliveryMethod === 'delivery'
                   ? 'Zona de delivery: ' + data.shipment.district
@@ -485,7 +485,7 @@ export default function ShipmentsPage() {
           >
             <option value="">Agencia y Delivery</option>
             <option value="agency">Envío por agencia</option>
-            <option value="delivery">Delivery propio</option>
+            <option value="delivery">Delivery</option>
           </select>
           <input
             aria-label="Filtrar por agencia"
@@ -688,7 +688,7 @@ export default function ShipmentsPage() {
                       </td>
                       <td>
                         <strong className="cell-title">
-                          {s.deliveryMethod === 'delivery' ? 'Delivery propio' : s.carrierName}
+                          {s.deliveryMethod === 'delivery' ? 'Delivery' : s.carrierName}
                         </strong>
                         <small className="cell-sub">
                           {s.deliveryMethod === 'delivery' ? s.district : s.agencyName}

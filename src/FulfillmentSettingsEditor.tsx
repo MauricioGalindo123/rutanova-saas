@@ -33,7 +33,7 @@ export function ScheduleEditor({
       <legend>{label}</legend>
       <p className="muted">
         {delivery
-          ? 'Estas fechas se aplican únicamente al delivery propio.'
+          ? 'Estas fechas se aplican únicamente al delivery.'
           : 'Estas fechas se aplican a Shalom, Marvisur y Olva Courier. La fecha de despacho no garantiza la fecha de entrega.'}{' '}
         Zona horaria: {value.timeZone || 'America/Lima'}.
       </p>
@@ -415,7 +415,7 @@ export default function FulfillmentSettingsEditor({
       )}
       {(section === 'all' || section === 'delivery') && (
         <fieldset className="v2-settings-section">
-          <legend>Delivery propio</legend>
+          <legend>Delivery</legend>
           <label className="check-label">
             <input
               type="checkbox"
@@ -424,7 +424,7 @@ export default function FulfillmentSettingsEditor({
                 onChange({ ...value, delivery: { ...delivery, enabled: event.target.checked } })
               }
             />
-            <span>Activar Delivery propio</span>
+            <span>Activar Delivery</span>
           </label>
           <p className="muted">
             Habilita únicamente los distritos que atiendes. La cobertura pertenece a tu negocio;
@@ -611,7 +611,7 @@ export default function FulfillmentSettingsEditor({
       )}
       {(section === 'all' || section === 'delivery-calendar') && (
         <ScheduleEditor
-          label="Calendario de delivery propio"
+          label="Calendario de delivery"
           delivery
           value={delivery.schedule}
           onChange={(schedule) => onChange({ ...value, delivery: { ...delivery, schedule } })}

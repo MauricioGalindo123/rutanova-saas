@@ -930,7 +930,7 @@ app.patch('/api/shipments/:id', async (c) => {
   if (merged.deliveryMethod === 'delivery' && (data.documentType || data.documentNumber))
     fail(
       422,
-      'El delivery propio no solicita documento del destinatario.',
+      'El delivery no solicita documento del destinatario.',
       'RECIPIENT_DOCUMENT_NOT_ALLOWED',
     );
   // Preserve ordinary edits of legacy records, but do not let an explicit change
@@ -1125,7 +1125,11 @@ app.get('/api/exports/shipments.csv', async (c) => {
     '\uFEFF' +
     [
       columns.map(cell).join(','),
-      ...rows.results.map((row) => columns.map((column) => cell(row[column])).join(',')),
+      ...rows.results.map((row) =>
+        columns.map((column) => cell(
+          column === 'carrierName' && row.deliveryMethod === 'delivery' ? 'Delivery' : row[column],
+        )).join(','),
+      ),
     ].join('\r\n');
   await audit(c, 'shipment.export', undefined, { count: rows.results.length, format: 'csv' });
   c.header('Content-Type', 'text/csv; charset=utf-8');

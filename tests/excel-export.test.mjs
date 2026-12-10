@@ -199,8 +199,8 @@ test('delivery propio conserva dirección y referencia y no se confunde con una 
       deliveryFeeCents: null,
     },
   ]);
-  assert.equal(book.text('H2'), 'Delivery propio');
-  assert.equal(book.text('I2'), 'Delivery propio');
+  assert.equal(book.text('H2'), 'Delivery');
+  assert.equal(book.text('I2'), 'Delivery');
   assert.equal(book.text('K2'), 'Dirección ficticia 123');
   assert.equal(book.text('L2'), 'Referencia sintética');
   assert.equal(book.text('O2'), '');

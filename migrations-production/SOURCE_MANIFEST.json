@@ -250,6 +250,14 @@
       "productionSha256": "7a6cd33088d7ae4803d0b9b5bc93157106ec5446dadfaa2a3284249dbe42bdad",
       "byteIdentical": true,
       "difference": null
+    },
+    {
+      "source": "migrations/0032_delivery_public_hours.sql",
+      "production": "migrations-production/0032_delivery_public_hours.sql",
+      "sourceSha256": "52a73eaf1647bdfe42fb15873d361a05a2ee2f1e7d8625cc7bf00a22b3424a80",
+      "productionSha256": "52a73eaf1647bdfe42fb15873d361a05a2ee2f1e7d8625cc7bf00a22b3424a80",
+      "byteIdentical": true,
+      "difference": null
     }
   ],
   "hashFormat": "sha256-git-lf-v1"

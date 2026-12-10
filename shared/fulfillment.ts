@@ -180,6 +180,14 @@ export function normalizeWhatsApp(countryCode: string, number: string): string {
     throw new Error('El número internacional debe tener entre 8 y 15 dígitos.');
   return full;
 }
+const deliveryClock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+export const deliveryHoursSchema = z
+  .object({ start: deliveryClock, end: deliveryClock })
+  .strict()
+  .refine(({ start, end }) => start < end, 'La hora final debe ser posterior a la inicial.');
+export type DeliveryHours = z.infer<typeof deliveryHoursSchema>;
+export const DELIVERY_COVERAGE_NAME_MAX_LENGTH = 80;
+
 const fulfillmentSettingsSchema = z
   .object({
     agencyPickupUnknown: agencyPickupUnknownSchema.optional(),
@@ -204,11 +212,17 @@ const fulfillmentSettingsSchema = z
       .object({
         enabled: z.boolean(),
         pricingMode: z.enum(['pending', 'flat', 'district']).optional(),
+        coverageName: z
+          .string()
+          .trim()
+          .max(DELIVERY_COVERAGE_NAME_MAX_LENGTH)
+          .regex(/^[^\u0000-\u001f\u007f]*$/, 'Escribe el nombre en una sola línea.')
+          .optional(),
         deliveryMessage: z.string().trim().max(300).optional(),
         deliveryWindow: z
           .object({
-            start: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
-            end: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+            start: deliveryClock,
+            end: deliveryClock,
             published: z.boolean(),
           })
           .strict()
@@ -292,8 +306,9 @@ export const fulfillmentSchema = z.preprocess((input) => {
 export type FulfillmentSettings = z.infer<typeof fulfillmentSchema>;
 export type DeliverySettings = FulfillmentSettings['delivery'];
 export interface DeliveryPresentation {
+  coverageName?: string;
   message?: string;
-  hours?: { start: string; end: string };
+  hours?: DeliveryHours;
 }
 // Public coverage never includes the business's internal delivery fees.
 export type PublicFulfillmentSettings = Omit<FulfillmentSettings, 'delivery'> & {
@@ -327,6 +342,7 @@ export function publicDeliveryFee(delivery: DeliverySettings, zone: DeliveryZone
 export function deliveryPresentation(delivery: DeliverySettings): DeliveryPresentation {
   const window = delivery.deliveryWindow;
   return {
+    ...(delivery.coverageName?.trim() ? { coverageName: delivery.coverageName.trim() } : {}),
     ...(delivery.deliveryMessage ? { message: delivery.deliveryMessage.trim() } : {}),
     ...(window?.published && window.start < window.end
       ? { hours: { start: window.start, end: window.end } }
@@ -345,6 +361,9 @@ export function deliveryTimeLabel(time: string) {
   return (
     (hour % 12 || 12) + ':' + String(minute).padStart(2, '0') + (hour < 12 ? ' a. m.' : ' p. m.')
   );
+}
+export function deliveryHoursLabel(hours: DeliveryHours): string {
+  return deliveryTimeLabel(hours.start) + ' a ' + deliveryTimeLabel(hours.end);
 }
 export function deliveryFee(
   delivery: FulfillmentSettings['delivery'],
@@ -445,6 +464,7 @@ export interface SummaryShipment {
   deliveryAddress?: string | null;
   deliveryReference?: string | null;
   deliveryPublicFeeCents?: number | null;
+  deliveryPublicHours?: DeliveryHours;
   status: string;
 }
 export function shortShipmentDate(date?: string | null): string {
@@ -495,6 +515,9 @@ export function buildShipmentSummary(_tenantName: string, s: SummaryShipment): s
       ? [deliveryCostLabel(s.deliveryPublicFeeCents)]
       : []),
     `📅 ${shortShipmentDate(s.scheduledDate)}`,
+    ...(delivery && s.deliveryPublicHours
+      ? [`🕒 Horario aproximado de entrega: ${deliveryHoursLabel(s.deliveryPublicHours)}`]
+      : []),
   ].join('\n\n');
 }
 export function buildWhatsAppUrl(countryCode: string, number: string, message: string): string {

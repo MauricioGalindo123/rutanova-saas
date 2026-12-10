@@ -22,7 +22,7 @@ export function planFeatures(plan: CommercialPlan): string[] {
       : plan.monthlyLimit + ' pedidos válidos por mes',
     plan.maxUsers === 1 ? '1 usuario' : 'Hasta ' + plan.maxUsers + ' usuarios',
     'Formulario personalizado',
-    'Envíos por agencia y delivery propio',
+    'Envíos por agencia y delivery',
     'Calendarios independientes de despacho y delivery',
     'Autocompletado con autorización del dispositivo',
     'Confirmación por WhatsApp',

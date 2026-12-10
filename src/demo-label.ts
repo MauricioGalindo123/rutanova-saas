@@ -34,7 +34,7 @@ export async function createDemoLabelPdf(): Promise<Uint8Array> {
   text(DEMO_LABEL_REFERENCE, 375, 21, true);
   text('Destinatario DEMO', 350, 14, true);
   text('Teléfono ficticio: 000000000', 331);
-  text('Método: Delivery propio (ejemplo)', 307);
+  text('Método: Delivery (ejemplo)', 307);
   text('LIMA / LIMA / MIRAFLORES', 288, 10, true);
   text('DEMO - dirección ficticia 123', 269, 10);
   text('Fecha: por programar en el ejemplo', 250, 10);

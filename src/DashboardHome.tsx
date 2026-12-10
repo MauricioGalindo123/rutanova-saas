@@ -133,7 +133,7 @@ export default function DashboardHome() {
                       </td>
                       <td>
                         <strong className="cell-title">
-                          {s.deliveryMethod === 'delivery' ? 'Delivery propio' : s.carrierName}
+                          {s.deliveryMethod === 'delivery' ? 'Delivery' : s.carrierName}
                         </strong>
                         <small className="cell-sub">
                           {s.deliveryMethod === 'delivery' ? s.district : s.agencyName}
@@ -188,7 +188,7 @@ export default function DashboardHome() {
                           ][i % 3],
                         }}
                       />
-                      {c.name}
+                      {c.name === 'Delivery propio' ? 'Delivery' : c.name}
                     </span>
                     <strong>{c.count}</strong>
                   </div>
@@ -252,7 +252,7 @@ export default function DashboardHome() {
                     </td>
                     <td>
                       {shipment.deliveryMethod === 'delivery'
-                        ? 'Delivery propio'
+                        ? 'Delivery'
                         : shipment.carrierName}
                       <small className="cell-sub">
                         {shipment.deliveryMethod === 'delivery'

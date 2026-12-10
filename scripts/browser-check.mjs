@@ -168,7 +168,7 @@ try {
   await page.getByLabel('Número de WhatsApp', { exact: true }).fill('999444555');
   await page.getByLabel('Marvisur', { exact: true }).uncheck();
   await page.getByLabel('Olva Courier', { exact: true }).uncheck();
-  await page.getByLabel('Activar Delivery propio', { exact: true }).check();
+  await page.getByLabel('Activar Delivery', { exact: true }).check();
   await page.getByRole('button', { name: 'Agregar zona', exact: true }).click();
   const zone = page.locator('.v2-zone').first();
   await zone.getByLabel('Departamento', { exact: true }).fill('Lima');
@@ -187,7 +187,7 @@ try {
     await page.getByLabel('Número de WhatsApp', { exact: true }).inputValue(),
     '999444555',
   );
-  assert.equal(await page.getByLabel('Activar Delivery propio', { exact: true }).isChecked(), true);
+  assert.equal(await page.getByLabel('Activar Delivery', { exact: true }).isChecked(), true);
   const configured = await (await context.request.get(base + '/api/tenant')).json();
   assert.deepEqual(configured.tenant.fulfillment.dispatchSchedule.blockedDates, [limaDate()]);
   assert.deepEqual(configured.tenant.enabledCarriers, ['shalom']);

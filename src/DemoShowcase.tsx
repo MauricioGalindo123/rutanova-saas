@@ -62,7 +62,7 @@ const agencies: readonly ExampleAgency[] = [
 const methodLabels: Record<ExampleMethod, string> = {
   shalom: 'Shalom',
   marvisur: 'Expreso Marvisur',
-  delivery: 'Delivery propio',
+  delivery: 'Delivery',
 };
 const stages: readonly {
   id: ExampleStatus;

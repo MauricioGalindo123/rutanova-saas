@@ -270,17 +270,19 @@ export function tenantJson(tenant: TenantRow) {
     reminders: readReminders(tenant.reminder_settings),
   };
 }
-function shipmentQuery(includeDocument: boolean) {
+function shipmentQuery(includeDocument: boolean, includeDeliveryHours = false) {
   const document = includeDocument
     ? 's.document_type AS documentType,s.document_number AS documentNumber,'
     : '';
-  return `SELECT s.id,s.reference,s.recipient_name AS recipientName,s.phone,${document}
+  const deliveryHours = includeDeliveryHours ? 's.delivery_public_hours AS deliveryPublicHoursJson,' : '';
+  return `SELECT s.id,s.reference,s.recipient_name AS recipientName,s.phone,${document}${deliveryHours}
   s.department,s.province,s.district,s.carrier_id AS carrierId,CASE WHEN s.delivery_method='delivery' THEN 'Delivery propio' ELSE COALESCE(s.carrier_name_snapshot,c.name) END AS carrierName,s.agency_id AS agencyId,COALESCE(s.agency_name_snapshot,a.name) AS agencyName,COALESCE(s.agency_address_snapshot,a.address) AS agencyAddress,
   s.delivery_method AS deliveryMethod,s.scheduled_date AS scheduledDate,s.delivery_zone_id AS deliveryZoneId,s.delivery_address AS deliveryAddress,s.delivery_reference AS deliveryReference,s.delivery_fee_cents AS deliveryFeeCents,
   s.delivery_public_fee_cents AS deliveryPublicFeeCents,s.notes,s.status,s.created_at AS createdAt,s.updated_at AS updatedAt FROM shipments s LEFT JOIN carriers c ON c.id=s.carrier_id LEFT JOIN agencies a ON a.id=s.agency_id`;
 }
 // Complete documents are requested only by authorized detail/export operations.
 export const shipmentSelect = shipmentQuery(true);
+export const shipmentConfirmationSelect = shipmentQuery(true, true);
 export const shipmentSummarySelect = shipmentQuery(false);
 export { initialCatalog as catalog } from './catalog';
 export function shipmentFilters(c: AppContext, tenantId: string) {

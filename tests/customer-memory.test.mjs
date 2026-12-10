@@ -6,6 +6,7 @@ import { Hono } from 'hono';
 import { registerHooks } from 'node:module';
 import { createHash } from 'node:crypto';
 import { defaultFulfillment, fulfillmentSchema, limaNow } from '../shared/fulfillment.ts';
+import { findUbigeo } from '../shared/peru-ubigeo.ts';
 const localSource = new URL('../', import.meta.url).href;
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -368,6 +369,7 @@ test('precios públicos de delivery son por empresa y distrito, se validan y que
   delivery.flatRate = { enabled: false, feeCents: 9600 };
   assert.equal(fulfillmentSchema.safeParse(settings).success, false);
   delivery.flatRate.publicFeeCents = 1000;
+  delivery.coverageName = ' Lima y Callao ';
   delivery.deliveryMessage = 'El repartidor llamará antes de llegar.';
   delivery.deliveryWindow = { start: '14:00', end: '20:00', published: true };
   save();
@@ -375,12 +377,15 @@ test('precios públicos de delivery son por empresa y distrito, se validan y que
   assert.equal(published.flatRate, undefined);
   assert.equal(published.zones[0].publicFeeCents, 1000);
   assert.deepEqual(published.presentation, {
-    message: delivery.deliveryMessage, hours: { start: '14:00', end: '20:00' },
+    coverageName: 'Lima y Callao', message: delivery.deliveryMessage, hours: { start: '14:00', end: '20:00' },
   });
   assert.equal((await publicOptions('b')).zones[0].publicFeeCents, undefined);
   const flat = await f.submit({ quote: 1000 });
   assert.equal(flat.data.shipment.deliveryPublicFeeCents, 1000);
   assert.match(flat.data.whatsapp.message, /S\/ 10\.00/);
+  assert.deepEqual(flat.data.shipment.deliveryPublicHours, { start: '14:00', end: '20:00' });
+  assert.equal(flat.data.shipment.deliveryPublicHoursJson, undefined);
+  assert.match(flat.data.whatsapp.message, /Horario aproximado de entrega: 2:00 p\. m\. a 8:00 p\. m\./);
   delivery.pricingMode = 'district';
   delivery.deliveryWindow.published = false;
   assert.equal(fulfillmentSchema.safeParse(settings).success, false);
@@ -399,6 +404,8 @@ test('precios públicos de delivery son por empresa y distrito, se validan y que
   const paid = await f.submit({ quote: 2500 });
   const free = await f.submit({ quote: 0, zone: freeZone });
   assert.equal(paid.data.shipment.deliveryPublicFeeCents, 2500);
+  assert.equal(paid.data.shipment.deliveryPublicHours, undefined);
+  assert.doesNotMatch(paid.data.whatsapp.message, /Horario aproximado/);
   assert.equal(free.data.shipment.deliveryPublicFeeCents, 0);
   assert.match(free.data.whatsapp.message, /Delivery gratis/);
   const replay = await f.request('/api/public/memory-a/shipments', {
@@ -407,8 +414,48 @@ test('precios públicos de delivery son por empresa y distrito, se validan y que
     body: JSON.stringify(flat.payload),
   });
   assert.equal(replay.status, 200);
-  assert.equal((await replay.json()).shipment.deliveryPublicFeeCents, 1000);
+  const replayed = await replay.json();
+  assert.equal(replayed.shipment.deliveryPublicFeeCents, 1000);
+  assert.deepEqual(replayed.shipment.deliveryPublicHours, { start: '14:00', end: '20:00' });
+  assert.match(replayed.whatsapp.message, /Horario aproximado/);
   assert.deepEqual(f.db.prepare('SELECT delivery_public_fee_cents AS fee FROM shipments ORDER BY rowid').all().map(row => row.fee), [null, 1000, 2500, 0]);
+});
+test('el nombre de cobertura es opcional, informativo y específico de cada empresa', async (t) => {
+  const f = fixture(t);
+  const update = (id, name, codes) => {
+    const settings = defaultFulfillment();
+    settings.delivery = {
+      ...settings.delivery,
+      enabled: true,
+      coverageName: name,
+      zones: codes.map((id) => {
+        const { department, province, district } = findUbigeo(id);
+        return { id, ubigeo: id, department, province, district, feeCents: null };
+      }),
+    };
+    const parsed = fulfillmentSchema.parse(settings);
+    f.db.prepare('UPDATE tenants SET fulfillment_settings=? WHERE id=?').run(JSON.stringify(parsed), id);
+    return parsed;
+  };
+  const options = async (id) =>
+    (await (await f.request('/api/public/memory-' + id)).json()).tenant.fulfillment.delivery;
+  const a = update('a', '  Lima y Callao  ', ['150122', '070101']);
+  update('b', 'Huancayo', ['120101']);
+  assert.equal((await options('a')).presentation.coverageName, 'Lima y Callao');
+  assert.deepEqual((await options('a')).zones.map((zone) => zone.ubigeo), ['150122', '070101']);
+  assert.equal((await options('b')).presentation.coverageName, 'Huancayo');
+  assert.deepEqual((await options('b')).zones.map((zone) => zone.ubigeo), ['120101']);
+  update('b', 'Arequipa', ['040101']);
+  assert.equal((await options('b')).presentation.coverageName, 'Arequipa');
+  assert.deepEqual((await options('b')).zones.map((zone) => zone.ubigeo), ['040101']);
+  assert.equal((await options('a')).presentation.coverageName, 'Lima y Callao');
+  update('a', '   ', ['150122', '070101']);
+  assert.equal((await options('a')).presentation.coverageName, undefined);
+  assert.equal((await options('a')).zones.length, 2);
+  a.delivery.coverageName = 'A'.repeat(81);
+  assert.equal(fulfillmentSchema.safeParse(a).success, false);
+  a.delivery.coverageName = 'Nombre\nOtra línea';
+  assert.equal(fulfillmentSchema.safeParse(a).success, false);
 });
 test('un dispositivo recuerda A, B, C, A y B sin confundir perfiles ni duplicar pedidos', async (t) => {
   const f = fixture(t);

@@ -198,7 +198,7 @@ function labelCanvas(
   );
   rule(868);
   const delivery = shipment.deliveryMethod === 'delivery';
-  text(delivery ? 'DELIVERY PROPIO' : shipment.carrierName, 48, 891, 1085, 40, 1, true, 30);
+  text(delivery ? 'DELIVERY' : shipment.carrierName, 48, 891, 1085, 40, 1, true, 30);
   text(
     delivery ? shipment.deliveryAddress || 'Dirección pendiente' : shipment.agencyName,
     48,

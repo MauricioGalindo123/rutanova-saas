@@ -166,7 +166,7 @@ export function LabelsPage() {
                           <td>{shipment.reference}</td>
                           <td>
                             {shipment.deliveryMethod === 'delivery'
-                              ? 'Delivery propio'
+                              ? 'Delivery'
                               : shipment.carrierName}
                           </td>
                           <td>{formatScheduledDate(shipment.scheduledDate)}</td>
@@ -299,7 +299,7 @@ export function ExportsPage() {
                 <select name="deliveryMethod">
                   <option value="">Agencia y Delivery</option>
                   <option value="agency">Envío por agencia</option>
-                  <option value="delivery">Delivery propio</option>
+                  <option value="delivery">Delivery</option>
                 </select>
               </Field>
               <Field label="Fecha programada desde">

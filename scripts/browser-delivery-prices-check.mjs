@@ -31,8 +31,9 @@ for (const { name, engine, options } of [
       isMobile: true,
       serviceWorkers: 'block',
     });
-    await context.route('**/*', (route) =>
-      new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    await context.route(
+      (requestUrl) => requestUrl.origin !== origin,
+      (route) => route.abort(),
     );
     const email = 'delivery-precios-' + randomUUID() + '@example.test';
     const password = 'RutaNova_Precios_Ficticios_2026!';
@@ -65,6 +66,7 @@ for (const { name, engine, options } of [
     await api('POST', '/api/auth/sign-in/email', { email, password });
     const { tenant } = await api('GET', '/api/me');
     const fulfillment = defaultFulfillment();
+    fulfillment.whatsapp = { enabled: true, countryCode: '51', number: '999111222' };
     fulfillment.delivery.enabled = true;
     fulfillment.delivery.zones = [
       {
@@ -83,11 +85,19 @@ for (const { name, engine, options } of [
         district: 'BARRANCO',
         feeCents: 7300,
       },
+      {
+        id: 'prices-callao',
+        ubigeo: '070101',
+        department: 'CALLAO',
+        province: 'CALLAO',
+        district: 'CALLAO',
+        feeCents: null,
+      },
     ];
     await api('PATCH', '/api/tenant', { fulfillment });
 
     const settings = await context.newPage();
-    await settings.goto(origin + '/app/configuracion');
+    await settings.goto(origin + '/app/configuracion', { waitUntil: 'commit' });
     const section = settings.locator('details[data-settings-section="delivery"]');
     const openSettings = async () => {
       const summary = section.locator(':scope > summary');
@@ -96,6 +106,7 @@ for (const { name, engine, options } of [
     };
     await openSettings();
     const mode = section.getByLabel('Modalidad de cobro', { exact: true });
+    const coverage = section.getByLabel('Nombre de la zona de cobertura', { exact: true });
     const announcement = section.getByLabel(/Mensaje de delivery/);
     const publishHours = section.getByRole('checkbox', {
       name: 'Mostrar horario en el formulario público',
@@ -157,10 +168,12 @@ for (const { name, engine, options } of [
       await expect(mode, name + ' ' + JSON.stringify(events)).toHaveValue(value);
     };
     const verifySavedMode = async (value) => {
-      await settings.reload();
+      await settings.reload({ waitUntil: 'commit' });
       await openSettings();
       await expect(mode).toHaveValue(value);
     };
+    await coverage.pressSequentially('Lima y Callao');
+    await expect(section.getByText('Delivery — Lima y Callao', { exact: true })).toBeVisible();
     await chooseMode('flat', ['ArrowDown']);
     const flatPrice = section.getByLabel(/Tarifa plana en soles/);
     await settings.getByRole('button', { name: 'Guardar configuración', exact: true }).click();
@@ -181,12 +194,13 @@ for (const { name, engine, options } of [
     );
     await save();
     await verifySavedMode('flat');
+    await expect(coverage).toHaveValue('Lima y Callao');
     await expect(section.getByLabel(/Tarifa plana en soles/)).toHaveValue('10.5');
 
     const buyer = await context.newPage();
     const card = buyer.locator('.delivery-information');
     const openDelivery = async () => {
-      await buyer.goto(origin + '/form/' + tenant.slug);
+      await buyer.goto(origin + '/form/' + tenant.slug, { waitUntil: 'commit' });
       await expect(
         buyer.getByRole('heading', { name: 'Agenda tu envío', exact: true }),
       ).toBeVisible({ timeout: 15000 });
@@ -203,14 +217,41 @@ for (const { name, engine, options } of [
     };
     await openDelivery();
     await expect(card).toContainText('Costo de entrega: S/ 10.50');
-    await expect(card).toContainText('Horario de entrega: 2:00 p. m. – 8:00 p. m.');
+    await expect(buyer.locator('.pf-delivery-coverage')).toHaveText('Lima y Callao');
+    await expect(card).toContainText('Horario aproximado de entrega: 2:00 p. m. a 8:00 p. m.');
     await expect(card).toContainText('El repartidor te llamará antes de llegar.');
     await chooseDeliveryDistrict(buyer, 'BARRANCO');
     await expect(card).toContainText('Costo de entrega: S/ 10.50');
+    await chooseDeliveryDistrict(buyer, 'CALLAO');
+    await expect(card).toContainText('Costo de entrega: S/ 10.50');
+    await expect(buyer.locator('input[type="time"]')).toHaveCount(0);
+    await buyer.getByLabel('Dirección de entrega', { exact: true }).fill('Dirección ficticia 123');
+    await buyer
+      .getByRole('button', { name: 'Ir a la próxima fecha disponible', exact: true })
+      .click();
+    const nextDay = buyer.locator('button[data-date]:enabled').first();
+    const date = await nextDay.getAttribute('data-date');
+    await nextDay.click();
+    await expect(buyer.locator('[name=scheduledDate]')).toHaveValue(date);
+    await buyer.locator('[name=privacyAccepted]').check();
+    await buyer.getByRole('button', { name: 'Agendar y ver resumen', exact: true }).click();
+    await expect(buyer.getByRole('heading', { name: '¡Envío registrado!' })).toBeVisible();
+    await expect(buyer.locator('.pf-receipt')).toContainText('2:00 p. m. a 8:00 p. m.');
+    const whatsapp = await buyer
+      .getByRole('link', { name: 'Enviar resumen por WhatsApp' })
+      .getAttribute('href');
+    assert.match(
+      new URL(whatsapp).searchParams.get('text'),
+      /Horario aproximado de entrega: 2:00 p\. m\. a 8:00 p\. m\./,
+    );
 
+    await buyer.getByRole('button', { name: 'Registrar otro envío' }).click();
     await chooseMode('district', ['ArrowDown']);
     await section.getByLabel(/Precio en S\/ · MIRAFLORES/).pressSequentially('25');
     await section.getByLabel(/Precio en S\/ · BARRANCO/).pressSequentially('0');
+    await section
+      .getByLabel('Precio en S/ · CALLAO, CALLAO', { exact: true })
+      .pressSequentially('30');
     await publishHours.uncheck();
     await save();
     await verifySavedMode('district');
@@ -218,23 +259,38 @@ for (const { name, engine, options } of [
     await expect(section.getByLabel(/Precio en S\/ · BARRANCO/)).toHaveValue('0');
     await openDelivery();
     await expect(card).toContainText('Costo de entrega: S/ 25.00');
-    await expect(card).not.toContainText('Horario de entrega');
+    await expect(card).not.toContainText('Horario aproximado');
     await chooseDeliveryDistrict(buyer, 'BARRANCO');
     await expect(card).toContainText('Delivery gratis');
     await expect(card).not.toContainText('S/ 0.00');
 
     await chooseMode('pending', ['Home']);
     await announcement.fill('');
+    await coverage.selectText();
+    await coverage.press('Backspace');
     await save();
     await verifySavedMode('pending');
     await openDelivery();
+    await expect(buyer.locator('.pf-delivery-coverage')).toHaveCount(0);
+    await expect(buyer.getByRole('radio', { name: 'Delivery', exact: true })).toBeChecked();
     await expect(card).toContainText('Costo de delivery por confirmar');
     await expect(card).not.toContainText('S/');
     console.log(name + ': tarifas, horario, mensaje y WhatsApp verificados.');
     results.push({
       browser: name,
       width: 390,
-      confirmed: ['flat', 'district', 'free', 'pending', 'message', 'window', 'whatsapp-input'],
+      confirmed: [
+        'flat',
+        'district',
+        'free',
+        'pending',
+        'message',
+        'window',
+        'coverage-name',
+        'date-only',
+        'receipt-hours',
+        'whatsapp-input',
+      ],
     });
   } finally {
     await browser.close();

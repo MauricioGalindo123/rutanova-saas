@@ -163,7 +163,7 @@ test('esquema productivo completo se instala limpio sin agencias DEMO, cuentas n
   assert.equal(result.safe, true);
   assert.equal(result.integrity, 'ok');
   assert.equal(result.foreignKeyViolations, 0);
-  assert.equal(result.migrations.length, 31);
+  assert.equal(result.migrations.length, 32);
   assert.equal(result.purpose, PRODUCTION_TARGET.purpose);
   assert.deepEqual(result.carriers, ['marvisur', 'olva', 'shalom']);
   assert.ok(Object.values(result.counts).every((n) => n === 0));
@@ -304,7 +304,7 @@ test('respaldo SQLite sintético se restaura con historia, ledger y guardas de p
       assert.equal(restored.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
       assert.deepEqual(restored.prepare('PRAGMA foreign_key_check').all(), []);
       assert.equal(restored.prepare('SELECT count(*) AS n FROM shipments').get().n, 1);
-      assert.equal(restored.prepare('SELECT count(*) AS n FROM d1_migrations').get().n, 31);
+      assert.equal(restored.prepare('SELECT count(*) AS n FROM d1_migrations').get().n, 32);
       assert.equal(
         restored.prepare('SELECT purpose FROM production_meta WHERE id=1').get().purpose,
         PRODUCTION_TARGET.purpose,

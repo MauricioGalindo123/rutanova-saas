@@ -1,7 +1,7 @@
 import {
   DELIVERY_COST_NOTICE,
   deliveryCostLabel,
-  deliveryTimeLabel,
+  deliveryHoursLabel,
   type DeliveryPresentation,
 } from '../shared/fulfillment';
 import { Notice } from './components';
@@ -26,10 +26,7 @@ export default function DeliveryInformation({
               : DELIVERY_COST_NOTICE}
         </p>
         {presentation?.hours && (
-          <p>
-            Horario de entrega: {deliveryTimeLabel(presentation.hours.start)} –{' '}
-            {deliveryTimeLabel(presentation.hours.end)}
-          </p>
+          <p>Horario aproximado de entrega: {deliveryHoursLabel(presentation.hours)}</p>
         )}
         {presentation?.message && (
           <p className="delivery-information-message">{presentation.message}</p>

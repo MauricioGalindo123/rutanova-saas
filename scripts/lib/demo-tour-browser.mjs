@@ -61,7 +61,7 @@ export async function checkDemoTour(browser, origin, root) {
         .getByLabel('Agencia de demostración', { exact: true })
         .selectOption('ficticio-marvisur-arequipa');
       await expect(preview.locator('.ds-fictitious-point')).toContainText('No acredita cobertura');
-      await preview.getByRole('radio', { name: /Delivery propio/ }).check();
+      await preview.getByRole('radio', { name: /Delivery/ }).check();
       await expect(
         preview.getByText('Costo de delivery por confirmar.', { exact: false }),
       ).toBeVisible();

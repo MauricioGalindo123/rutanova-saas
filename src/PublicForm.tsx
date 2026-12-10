@@ -43,6 +43,7 @@ import {
   publicDeliveryZones,
   DELIVERY_COST_NOTICE,
   deliveryCostLabel,
+  deliveryHoursLabel,
   type PublicFulfillmentSettings,
   formatScheduledDate,
   deliveryZoneEnabled,
@@ -991,7 +992,7 @@ export default function PublicForm({
                 <div>
                   <dt>Método de entrega</dt>
                   <dd>
-                    {confirmationDelivery ? 'Delivery propio' : receipt.carrierName || 'Agencia'}
+                    {confirmationDelivery ? 'Delivery' : receipt.carrierName || 'Agencia'}
                   </dd>
                 </div>
                 {!confirmationDelivery && receipt.agencyName && (
@@ -1006,6 +1007,12 @@ export default function PublicForm({
                         </>
                       )}
                     </dd>
+                  </div>
+                )}
+                {confirmationDelivery && receipt.deliveryPublicHours && (
+                  <div>
+                    <dt>Horario aproximado de entrega</dt>
+                    <dd>{deliveryHoursLabel(receipt.deliveryPublicHours)}</dd>
                   </div>
                 )}
                 {confirmationDelivery && receipt.deliveryAddress && (
@@ -1315,7 +1322,14 @@ export default function PublicForm({
                           onChange={() => chooseMethod('delivery')}
                         />
                         <Bike size={23} aria-hidden="true" />
-                        <span>Delivery propio</span>
+                        <span>
+                          Delivery
+                          {fulfillment.delivery.presentation?.coverageName && (
+                            <small className="pf-delivery-coverage">
+                              {fulfillment.delivery.presentation.coverageName}
+                            </small>
+                          )}
+                        </span>
                       </label>
                     )}
                   </div>

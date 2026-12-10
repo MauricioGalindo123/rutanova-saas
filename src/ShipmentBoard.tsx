@@ -117,7 +117,7 @@ function Column({
                 </p>
                 <p>
                   {s.deliveryMethod === 'delivery'
-                    ? 'Delivery propio'
+                    ? 'Delivery'
                     : s.carrierName + ' · ' + s.agencyName}
                 </p>
                 <small>{formatScheduledDate(s.scheduledDate)}</small>
