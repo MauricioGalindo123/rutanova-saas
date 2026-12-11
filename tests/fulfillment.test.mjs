@@ -12,6 +12,7 @@ import {
   normalizeWhatsApp,
   buildWhatsAppUrl,
   buildShipmentSummary,
+  deliveryCoverageLabel,
   fulfillmentSchema,
 } from '../shared/fulfillment.ts';
 
@@ -284,4 +285,16 @@ test('corte del lunes a las 18:00 en Lima bloquea hoy y mantiene el próximo mi�
     availability(schedule, '2026-11-04', new Date('2026-11-02T23:00:00Z')).available,
     true,
   );
+});
+
+test('la etiqueta de cobertura describe sólo distritos habilitados', () => {
+  const zone = (department, province, district) => ({ department, province, district });
+  const miraflores = zone('LIMA', 'LIMA', 'MIRAFLORES');
+  const barranco = zone('LIMA', 'LIMA', 'BARRANCO');
+  const callao = zone('CALLAO', 'CALLAO', 'CALLAO');
+  assert.equal(deliveryCoverageLabel([]), '');
+  assert.equal(deliveryCoverageLabel([zone('JUNÍN', 'HUANCAYO', 'HUANCAYO')]), 'Huancayo');
+  assert.equal(deliveryCoverageLabel([zone('AREQUIPA', 'AREQUIPA', 'CAYMA')]), 'Cayma');
+  assert.equal(deliveryCoverageLabel([miraflores, barranco]), '2 distritos de Lima');
+  assert.equal(deliveryCoverageLabel([miraflores, callao]), 'Distritos de Lima y Callao');
 });

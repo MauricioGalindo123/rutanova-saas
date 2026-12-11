@@ -386,7 +386,7 @@ try {
       if (!agency.district)
         await expect(
           page.getByText('Este punto no informa un distrito.', { exact: false }),
-        ).toBeVisible();
+        ).toHaveCount(0);
       await expect(page.locator('[name=department], [name=province], [name=district]')).toHaveCount(
         0,
       );

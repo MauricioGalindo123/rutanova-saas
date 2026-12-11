@@ -94,7 +94,7 @@ for (const { name, engine, options } of [
         feeCents: null,
       },
     ];
-    await api('PATCH', '/api/tenant', { fulfillment });
+    await api('PATCH', '/api/tenant', { fulfillment, enabledCarriers: ['shalom'] });
 
     const settings = await context.newPage();
     await settings.goto(origin + '/app/configuracion', { waitUntil: 'commit' });
@@ -199,17 +199,26 @@ for (const { name, engine, options } of [
 
     const buyer = await context.newPage();
     const card = buyer.locator('.delivery-information');
+    const phone = buyer.locator('[name=phone]');
+    const nameInput = buyer.locator('[name=recipientName]');
+    const rememberBox = buyer.getByRole('checkbox', { name: /^Recordar mis datos por 30 días/ });
     const openDelivery = async () => {
       await buyer.goto(origin + '/form/' + tenant.slug, { waitUntil: 'commit' });
       await expect(
         buyer.getByRole('heading', { name: 'Agenda tu envío', exact: true }),
       ).toBeVisible({ timeout: 15000 });
-      const phone = buyer.locator('[name=phone]');
+      await expect(nameInput).toBeHidden();
       await phone.click();
-      await phone.pressSequentially('999222333');
+      await phone.pressSequentially('99922233');
+      await expect(nameInput).toBeHidden();
+      await phone.press('3');
+      await phone.press('Backspace');
+      await expect(nameInput).toBeHidden();
+      await buyer.keyboard.insertText('3');
       await expect(phone).toBeFocused();
       await expect(phone).toHaveValue('999222333');
-      await buyer.locator('[name=recipientName]').fill('Comprador ficticio');
+      await expect(nameInput).toBeVisible();
+      await nameInput.fill('Comprador ficticio');
       await chooseDeliveryMethod(buyer, 'delivery');
       await chooseDeliveryDistrict(buyer, 'MIRAFLORES');
       await expect(card).toBeVisible();
@@ -217,7 +226,7 @@ for (const { name, engine, options } of [
     };
     await openDelivery();
     await expect(card).toContainText('Costo de entrega: S/ 10.50');
-    await expect(buyer.locator('.pf-delivery-coverage')).toHaveText('Lima y Callao');
+    await expect(buyer.locator('.pf-delivery-coverage')).toHaveText('(Lima y Callao)');
     await expect(card).toContainText('Horario aproximado de entrega: 2:00 p. m. a 8:00 p. m.');
     await expect(card).toContainText('El repartidor te llamará antes de llegar.');
     await chooseDeliveryDistrict(buyer, 'BARRANCO');
@@ -234,7 +243,28 @@ for (const { name, engine, options } of [
     await nextDay.click();
     await expect(buyer.locator('[name=scheduledDate]')).toHaveValue(date);
     await buyer.locator('[name=privacyAccepted]').check();
+    await expect(rememberBox).not.toBeChecked();
+    await rememberBox.check();
+    await buyer.getByText('Agregar una nota (opcional)', { exact: true }).click();
+    await buyer.locator('[name=notes]').fill('Instrucción de entrega de prueba');
+    const savedOrder = buyer.waitForResponse(
+      (response) => response.url().endsWith('/shipments') && response.request().method() === 'POST',
+    );
     await buyer.getByRole('button', { name: 'Agendar y ver resumen', exact: true }).click();
+    const orderResponse = await savedOrder;
+    assert.equal(
+      orderResponse.request().postDataJSON().rememberCustomer,
+      true,
+      'El consentimiento debe llegar al Worker.',
+    );
+    assert.equal(
+      (await orderResponse.json()).customerRemembered,
+      true,
+      'El Worker debe guardar el consentimiento.',
+    );
+    const cookieFlags = (await orderResponse.headerValues('set-cookie')).flatMap((value) =>
+      value.split(';').slice(1),
+    );
     await expect(buyer.getByRole('heading', { name: '¡Envío registrado!' })).toBeVisible();
     await expect(buyer.locator('.pf-receipt')).toContainText('2:00 p. m. a 8:00 p. m.');
     const whatsapp = await buyer
@@ -245,7 +275,96 @@ for (const { name, engine, options } of [
       /Horario aproximado de entrega: 2:00 p\. m\. a 8:00 p\. m\./,
     );
 
-    await buyer.getByRole('button', { name: 'Registrar otro envío' }).click();
+    assert(!new URL(whatsapp).searchParams.get('text').match(/\n\s*\n/));
+    const memoryUrl = origin + '/api/public/' + tenant.slug + '/customer-memory';
+    const [permission] = (await context.cookies(memoryUrl)).filter(
+      (cookie) => cookie.name === 'rutanova-customer-local',
+    );
+    assert(
+      permission?.httpOnly &&
+        cookieFlags.some((flag) => flag.trim() === 'SameSite=Strict') &&
+        permission.path === '/api/public/' + tenant.slug,
+      JSON.stringify({
+        flags: cookieFlags,
+        browser: name,
+        stored: permission && {
+          httpOnly: permission.httpOnly,
+          sameSite: permission.sameSite,
+          pathMatches: permission.path === '/api/public/' + tenant.slug,
+        },
+      }),
+    );
+    assert.equal(
+      await buyer.evaluate(() => document.cookie.includes('rutanova-customer-local')),
+      false,
+    );
+    const publishedPreferences = async (number) =>
+      api('POST', '/api/public/' + tenant.slug + '/customer-memory', { phone: number });
+    assert.equal(
+      (await publishedPreferences('999222333')).profile.common.recipientName,
+      'Comprador ficticio',
+    );
+    const restart = async (number) => {
+      await buyer.getByRole('button', { name: 'Registrar otro envío' }).click();
+      await phone.pressSequentially(number);
+    };
+    const confirmDelivery = async () => {
+      await buyer
+        .getByRole('button', { name: 'Ir a la próxima fecha disponible', exact: true })
+        .click();
+      await buyer.locator('button[data-date]:enabled').first().click();
+      await buyer.locator('[name=privacyAccepted]').check();
+      if (await rememberBox.count()) await rememberBox.check();
+      await buyer.getByRole('button', { name: 'Agendar y ver resumen', exact: true }).click();
+      await expect(buyer.getByRole('heading', { name: '¡Envío registrado!' })).toBeVisible();
+    };
+    await restart('999222333');
+    await expect(nameInput).toHaveValue('Comprador ficticio');
+    await expect(buyer.locator('[name=deliveryAddress]')).toHaveValue('Dirección ficticia 123');
+    await expect(buyer.locator('[name=scheduledDate]')).toHaveValue('');
+    await nameInput.fill('Comprador actualizado');
+    await confirmDelivery();
+    await restart('999222334');
+    await expect(nameInput).toHaveValue('');
+    await nameInput.fill('Segunda compradora');
+    await chooseDeliveryMethod(buyer, 'delivery');
+    await chooseDeliveryDistrict(buyer, 'BARRANCO');
+    await buyer.locator('[name=deliveryAddress]').fill('Dirección segunda 456');
+    await buyer.getByText('Agregar una nota (opcional)', { exact: true }).click();
+    await buyer.locator('[name=notes]').fill('Nota exclusiva de delivery');
+    await chooseDeliveryMethod(buyer, 'shalom');
+    await expect(buyer.locator('[name=notes]')).toHaveCount(0);
+    await expect(buyer.getByRole('combobox', { name: 'Busca tu ciudad o agencia' })).toBeVisible();
+    await expect(buyer.getByText('Filtros avanzados', { exact: true })).toHaveCount(0);
+    await chooseDeliveryMethod(buyer, 'delivery');
+    await chooseDeliveryDistrict(buyer, 'BARRANCO');
+    await expect(buyer.locator('[name=notes]')).toHaveValue('');
+    await confirmDelivery();
+    await restart('999222333');
+    await expect(nameInput).toHaveValue('Comprador actualizado');
+    await browser.newContext().then(async (other) => {
+      try {
+        const response = await other.request.post(memoryUrl, {
+          headers: { Origin: origin },
+          data: { phone: '999222333' },
+        });
+        assert.deepEqual(await response.json(), { available: false });
+      } finally {
+        await other.close();
+      }
+    });
+    assert.equal(
+      (await publishedPreferences('999222334')).profile.common.recipientName,
+      'Segunda compradora',
+    );
+    await buyer.getByRole('link', { name: 'Solicitudes sobre tus datos' }).click();
+    await buyer.getByRole('button', { name: 'Olvidar datos guardados' }).click();
+    await expect(
+      buyer.getByRole('status').filter({ hasText: 'Datos guardados olvidados' }),
+    ).toBeVisible();
+    assert.deepEqual(await publishedPreferences('999222333'), { available: false });
+    assert.deepEqual(await publishedPreferences('999222334'), { available: false });
+
     await chooseMode('district', ['ArrowDown']);
     await section.getByLabel(/Precio en S\/ · MIRAFLORES/).pressSequentially('25');
     await section.getByLabel(/Precio en S\/ · BARRANCO/).pressSequentially('0');
@@ -271,8 +390,7 @@ for (const { name, engine, options } of [
     await save();
     await verifySavedMode('pending');
     await openDelivery();
-    await expect(buyer.locator('.pf-delivery-coverage')).toHaveCount(0);
-    await expect(buyer.getByRole('radio', { name: 'Delivery', exact: true })).toBeChecked();
+    await expect(buyer.locator('.pf-delivery-coverage')).toHaveText('(Distritos de Lima y Callao)');
     await expect(card).toContainText('Costo de delivery por confirmar');
     await expect(card).not.toContainText('S/');
     console.log(name + ': tarifas, horario, mensaje y WhatsApp verificados.');
@@ -290,6 +408,9 @@ for (const { name, engine, options } of [
         'date-only',
         'receipt-hours',
         'whatsapp-input',
+        'multiple-buyers-actual-worker',
+        'privacy-revocation',
+        'delivery-only-notes',
       ],
     });
   } finally {

@@ -121,6 +121,10 @@ async function fixture(width) {
     if (!url.pathname.startsWith('/api/')) return route.continue();
     if (url.pathname === '/api/me')
       return route.fulfill({ status: 401, json: { error: 'Fixture sin sesión' } });
+    if (url.pathname === path + '/privacy-config')
+      return route.fulfill({ json: { tenant: { name: 'Negocio sintético de preferencias' } } });
+    if (url.pathname === '/api/legal/config')
+      return route.fulfill({ json: { production: false, configured: true } });
     if (url.pathname === path + '/challenge') return route.fulfill({ json: protection });
     if (url.pathname === path + '/customer-memory') {
       assert.ok(['POST', 'DELETE'].includes(request.method()));
@@ -227,7 +231,7 @@ const recoverButton = (page) =>
   page.getByRole('button', { name: 'Usar mis datos guardados', exact: true });
 const rememberBox = (page) =>
   page.getByRole('checkbox', {
-    name: /Guardar mis datos por 30 días/,
+    name: /Recordar mis datos por 30 días/,
   });
 async function selectMethod(page, value) {
   await page
@@ -414,24 +418,20 @@ try {
       await phone.fill('999555666');
       await advance();
       await expect(page.locator('.pf-customer-memory [role=status]')).toHaveCount(0);
-      await expect(page.locator('[name=recipientName]')).toHaveValue('Nombre revisado manualmente');
-      await expect(page.locator('[name=deliveryAddress]')).toHaveValue(
-        'Dirección ficticia corregida 456',
-      );
+      await expect(page.locator('[name=recipientName]')).toHaveValue('');
+      await expect(page.locator('[name=deliveryAddress]')).toHaveCount(0);
       f.mode('error');
       await phone.fill('999555667');
       await advance();
       await expect(page.locator('.pf-customer-memory [role=status]')).toHaveCount(0);
-      await expect(page.locator('[name=deliveryAddress]')).toHaveValue(
-        'Dirección ficticia corregida 456',
-      );
+      await expect(page.locator('[name=recipientName]')).toBeEditable();
+      await expect(page.locator('[name=deliveryAddress]')).toHaveCount(0);
       f.mode('authorized');
-      await page.locator('[name=deliveryAddress]').fill('');
-      await page.locator('[name=recipientName]').fill('');
+      await phone.fill('');
       await phone.pressSequentially(savedProfile.common.phone);
       await advance();
-      await expect(page.locator('[name=recipientName]')).toHaveValue('');
-      await expect(page.locator('[name=deliveryAddress]')).toHaveValue('');
+      await expect(page.locator('[name=recipientName]')).toHaveValue(savedProfile.common.recipientName);
+      await expect(page.locator('[name=deliveryAddress]')).toHaveValue(savedProfile.delivery.deliveryAddress);
       await page.locator('[name=recipientName]').fill('Nombre revisado manualmente');
       await page.locator('[name=deliveryAddress]').fill('Dirección ficticia corregida 456');
       await expect(rememberBox(page)).toHaveCount(0);
@@ -472,26 +472,23 @@ try {
       await advance();
       await expect(page.getByRole('button', { name: 'Comprobando…', exact: true })).toHaveCount(0);
       await page.locator('[name=recipientName]').fill('Nombre nuevo sin recuperar');
-      await page.getByText('Privacidad de mis datos guardados', { exact: true }).click();
+      await page.getByRole('link', { name: 'Solicitudes sobre tus datos', exact: true }).click();
       await page.getByRole('button', { name: 'Olvidar datos guardados', exact: true }).click();
       await expect(
         page.getByRole('status').filter({ hasText: 'Datos guardados olvidados' }),
       ).toBeVisible();
-      const afterForget = f.memoryCalls.length;
       f.releaseRecovery();
+      assert.equal(f.memoryCalls.at(-1).method, 'DELETE');
+      await page.getByRole('link', { name: 'Volver al formulario del negocio' }).click();
+      await phone.pressSequentially(savedProfile.common.phone);
       await advance();
-      await expect(page.locator('[name=recipientName]')).toHaveValue('Nombre nuevo sin recuperar');
-      assert.equal(
-        f.memoryCalls.length,
-        afterForget,
-        'Olvidar cancela la respuesta pendiente sin otra consulta automática.',
-      );
-      await selectMethod(page, 'marvisur');
-      await expect(page.locator('.rn-agency-selected')).toHaveCount(0);
-      await page.getByText('Facilitar mi próximo pedido (opcional)', { exact: true }).click();
+      await expect(page.locator('[name=recipientName]')).toHaveValue('');
+      await page.locator('[name=recipientName]').fill('Nombre después de revocar');
+      await selectMethod(page, 'delivery');
+      await expect(page.locator('[name=deliveryAddress]')).toHaveValue('');
+      await chooseDate(page);
       await expect(rememberBox(page)).toBeVisible();
       await expect(rememberBox(page)).not.toBeChecked();
-      assert.equal(f.memoryCalls.at(-1).method, 'DELETE');
       await layoutChecks(page);
       assert.deepEqual(f.errors, []);
       assert.deepEqual(f.external, []);

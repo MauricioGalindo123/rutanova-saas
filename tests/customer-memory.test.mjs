@@ -173,6 +173,7 @@ function fixture(t, { enabled = true, olva = false } = {}) {
     address = 'Dirección ficticia 123',
     zone = { id: 'memory-miraflores', district: 'MIRAFLORES' },
     quote,
+    notes,
     expectedStatus = 201,
   } = {}) {
     const ticket = await (await request('/api/public/memory-' + tenant + '/challenge')).json();
@@ -186,6 +187,7 @@ function fixture(t, { enabled = true, olva = false } = {}) {
       deliveryMethod: method === 'delivery' ? 'delivery' : 'agency',
       scheduledDate: limaNow(new Date(Date.now() + 86400000)).date,
       privacyAccepted: true,
+      ...(notes ? { notes } : {}),
       formToken: ticket.formToken,
       turnstileToken: 'synthetic-token',
       ...(remember ? { rememberCustomer: true } : {}),
@@ -419,6 +421,15 @@ test('precios públicos de delivery son por empresa y distrito, se validan y que
   assert.deepEqual(replayed.shipment.deliveryPublicHours, { start: '14:00', end: '20:00' });
   assert.match(replayed.whatsapp.message, /Horario aproximado/);
   assert.deepEqual(f.db.prepare('SELECT delivery_public_fee_cents AS fee FROM shipments ORDER BY rowid').all().map(row => row.fee), [null, 1000, 2500, 0]);
+});
+test('las notas de entrega se guardan en Delivery y no llegan a pedidos de agencia', async (t) => {
+  const f = fixture(t);
+  const notes = 'Recibe la persona de prueba';
+  const delivery = await f.submit({ notes });
+  const agency = await f.submit({ method: 'shalom', notes });
+  const stored = f.db.prepare('SELECT notes FROM shipments WHERE reference=?');
+  assert.equal(stored.get(delivery.data.shipment.reference).notes, notes);
+  assert.equal(stored.get(agency.data.shipment.reference).notes, '');
 });
 test('el nombre de cobertura es opcional, informativo y específico de cada empresa', async (t) => {
   const f = fixture(t);

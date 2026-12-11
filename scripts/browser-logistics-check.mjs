@@ -3,7 +3,6 @@ import {
   chooseAgency,
   agencySearch,
   agencyOption,
-  openAgencyFilters,
 } from './lib/public-form-browser.mjs';
 import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
@@ -110,7 +109,7 @@ try {
       if (carrier === 'shalom')
         await expect(
           page.getByText('Este punto no informa un distrito.', { exact: false }),
-        ).toBeVisible();
+        ).toHaveCount(0);
       await page
         .getByRole('button', { name: 'Selecciona tu fecha de despacho', exact: true })
         .click();
@@ -130,9 +129,7 @@ try {
       assert.equal(await page.locator('[name=scheduledDate]').inputValue(), '');
       await expect(page.locator('[data-date="2026-11-04"]')).toBeFocused();
       await page.locator('[data-date="2026-11-04"]').click();
-      const promotion = page.getByRole('complementary', { name: 'Conoce RutaNova' });
-      await expect(promotion.getByText('Potenciado por RutaNova', { exact: true })).toBeVisible();
-      const href = await promotion
+      const href = await page
         .getByRole('link', { name: 'Consultar por WhatsApp a RutaNova' })
         .getAttribute('href');
       assert.equal(new URL(href).pathname, '/51924868826');

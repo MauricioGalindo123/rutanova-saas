@@ -23,10 +23,6 @@ export async function chooseDeliveryDistrict(page, district) {
 }
 export const agencySearch = (page) =>
   page.getByRole('combobox', { name: 'Busca tu ciudad o agencia', exact: true });
-export async function openAgencyFilters(page) {
-  const details = page.locator('.rn-agency-advanced');
-  if ((await details.getAttribute('open')) === null) await details.locator('summary').click();
-}
 export async function chooseAgency(page, id) {
   if ((await page.locator('[name=agencyId]').inputValue()) === id) return;
   const change = page.getByRole('button', { name: 'Cambiar agencia', exact: true });

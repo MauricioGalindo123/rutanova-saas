@@ -3,7 +3,6 @@ import {
   chooseAgency,
   agencySearch,
   agencyOption,
-  openAgencyFilters,
 } from './lib/public-form-browser.mjs';
 import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
@@ -289,16 +288,10 @@ try {
     await page.locator('[name=recipientName]').fill('Destinatario DEMO de interfaz');
     await chooseDeliveryMethod(page, 'shalom');
     await expect(agencySearch(page)).toBeEnabled();
-    await openAgencyFilters(page);
     assert.equal(nearbyCalls.length, 0, 'NO_AUTOMATIC_GEOLOCATION');
-    await page.getByLabel('Departamento', { exact: true }).selectOption('LIMA');
-    await expect(page.getByLabel('Provincia', { exact: true })).toBeEnabled();
-    await page.getByLabel('Provincia', { exact: true }).selectOption('LIMA');
-    await expect(page.getByLabel('Distrito o localidad', { exact: true })).toBeEnabled();
-    await page.getByLabel('Distrito o localidad', { exact: true }).selectOption('MIRAFLORES');
+    await expect(page.getByText('Filtros avanzados')).toHaveCount(0);
     await page.getByRole('button', { name: 'Buscar cerca de mí', exact: true }).click();
     await expect(page.getByText(/Incluimos distritos vecinos/)).toBeVisible();
-    await expect(page.getByLabel('Departamento', { exact: true })).toBeDisabled();
     await agencySearch(page).click();
     await expect(agencyOption(page, 'synthetic-neighbor')).toContainText('DEMO agencia vecina');
     await expect(agencyOption(page, 'synthetic-neighbor')).toContainText(
@@ -353,7 +346,6 @@ try {
     await page.locator('[name=phone]').fill('999222333');
     await page.locator('[name=recipientName]').fill('Destinatario DEMO de interfaz');
     await chooseDeliveryMethod(page, 'shalom');
-    await openAgencyFilters(page);
     await page.evaluate(() => {
       window.__originalLocate = navigator.geolocation.getCurrentPosition.bind(
         navigator.geolocation,
@@ -366,7 +358,6 @@ try {
         exact: true,
       }),
     ).toBeVisible();
-    await expect(page.getByLabel('Departamento', { exact: true })).toBeEnabled();
     await page.evaluate(() => {
       navigator.geolocation.getCurrentPosition = (success) => {
         window.__delayedLocate = success;

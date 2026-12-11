@@ -42,7 +42,7 @@ test('WhatsApp delivery usa el modelo corto, destino real y referencia opcional 
       '🗺️ Ref: Puerta de prueba',
       '🚚 Delivery',
       '📅 lunes 23/11',
-    ].join('\n\n'),
+    ].join('\n'),
   );
   for (const secret of [
     base.reference,
@@ -95,7 +95,7 @@ for (const [carrierName, carrier] of [
         `🏢 Agencia: Agencia sintética ${carrier}`,
         `🚚 ${carrier}`,
         '📅 lunes 23/11',
-      ].join('\n\n'),
+      ].join('\n'),
     );
     assert.doesNotMatch(
       message,
@@ -121,5 +121,6 @@ test('valores con saltos de línea no pueden añadir campos al modelo del mensaj
   });
   assert.ok(message.includes('👤 Destinatario Prueba'));
   assert.ok(message.includes('🏠 Dirección ficticia 123'));
-  assert.equal(message.split('\n\n').length, 7);
+  assert.equal(message.split('\n').length, 7);
+  assert.doesNotMatch(message, /\n\s*\n/);
 });

@@ -4,7 +4,6 @@ import {
   chooseAgency,
   agencySearch,
   agencyOption,
-  openAgencyFilters,
 } from './lib/public-form-browser.mjs';
 import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
@@ -257,10 +256,7 @@ try {
       .evaluateAll((nodes) => nodes.map((node) => node.value)),
     ['shalom', 'delivery'],
   );
-  await openAgencyFilters(customer);
-  await customer.getByLabel('Departamento', { exact: true }).selectOption({ index: 1 });
-  await customer.getByLabel('Provincia', { exact: true }).selectOption({ index: 1 });
-  await customer.getByLabel('Distrito o localidad', { exact: true }).selectOption({ index: 1 });
+  await expect(customer.getByText('Filtros avanzados', { exact: true })).toHaveCount(0);
   await chooseAgency(customer, 'demo-shalom');
   const blockedDay = await calendarDay(customer, limaDate());
   assert.equal(
@@ -303,10 +299,7 @@ try {
     'Cambiar modalidad limpia la ubicación.',
   );
   await chooseDeliveryMethod(customer, 'shalom');
-  await openAgencyFilters(customer);
-  await customer.getByLabel('Departamento', { exact: true }).selectOption({ index: 1 });
-  await customer.getByLabel('Provincia', { exact: true }).selectOption({ index: 1 });
-  await customer.getByLabel('Distrito o localidad', { exact: true }).selectOption({ index: 1 });
+  await expect(customer.getByText('Filtros avanzados', { exact: true })).toHaveCount(0);
   await chooseAgency(customer, 'demo-shalom');
   await selectDate(customer, limaDate(2));
   await customer.locator('[name=privacyAccepted]').check();

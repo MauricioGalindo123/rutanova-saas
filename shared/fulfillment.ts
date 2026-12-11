@@ -334,6 +334,28 @@ export function publicDeliveryZones(
     return fee === null ? publicZone : { ...publicZone, publicFeeCents: fee };
   });
 }
+export function deliveryCoverageLabel(
+  zones: readonly Pick<DeliveryZone, 'department' | 'province' | 'district'>[],
+): string {
+  if (!zones.length) return '';
+  const display = (value: string) =>
+    value
+      .toLocaleLowerCase('es-PE')
+      .replace(/(^|[\s-])\p{L}/gu, (letter) => letter.toLocaleUpperCase('es-PE'));
+  if (zones.length === 1) return display(zones[0].district);
+  const departments = [
+    ...new Map(zones.map((z) => [foldCoverage(z.department), z.department])).values(),
+  ];
+  if (departments.length > 2)
+    return zones.length + ' distritos en ' + departments.length + ' departamentos';
+  if (departments.length === 2) return 'Distritos de ' + departments.map(display).join(' y ');
+  const provinces = new Set(zones.map((z) => foldCoverage(z.province)));
+  return (
+    zones.length +
+    ' distritos de ' +
+    display(provinces.size === 1 ? zones[0].province : departments[0])
+  );
+}
 export function publicDeliveryFee(delivery: DeliverySettings, zone: DeliveryZone): number | null {
   if (delivery.pricingMode === 'flat') return delivery.flatRate?.publicFeeCents ?? null;
   if (delivery.pricingMode === 'district') return zone.publicFeeCents ?? null;
@@ -518,7 +540,7 @@ export function buildShipmentSummary(_tenantName: string, s: SummaryShipment): s
     ...(delivery && s.deliveryPublicHours
       ? [`🕒 Horario aproximado de entrega: ${deliveryHoursLabel(s.deliveryPublicHours)}`]
       : []),
-  ].join('\n\n');
+  ].join('\n');
 }
 export function buildWhatsAppUrl(countryCode: string, number: string, message: string): string {
   return `https://wa.me/${normalizeWhatsApp(countryCode, number)}?text=${encodeURIComponent(message)}`;

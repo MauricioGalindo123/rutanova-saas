@@ -7,91 +7,51 @@ export default function CustomerMemoryControls({
   slug,
   phone,
   disabled,
-  resetKey,
   onRecovered,
 }: {
   slug: string;
   phone: string;
   disabled: boolean;
-  resetKey: number;
   onRecovered: (profile: CustomerMemorySuggestion, automatic?: boolean) => void;
 }) {
-  const current = useRef(0),
-    request = useRef<AbortController | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const lastAutomatic = useRef(''),
-    previousReset = useRef(resetKey),
-    recovered = useRef(onRecovered);
+  const recovered = useRef(onRecovered);
+  const completed = useRef('');
   useEffect(() => {
     recovered.current = onRecovered;
   }, [onRecovered]);
-  useEffect(
-    () => () => {
-      clearTimeout(timer.current);
-      current.current++;
-      request.current?.abort();
-    },
-    [],
-  );
-  const number = phone.replace(/\D/g, '').replace(/^51(?=9\d{8}$)/, '');
-  const key = slug + ':' + number,
-    ready = Boolean(slug) && validBuyerWhatsApp(number);
-  async function recover() {
-    if (!ready || disabled) return;
-    clearTimeout(timer.current);
-    request.current?.abort();
-    const controller = new AbortController();
-    request.current = controller;
-    const attempt = ++current.current;
-    lastAutomatic.current = key;
-    try {
-      const result = await api<{ available: boolean; profile?: CustomerMemorySuggestion }>(
-        '/api/public/' + encodeURIComponent(slug) + '/customer-memory',
-        {
-          method: 'POST',
-          body: json({ phone: number }),
-          cache: 'no-store',
-          signal: controller.signal,
-        },
-      );
-      if (attempt !== current.current || controller.signal.aborted) return;
-      if (result.available && result.profile) {
-        recovered.current(result.profile, true);
-      }
-    } catch {
-      // Optional recognition must never block or erase a manually completed form.
-    }
-  }
+
   useEffect(() => {
-    current.current++;
-    request.current?.abort();
-    if (previousReset.current !== resetKey) {
-      previousReset.current = resetKey;
-      lastAutomatic.current = key;
-      return;
-    }
-    if (lastAutomatic.current !== key) lastAutomatic.current = '';
-    if (!ready || disabled || lastAutomatic.current === key) return;
-    timer.current = setTimeout(() => {
-      void recover();
+    const key = slug + ':' + phone;
+    if (completed.current !== key) completed.current = '';
+    if (!slug || disabled || !validBuyerWhatsApp(phone) || completed.current === key) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const result = await api<{ available: boolean; profile?: CustomerMemorySuggestion }>(
+          '/api/public/' + encodeURIComponent(slug) + '/customer-memory',
+          { method: 'POST', body: json({ phone }), cache: 'no-store', signal: controller.signal },
+        );
+        if (controller.signal.aborted) return;
+        completed.current = key;
+        if (result.available && result.profile) recovered.current(result.profile, true);
+      } catch {
+        // A failed lookup must leave manual entry available.
+      }
     }, 500);
     return () => {
-      clearTimeout(timer.current);
-      current.current++;
-      request.current?.abort();
+      clearTimeout(timer);
+      controller.abort();
     };
-  }, [key, disabled, resetKey]);
+  }, [slug, phone, disabled]);
   return null;
 }
 
 export function CustomerMemoryPrivacyControls({
   slug,
   disabled,
-  onForgot,
 }: {
   slug: string;
   disabled: boolean;
-  onForgot: () => void;
 }) {
   const [pending, setPending] = useState(false),
     [message, setMessage] = useState('');
@@ -113,7 +73,6 @@ export function CustomerMemoryPrivacyControls({
         cache: 'no-store',
       });
       if (attempt !== current.current) return;
-      onForgot();
       setMessage('Datos guardados olvidados. Tus pedidos se conservan.');
     } catch {
       if (attempt === current.current)
@@ -123,8 +82,8 @@ export function CustomerMemoryPrivacyControls({
     }
   }
   return (
-    <details className="public-help">
-      <summary>Privacidad de mis datos guardados</summary>
+    <section className="form-stack" id="datos-guardados" aria-label="Preferencias guardadas">
+      <p>Elimina de este dispositivo las preferencias autorizadas para este negocio.</p>
       <button
         type="button"
         className="button ghost small"
@@ -134,6 +93,6 @@ export function CustomerMemoryPrivacyControls({
         {pending ? 'Olvidando…' : 'Olvidar datos guardados'}
       </button>
       {message && <p role="status">{message}</p>}
-    </details>
+    </section>
   );
 }

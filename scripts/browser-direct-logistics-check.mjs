@@ -3,7 +3,6 @@ import {
   chooseAgency,
   agencySearch,
   agencyOption,
-  openAgencyFilters,
 } from './lib/public-form-browser.mjs';
 import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
@@ -172,11 +171,7 @@ try {
       await search.fill('DEMO');
       await page.clock.runFor(350);
       await expect(agencyOption(page, agency.id)).toBeVisible();
-      await openAgencyFilters(page);
-      await page.getByLabel('Departamento', { exact: true }).selectOption('LIMA');
-      await page.getByLabel('Provincia', { exact: true }).selectOption('LIMA');
-      if (carrier === 'marvisur')
-        await page.getByLabel('Distrito o localidad', { exact: true }).selectOption('MIRAFLORES');
+      await expect(page.getByText('Filtros avanzados', { exact: true })).toHaveCount(0);
       assert.equal(
         calls.length,
         2,
@@ -190,11 +185,11 @@ try {
         await expect(page.locator('.rn-agency-selected')).toContainText(agency.district);
       await page.locator('[name=phone]').fill('999222333');
       await page.locator('[name=recipientName]').fill('Comprador sintético');
-      await page.locator('[name=privacyAccepted]').check();
       await page
         .getByRole('button', { name: 'Selecciona tu fecha de despacho', exact: true })
         .click();
       await page.locator('[data-date="2026-11-02"]').click();
+      await page.locator('[name=privacyAccepted]').check();
       await page.screenshot({
         path: 'test-results/direct-logistics-' + carrier + '-' + view + '.png',
         fullPage: true,

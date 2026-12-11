@@ -4,7 +4,6 @@ import {
   chooseAgency,
   agencySearch,
   agencyOption,
-  openAgencyFilters,
 } from './lib/public-form-browser.mjs';
 import assert from 'node:assert/strict';
 import { chromium, expect } from '@playwright/test';

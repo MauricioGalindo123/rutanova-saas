@@ -1,3 +1,4 @@
+import { CustomerMemoryPrivacyControls } from './CustomerMemoryControls';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Field, Logo, Notice, PageTitle, Spinner, useLoad } from './components';
@@ -619,6 +620,7 @@ export function PrivacyRequestPage() {
             )}
           </>
         )}
+        {business.data && <CustomerMemoryPrivacyControls key={slug} slug={slug || ''} disabled={busy} />}
         <Link className="text-link" to={'/form/' + encodeURIComponent(slug || '')}>
           Volver al formulario del negocio
         </Link>

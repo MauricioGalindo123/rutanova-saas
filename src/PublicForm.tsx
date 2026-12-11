@@ -1,6 +1,6 @@
 import PublicAgencyPicker from './PublicAgencyPicker';
 import PublicDeliveryPicker from './PublicDeliveryPicker';
-import CustomerMemoryControls, { CustomerMemoryPrivacyControls } from './CustomerMemoryControls';
+import CustomerMemoryControls from './CustomerMemoryControls';
 import type { CustomerMemorySuggestion } from '../shared/customer-memory';
 import { isAgencyCarrier } from '../shared/carriers';
 import {
@@ -25,7 +25,6 @@ import { useEffect, useRef, useState, useId, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowRight,
-  ArrowUpRight,
   CircleCheck,
   ShieldCheck,
   MessageCircle,
@@ -37,7 +36,6 @@ import {
 import { Field, Logo, Notice, Spinner, useLoad, useDebouncedValue } from './components';
 import { api, json, ApiError, type Agency, type Carrier, type WhatsAppSummary } from './lib/api';
 import {
-  buildWhatsAppUrl,
   availability,
   defaultFulfillment,
   publicDeliveryZones,
@@ -48,6 +46,7 @@ import {
   formatScheduledDate,
   deliveryZoneEnabled,
   enabledDeliveryZones,
+  deliveryCoverageLabel,
 } from '../shared/fulfillment';
 import FulfillmentCalendar from './FulfillmentCalendar';
 import DeliveryInformation from './DeliveryInformation';
@@ -152,7 +151,6 @@ function useNearbyAgencyDirectory(path: string | null, position: NearbyPosition 
     reload: () => setAttempt((value) => value + 1),
   };
 }
-const emptyAgencyFilters = { department: '', province: '', district: '' };
 const emptyLocation = { department: '', province: '', district: '', carrierId: '', agencyId: '' };
 function storedReference(key: string): string {
   try {
@@ -192,10 +190,8 @@ export default function PublicForm({
   const [deliveryReference, setDeliveryReference] = useState('');
   const [memoryProfile, setMemoryProfile] = useState<CustomerMemorySuggestion | null>(null);
   const [rememberCustomer, setRememberCustomer] = useState(false);
-  const [memoryResetKey, setMemoryResetKey] = useState(0);
   const [memorySaved, setMemorySaved] = useState<boolean | null>(null);
   const [receipt, setReceipt] = useState<PublicShipmentReceipt | null>(null);
-  const [agencyFilters, setAgencyFilters] = useState({ ...emptyAgencyFilters });
   const [profileId, setProfileId] = useState<string>(DEMO_PROFILES[0].id);
   const demoProfile = DEMO_PROFILES.find((p) => p.id === profileId) || DEMO_PROFILES[0];
   const { slug } = useParams();
@@ -255,7 +251,6 @@ export default function PublicForm({
     setRememberCustomer(false);
     setMemorySaved(null);
     setDocumentType('');
-    setAgencyFilters({ ...emptyAgencyFilters });
     setTurnstileToken('');
     setSelectedAgency(null);
     setAgencySearch('');
@@ -328,14 +323,7 @@ export default function PublicForm({
   const agencyQuery = new URLSearchParams({
     browse: '1',
     carrierId: method,
-    ...(!isDirectMode
-      ? {
-          department: agencyFilters.department,
-          province: agencyFilters.province,
-          district: agencyFilters.district,
-          q: debouncedAgencySearch,
-        }
-      : {}),
+    ...(!isDirectMode ? { q: debouncedAgencySearch } : {}),
     page: String(agencyPage),
     pageSize: String(requestedPageSize),
   });
@@ -364,7 +352,6 @@ export default function PublicForm({
   const directoryLoading =
     directory.loading || (!isDirectMode && agencySearch !== debouncedAgencySearch);
   function clearNearby() {
-    setAgencyFilters({ ...emptyAgencyFilters });
     geolocationAttempt.current++;
     setNearbyPosition(null);
     setGeolocationPending(false);
@@ -552,6 +539,7 @@ export default function PublicForm({
     }
     const body = {
       ...fields,
+      notes: isDelivery ? fields.notes : undefined,
       ...(demoMode ? { demoProfileId: demoProfile.id } : {}),
       ...location,
       deliveryMethod: isDelivery ? 'delivery' : 'agency',
@@ -760,42 +748,23 @@ export default function PublicForm({
     }
     applyRememberedMethod(rememberedMethod, profile, automatic);
   }
-  function clearRememberedFields() {
-    if (!memoryProfile) return;
-    const touched = memoryTouched.current;
-    const { common, delivery, agencies } = memoryProfile;
-    if (!touched.name) setRecipientName((value) => (value === common.recipientName ? '' : value));
-    if (delivery) {
-      if (!touched.address)
-        setDeliveryAddress((value) => (value === delivery.deliveryAddress ? '' : value));
-      if (!touched.reference)
-        setDeliveryReference((value) => (value === delivery.deliveryReference ? '' : value));
-      if (
-        method === 'delivery' &&
-        !touched.location &&
-        location.department === delivery.department &&
-        location.province === delivery.province &&
-        location.district === delivery.district
-      )
-        setLocation(emptyLocation);
-    }
-    if (
-      !touched.location &&
-      isAgencyCarrier(method) &&
-      selectedAgency &&
-      agencies[method]?.id === selectedAgency.id
-    ) {
-      setSelectedAgency(null);
-      setLocation({ ...emptyLocation, carrierId: method });
-    }
-  }
   function changePhone(value: string) {
     const next = nationalWhatsAppInput(value);
-    if (next === latestPhone.current) return;
+    const previous = latestPhone.current;
+    if (next === previous) return;
     latestPhone.current = next;
-    clearRememberedFields();
-    const document = form.current?.elements.namedItem('documentNumber');
-    if (document instanceof HTMLInputElement) document.value = '';
+    if (validBuyerWhatsApp(previous)) {
+      memoryTouched.current = { name: false, address: false, reference: false, location: false };
+      setRecipientName('');
+      setDeliveryAddress('');
+      setDeliveryReference('');
+      clearNearby();
+      setMethod('');
+      setDocumentType('');
+      setLocation(emptyLocation);
+      setAgencySearch('');
+      setFieldErrors({});
+    }
     setScheduledDate('');
     setDateNotice('');
     setPhone(next);
@@ -845,7 +814,6 @@ export default function PublicForm({
     setMemoryProfile(null);
     setRememberCustomer(false);
     setMemorySaved(null);
-    setAgencyFilters({ ...emptyAgencyFilters });
     setSelectedAgency(null);
     setAgencyPage(1);
     setCopyStatus('');
@@ -887,44 +855,19 @@ export default function PublicForm({
       agency.active &&
       (!isDirectMode || (agency.services?.pickup === true && Boolean(agency.selectionToken))),
   );
-  const directValues = (field: 'department' | 'province' | 'district', candidates: Agency[]) =>
-    [...new Set(candidates.map((agency) => agency[field]).filter(Boolean))].sort();
-  const directProvinces = pageAgencies.filter(
-    (agency) => agency.department === agencyFilters.department,
-  );
-  const directDistricts = directProvinces.filter(
-    (agency) => agency.province === agencyFilters.province,
-  );
-  const withSelectedLocation = (values: string[], current: string) =>
-    nearbyActive && current && !values.includes(current) ? [current, ...values] : values;
-  const directoryDepartments = withSelectedLocation(
-    isDirectMode ? directValues('department', pageAgencies) : directory.data?.departments || [],
-    agencyFilters.department,
-  );
-  const directoryProvinces = withSelectedLocation(
-    isDirectMode ? directValues('province', directProvinces) : directory.data?.provinces || [],
-    agencyFilters.province,
-  );
-  const directoryDistricts = withSelectedLocation(
-    isDirectMode ? directValues('district', directDistricts) : directory.data?.districts || [],
-    agencyFilters.district,
-  );
   const search = agencySearch.trim().toLocaleLowerCase('es-PE');
   const agencies = isDirectMode
     ? pageAgencies.filter(
         (agency) =>
-          (!agencyFilters.department || agency.department === agencyFilters.department) &&
-          (!agencyFilters.province || agency.province === agencyFilters.province) &&
-          (!agencyFilters.district || agency.district === agencyFilters.district) &&
-          (!search ||
-            [
-              agency.name,
-              agency.address,
-              agency.department,
-              agency.province,
-              agency.district,
-              agency.locality || '',
-            ].some((value) => value.toLocaleLowerCase('es-PE').includes(search))),
+          !search ||
+          [
+            agency.name,
+            agency.address,
+            agency.department,
+            agency.province,
+            agency.district,
+            agency.locality || '',
+          ].some((value) => value.toLocaleLowerCase('es-PE').includes(search)),
       )
     : pageAgencies;
   const directoryTotal = isDirectMode
@@ -932,6 +875,7 @@ export default function PublicForm({
     : (directory.data?.total ?? 0);
   const directoryPageSize = directory.data?.pageSize || requestedPageSize;
   const rows = enabledDeliveryZones(fulfillment.delivery.zones);
+  const coverage = fulfillment.delivery.presentation?.coverageName || deliveryCoverageLabel(rows);
   return (
     <main className="public-page rn-public-form">
       <div className="public-card">
@@ -991,9 +935,7 @@ export default function PublicForm({
                 </div>
                 <div>
                   <dt>Método de entrega</dt>
-                  <dd>
-                    {confirmationDelivery ? 'Delivery' : receipt.carrierName || 'Agencia'}
-                  </dd>
+                  <dd>{confirmationDelivery ? 'Delivery' : receipt.carrierName || 'Agencia'}</dd>
                 </div>
                 {!confirmationDelivery && receipt.agencyName && (
                   <div>
@@ -1175,9 +1117,6 @@ export default function PublicForm({
                   }
                 }}
               >
-                <small>
-                  Datos sin enviar. Todavía no hay un pedido registrado ni consumo de cupo.
-                </small>
                 <fieldset className="pf-section">
                   <legend>Tus datos</legend>
                   {demoMode && (
@@ -1239,7 +1178,6 @@ export default function PublicForm({
                       slug={slug || ''}
                       phone={phone}
                       disabled={busy}
-                      resetKey={memoryResetKey}
                       onRecovered={useRememberedProfile}
                     />
                   )}
@@ -1324,11 +1262,7 @@ export default function PublicForm({
                         <Bike size={23} aria-hidden="true" />
                         <span>
                           Delivery
-                          {fulfillment.delivery.presentation?.coverageName && (
-                            <small className="pf-delivery-coverage">
-                              {fulfillment.delivery.presentation.coverageName}
-                            </small>
-                          )}
+                          {coverage && <small className="pf-delivery-coverage">({coverage})</small>}
                         </span>
                       </label>
                     )}
@@ -1405,6 +1339,21 @@ export default function PublicForm({
                             ) && !fulfillment.delivery.presentation?.message ? (
                             <Notice>{DELIVERY_COST_NOTICE}</Notice>
                           ) : null}
+                          <details className="pf-optional">
+                            <summary>Agregar una nota (opcional)</summary>
+                            <div className="pf-optional-body">
+                              <Field label="Observaciones (opcional)" error={fieldErrors.notes}>
+                                <textarea
+                                  defaultValue={demoMode ? '' : undefined}
+                                  readOnly={demoMode || busy}
+                                  name="notes"
+                                  maxLength={1000}
+                                  rows={2}
+                                  placeholder="Indicaciones para la entrega"
+                                />
+                              </Field>
+                            </div>
+                          </details>
                           {!rows.length && (
                             <Notice>
                               Este negocio aún no tiene zonas de delivery disponibles. Consulta con
@@ -1467,11 +1416,6 @@ export default function PublicForm({
                                   autoComplete="off"
                                 />
                               </Field>
-                              <small>
-                                Identifica al destinatario. El negocio debe completar sus propios
-                                documentos de remitente y los requisitos de la transportista. Este
-                                registro no genera una guía.
-                              </small>
                             </>
                           )}
 
@@ -1494,7 +1438,6 @@ export default function PublicForm({
                               memoryTouched.current.location = true;
                               setSelectedAgency(null);
                               setLocation({ ...emptyLocation, carrierId: method });
-                              setAgencyFilters({ ...emptyAgencyFilters });
                               setAgencySearch('');
                               if (!isDirectMode) setAgencyPage(1);
                             }}
@@ -1507,24 +1450,6 @@ export default function PublicForm({
                             pageSize={directoryPageSize}
                             onPageChange={setAgencyPage}
                             filterScope={isDirectMode ? 'page' : 'catalog'}
-                            filters={agencyFilters}
-                            departments={directoryDepartments}
-                            provinces={directoryProvinces}
-                            districts={directoryDistricts}
-                            onFilterChange={(field, value) => {
-                              setAgencyFilters((current) => ({
-                                ...current,
-                                [field]: value,
-                                ...(field === 'department'
-                                  ? { province: '', district: '' }
-                                  : field === 'province'
-                                    ? { district: '' }
-                                    : {}),
-                              }));
-                              setSelectedAgency(null);
-                              setLocation({ ...emptyLocation, carrierId: method });
-                              if (!isDirectMode) setAgencyPage(1);
-                            }}
                             nearby={
                               canUseNearby
                                 ? {
@@ -1536,7 +1461,6 @@ export default function PublicForm({
                                   }
                                 : undefined
                             }
-                            lastSyncedAt={directory.data?.catalog?.lastSyncedAt}
                             disabled={busy}
                           />
                         </fieldset>
@@ -1582,32 +1506,33 @@ export default function PublicForm({
                       </fieldset>
                     </>
                   )}
-                  <details className="pf-optional">
-                    <summary>Agregar una nota (opcional)</summary>
-                    <div className="pf-optional-body">
-                      <Field label="Observaciones (opcional)" error={fieldErrors.notes}>
-                        <textarea
-                          defaultValue={demoMode ? '' : undefined}
-                          readOnly={demoMode || busy}
-                          name="notes"
-                          maxLength={1000}
-                          rows={2}
-                          placeholder="Algo más que el negocio deba saber"
-                        />
-                      </Field>
-                    </div>
-                  </details>
                   <div className="honeypot" aria-hidden="true">
                     <label>
                       Sitio web
                       <input name="website" autoComplete="off" tabIndex={-1} />
                     </label>
                   </div>
-                  {!demoMode &&
-                    data.customerMemoryEnabled &&
-                    memoryProfile?.common.phone !== nationalWhatsAppInput(phone) && (
-                      <details className="public-help">
-                        <summary>Facilitar mi próximo pedido (opcional)</summary>
+                  <fieldset
+                    className="pf-section"
+                    hidden={!scheduledDate}
+                    disabled={!scheduledDate}
+                  >
+                    <label className="check-label">
+                      <input name="privacyAccepted" type="checkbox" required disabled={busy} />
+                      <span>
+                        Autorizo a {data.tenant.name} a usar mis datos para este envío. Leí la{' '}
+                        <Link to="/legal/privacidad" target="_blank" rel="noopener noreferrer">
+                          Política de Privacidad
+                        </Link>{' '}
+                        {data.legalNotice ? '(' + data.legalNotice.version + ').' : '(borrador).'}
+                      </span>
+                    </label>
+                    {fieldErrors.privacyAccepted && (
+                      <p className="v2-field-error">{fieldErrors.privacyAccepted}</p>
+                    )}
+                    {!demoMode &&
+                      data.customerMemoryEnabled &&
+                      memoryProfile?.common.phone !== nationalWhatsAppInput(phone) && (
                         <label className="check-label">
                           <input
                             type="checkbox"
@@ -1616,101 +1541,39 @@ export default function PublicForm({
                             onChange={(event) => setRememberCustomer(event.target.checked)}
                           />
                           <span>
-                            Guardar mis datos por 30 días para mi próximo pedido en este dispositivo
+                            Recordar mis datos por 30 días en este dispositivo y para este negocio
                             (opcional).
                           </span>
                         </label>
-                      </details>
-                    )}
-                  <label className="check-label">
-                    <input name="privacyAccepted" type="checkbox" required disabled={busy} />
-                    <span>
-                      Autorizo a {data.tenant.name} a tratar mis datos para coordinar este envío. He
-                      leído la{' '}
-                      <Link to="/legal/privacidad" target="_blank" rel="noopener noreferrer">
-                        información de privacidad
-                      </Link>{' '}
-                      {data.legalNotice
-                        ? '(versión ' + data.legalNotice.version + ').'
-                        : '(borrador).'}
-                    </span>
-                  </label>
-                  {fieldErrors.privacyAccepted && (
-                    <p className="v2-field-error">{fieldErrors.privacyAccepted}</p>
-                  )}
-                  {data.submissionProtection?.turnstileSiteKey && (
-                    <div data-field="verification" tabIndex={-1}>
-                      <TurnstileChallenge
-                        key={challengeAttempt}
-                        siteKey={data.submissionProtection.turnstileSiteKey}
-                        onToken={setTurnstileToken}
-                      />
-                      {fieldErrors.verification && (
-                        <p className="v2-field-error">{fieldErrors.verification}</p>
                       )}
-                    </div>
-                  )}
-                  {submitError && <p className="v2-field-error">{submitError}</p>}
-                  <button
-                    className="button full pf-submit"
-                    disabled={busy || !method || !methodsReady}
-                    type="submit"
-                  >
-                    {busy ? 'Agendando…' : 'Agendar y ver resumen'}
-                    <ArrowRight size={18} aria-hidden="true" />
-                  </button>
-                  <small className="pf-submit-caption">
-                    Se registra una solicitud. No genera una guía oficial.
-                  </small>
+                    {data.submissionProtection?.turnstileSiteKey && (
+                      <div data-field="verification" tabIndex={-1}>
+                        <TurnstileChallenge
+                          key={challengeAttempt}
+                          siteKey={data.submissionProtection.turnstileSiteKey}
+                          onToken={setTurnstileToken}
+                        />
+                        {fieldErrors.verification && (
+                          <p className="v2-field-error">{fieldErrors.verification}</p>
+                        )}
+                      </div>
+                    )}
+                    {submitError && <p className="v2-field-error">{submitError}</p>}
+                    <button
+                      className="button full pf-submit"
+                      disabled={busy || !method || !methodsReady}
+                      type="submit"
+                    >
+                      {busy ? 'Agendando…' : 'Agendar y ver resumen'}
+                      <ArrowRight size={18} aria-hidden="true" />
+                    </button>
+                  </fieldset>
                 </div>
               </form>
             )}
           </>
         )}
-        {!demoMode && data.customerMemoryEnabled && (
-          <CustomerMemoryPrivacyControls
-            key={slug}
-            slug={slug || ''}
-            disabled={busy}
-            onForgot={() => {
-              clearRememberedFields();
-              setMemoryProfile(null);
-              setRememberCustomer(false);
-              setMemoryResetKey((value) => value + 1);
-            }}
-          />
-        )}
         <RutaNovaPromotion />
-        {!demoMode && (
-          <div className="public-help">
-            Contacto del negocio:{' '}
-            <a href={'tel:' + data.tenant.phone.replace(/[^+0-9]/g, '')}>
-              {data.tenant.phone}
-              <ArrowUpRight size={13} />
-            </a>
-            {data.tenant.publicContact?.email && (
-              <a href={'mailto:' + data.tenant.publicContact.email}>
-                {data.tenant.publicContact.email}
-              </a>
-            )}
-            {data.tenant.publicContact?.whatsapp && (
-              <a
-                target="_blank"
-                rel="noopener noreferrer"
-                href={
-                  buildWhatsAppUrl(
-                    data.tenant.publicContact.whatsapp.countryCode,
-                    data.tenant.publicContact.whatsapp.number,
-                    'Consulta para ' + data.tenant.name,
-                  ) || undefined
-                }
-              >
-                WhatsApp del negocio
-              </a>
-            )}
-            {data.tenant.publicContact?.address && <span>{data.tenant.publicContact.address}</span>}
-          </div>
-        )}
       </div>
       <div className="public-footer">
         Organizado con <Logo />

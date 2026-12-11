@@ -490,7 +490,7 @@ export function registerFulfillment(app: Hono<AppEnvironment>) {
       data.district,
       data.carrierId || null,
       data.agencyId || null,
-      data.notes || '',
+      data.deliveryMethod === 'delivery' ? data.notes || '' : '',
       consentVersion(c.env),
       key,
       requestHash,
