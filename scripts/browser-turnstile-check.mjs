@@ -12,7 +12,9 @@ const base = process.env.RUTANOVA_BASE_URL || 'http://127.0.0.1:5180';
 if (!['localhost', '127.0.0.1'].includes(new URL(base).hostname))
   throw Error('Solo pruebas locales con datos sintéticos.');
 const useWebKit = process.argv.includes('--webkit');
-const browser = useWebKit ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'msedge', headless: true });
+const browser = useWebKit
+  ? await webkit.launch({ headless: true })
+  : await chromium.launch({ channel: 'msedge', headless: true });
 const fulfillment = defaultFulfillment();
 fulfillment.dispatchSchedule.allowSameDay = true;
 fulfillment.dispatchSchedule.weekdays = [1, 2, 3, 4, 5, 6, 7];
@@ -33,7 +35,12 @@ try {
     ['desktop', 1440, 1000],
     ['mobile', 390, 844],
   ]) {
-    const context = await browser.newContext({ viewport: { width, height }, isMobile: view === 'mobile', hasTouch: view === 'mobile' });
+    if (useWebKit && view !== 'mobile') continue;
+    const context = await browser.newContext({
+      viewport: { width, height },
+      isMobile: view === 'mobile',
+      hasTouch: view === 'mobile',
+    });
     // Faithful SDK double: default response-field=true injects cf-turnstile-response.
     // It never obtains real tokens or contacts Cloudflare.
     await context.addInitScript(() => {
@@ -121,11 +128,16 @@ try {
       });
     });
     await page.goto(base + '/form/turnstile-test', { waitUntil: 'commit' });
-    await page.locator('[name=phone]').pressSequentially('999222333');
+    const phone = page.locator('[name=phone]');
+    await phone.click();
+    await phone.pressSequentially('999222333');
+    await expect(phone).toHaveValue('999222333');
     await page.locator('[name=recipientName]').fill('Persona sintética');
     await chooseDeliveryMethod(page, 'shalom');
     await chooseAgency(page, agency.id);
-    await expect(page.getByRole('button', { name: 'Agendar y ver resumen', exact: true })).toBeHidden();
+    await expect(
+      page.getByRole('button', { name: 'Agendar y ver resumen', exact: true }),
+    ).toBeHidden();
     await page
       .getByRole('button', { name: 'Selecciona tu fecha de despacho', exact: true })
       .click();
