@@ -54,8 +54,9 @@ export interface TrackingPublicDTO {
   automaticUpdatesAvailable: boolean;
   shipmentReference: string;
   business: { name: string; logoUrl: string | null; contactUrl: string | null };
-  officialTrackingUrl: string;
-  carrierId: TrackingCarrier;
+  officialTrackingUrl: string | null;
+  carrierId: TrackingCarrier | null;
+  internalOnly?: boolean;
   status: TrackingStatus;
   label: string;
   terminal: boolean;

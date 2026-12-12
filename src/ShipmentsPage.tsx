@@ -1,3 +1,5 @@
+import { ShalomExportPanel } from './ShalomExportPanel';
+import './operations-workflow.css';
 import ShipmentBoard from './ShipmentBoard';
 import TrackingPanel from './TrackingPanel';
 import './operations.css';
@@ -209,7 +211,11 @@ function ShipmentDetail({
               />
             </Field>
             <div className="detail-destination">
-              <strong>{data.shipment.deliveryMethod === 'delivery' ? 'Delivery' : data.shipment.carrierName}</strong>
+              <strong>
+                {data.shipment.deliveryMethod === 'delivery'
+                  ? 'Delivery'
+                  : data.shipment.carrierName}
+              </strong>
               <span>
                 {data.shipment.deliveryMethod === 'delivery'
                   ? 'Zona de delivery: ' + data.shipment.district
@@ -230,11 +236,13 @@ function ShipmentDetail({
               {data.shipment.deliveryMethod === 'delivery' && (
                 <span>{deliveryCostLabel(data.shipment.deliveryPublicFeeCents)}</span>
               )}
-              {data.shipment.deliveryPublicFeeCents == null && data.shipment.deliveryFeeCents != null && (
-                <span>
-                  Tarifa interna registrada: S/ {(data.shipment.deliveryFeeCents / 100).toFixed(2)}
-                </span>
-              )}
+              {data.shipment.deliveryPublicFeeCents == null &&
+                data.shipment.deliveryFeeCents != null && (
+                  <span>
+                    Tarifa interna registrada: S/{' '}
+                    {(data.shipment.deliveryFeeCents / 100).toFixed(2)}
+                  </span>
+                )}
               <span>
                 {data.shipment.department} / {data.shipment.province} / {data.shipment.district}
               </span>
@@ -297,7 +305,9 @@ export default function ShipmentsPage() {
   const [status, setStatus] = useState('');
   const [carrier, setCarrier] = useState('');
   const [deliveryMethod, setDeliveryMethod] = useState('');
-  const [scheduledNear, setScheduledNear] = useState('');
+  const [dateMode, setDateMode] = useState('day');
+  const [scheduledFrom, setScheduledFrom] = useState('');
+  const [scheduledTo, setScheduledTo] = useState('');
   const [sort, setSort] = useState('createdAt');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string[]>([]);
@@ -305,6 +315,19 @@ export default function ShipmentsPage() {
   const [detail, setDetail] = useState<Shipment | null>(null);
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [shalomExport, setShalomExport] = useState<{ query: string; ids?: string[] } | null>(null);
+  const invalidRange =
+    dateMode === 'range' && Boolean(scheduledFrom && scheduledTo && scheduledFrom > scheduledTo);
+  const filtersActive = Boolean(
+    q ||
+    status ||
+    carrier ||
+    deliveryMethod ||
+    agency ||
+    destination ||
+    scheduledFrom ||
+    scheduledTo,
+  );
   const query = new URLSearchParams({
     q: search,
     agency,
@@ -312,13 +335,16 @@ export default function ShipmentsPage() {
     status,
     carrierId: carrier,
     deliveryMethod,
-    scheduledNear,
+    scheduledFrom,
+    scheduledTo: dateMode === 'day' ? scheduledFrom : scheduledTo,
     sort,
     direction: 'desc',
     page: String(page),
     pageSize: '25',
   }).toString();
-  const list = useLoad<ShipmentList>(q === search ? '/api/shipments?' + query : null);
+  const list = useLoad<ShipmentList>(
+    q === search && !invalidRange ? '/api/shipments?' + query : null,
+  );
   const { data, error, reload } = list;
   const loading = list.loading || q !== search;
   const catalog = useLoad<{ carriers: Carrier[] }>('/api/catalog/carriers?scope=history');
@@ -327,7 +353,11 @@ export default function ShipmentsPage() {
     session!.membership.permissions.includes('exports:read') &&
     session!.subscription.active &&
     session!.subscription.features.includes('exports');
-  const canSelect = canWrite || canExport;
+  const canPrint =
+    session!.subscription.active &&
+    session!.subscription.features.includes('labels') &&
+    session!.membership.permissions.includes('labels:print');
+  const canSelect = canWrite || canExport || canPrint;
   const linkedId = params.get('pedido');
   const linked = useLoad<{ shipment: Shipment }>(
     linkedId ? '/api/shipments/' + encodeURIComponent(linkedId) : null,
@@ -372,15 +402,12 @@ export default function ShipmentsPage() {
     setBusy(true);
     setActionError('');
     try {
-      const response = await fetch(
-        '/api/exports/shipments.xlsx' + (selectedOnly ? '' : '?' + query),
-        {
-          method: selectedOnly ? 'POST' : 'GET',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: selectedOnly ? json({ ids: selected }) : undefined,
-        },
-      );
+      const response = await fetch('/api/exports/shipments.xlsx?' + query, {
+        method: selectedOnly ? 'POST' : 'GET',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: selectedOnly ? json({ ids: selected }) : undefined,
+      });
       if (!response.ok) throw new Error((await response.json()).error || 'No se pudo exportar.');
       const url = URL.createObjectURL(await response.blob());
       const a = document.createElement('a');
@@ -499,46 +526,61 @@ export default function ShipmentsPage() {
             value={destination}
             onChange={(e) => changeFilter(setDestination, e.target.value)}
           />
-          <input
-            aria-label="Fecha de referencia"
-            aria-describedby={scheduledNear ? 'shipment-date-help' : undefined}
-            title="Ordenar por cercanía a la fecha programada"
-            type="date"
-            value={scheduledNear}
+          <select
+            aria-label="Filtro de fecha programada"
+            value={dateMode}
             onChange={(event) => {
-              setScheduledNear(event.target.value);
-              setPage(1);
-              setSelected([]);
+              changeFilter(setDateMode, event.target.value);
+              setScheduledTo('');
             }}
-          />
-          {scheduledNear && (
+          >
+            <option value="day">Día exacto</option>
+            <option value="range">Rango de fechas</option>
+          </select>
+          <label className="shipment-date-filter">
+            {dateMode === 'day' ? 'Fecha programada' : 'Desde'}
+            <input
+              type="date"
+              value={scheduledFrom}
+              onChange={(event) => changeFilter(setScheduledFrom, event.target.value)}
+              aria-invalid={invalidRange}
+            />
+          </label>
+          {dateMode === 'range' && (
+            <label className="shipment-date-filter">
+              Hasta
+              <input
+                type="date"
+                value={scheduledTo}
+                onChange={(event) => changeFilter(setScheduledTo, event.target.value)}
+                aria-invalid={invalidRange}
+              />
+            </label>
+          )}
+          {(scheduledFrom || scheduledTo) && (
             <button
               type="button"
               className="text-link"
               onClick={() => {
-                setScheduledNear('');
-                setPage(1);
-                setSelected([]);
+                changeFilter(setScheduledFrom, '');
+                setScheduledTo('');
               }}
             >
-              Limpiar fecha
+              Limpiar fechas
             </button>
           )}
           <select
             aria-label="Ordenar registros"
-            title={scheduledNear ? 'Orden para envíos con la misma fecha programada' : undefined}
             value={sort}
             onChange={(e) => changeFilter(setSort, e.target.value)}
           >
             <option value="createdAt">Más recientes</option>
             <option value="recipientName">Nombre (Z–A)</option>
           </select>
-          {scheduledNear && (
-            <small className="shipment-date-help" id="shipment-date-help">
-              Fecha programada: día elegido, posteriores, anteriores y sin fecha al final.
-            </small>
-          )}
         </div>
+        {invalidRange && (
+          <Notice kind="error">La fecha final debe ser igual o posterior a la inicial.</Notice>
+        )}
         <div className="rn-view-switch" role="group" aria-label="Vista de envíos">
           <button
             className="button secondary small"
@@ -558,12 +600,24 @@ export default function ShipmentsPage() {
             <button
               className="button secondary small"
               onClick={() => exportRows(false)}
-              disabled={busy}
+              disabled={busy || q !== search || invalidRange}
             >
-              Exportar Excel con filtros
+              Exportar reporte general
+            </button>
+          )}
+          {canExport && (
+            <button
+              className="button secondary small"
+              disabled={busy || q !== search || invalidRange}
+              onClick={() => setShalomExport({ query })}
+            >
+              Exportar carga masiva Shalom
             </button>
           )}
         </div>
+        {shalomExport && (
+          <ShalomExportPanel {...shalomExport} onClose={() => setShalomExport(null)} />
+        )}
         {linked.error && <Notice kind="error">{linked.error}</Notice>}
         {actionError && <Notice kind="error">{actionError}</Notice>}
         {selected.length > 0 && canSelect && (
@@ -593,15 +647,35 @@ export default function ShipmentsPage() {
                 disabled={busy}
                 onClick={() => exportRows(true)}
               >
-                Exportar selección a Excel
+                Exportar selección · General
               </button>
+            )}
+            {canExport && (
+              <button
+                className="button secondary small"
+                disabled={busy}
+                onClick={() => setShalomExport({ query, ids: selected })}
+              >
+                Exportar selección · Shalom
+              </button>
+            )}
+            {canPrint && (
+              <Link
+                className="button secondary small"
+                to={
+                  '/app/etiquetas?' +
+                  new URLSearchParams(selected.map((id) => ['pedido', id])).toString()
+                }
+              >
+                Preparar etiquetas
+              </Link>
             )}
             <button className="text-link" onClick={() => setSelected([])}>
               Limpiar selección
             </button>
           </div>
         )}
-        {view === 'board' ? (
+        {invalidRange ? null : view === 'board' && q === search ? (
           <ShipmentBoard
             key={query + version}
             query={query}
@@ -745,13 +819,9 @@ export default function ShipmentsPage() {
           </>
         ) : (
           <Empty
-            title={
-              q || status || carrier || deliveryMethod
-                ? 'No hay registros con estos filtros'
-                : 'Tu bandeja está lista'
-            }
+            title={filtersActive ? 'No hay registros con estos filtros' : 'Tu bandeja está lista'}
             description={
-              q || status || carrier || deliveryMethod
+              filtersActive
                 ? 'Prueba otros filtros o términos de búsqueda.'
                 : 'Comparte tu formulario para recibir los datos de tu primer cliente.'
             }

@@ -2709,7 +2709,7 @@ test('restablecimiento de contraseña usa token de un solo uso y revoca sesiones
     }),
   );
 });
-test('seguridad documental: listados, dashboard y etiquetas omiten DNI; el detalle autorizado lo conserva', async () => {
+test('seguridad documental: sólo el detalle y las etiquetas autorizadas muestran el DNI de agencia', async () => {
   const owner = await register(
     'privacy-doc-' + randomUUID() + '@example.test',
     'Negocio sintético privacidad documental',
@@ -2731,7 +2731,9 @@ test('seguridad documental: listados, dashboard y etiquetas omiten DNI; el detal
       data: { ids: [shipment.id] },
     }),
   ).body.shipments;
-  for (const rows of [list, dashboard.recent, dashboard.upcoming, labels]) {
+  assert.equal(labels[0].documentNumber, detail.documentNumber);
+  assert.equal(labels[0].documentType, detail.documentType);
+  for (const rows of [list, dashboard.recent, dashboard.upcoming]) {
     assert.ok(rows.some((row) => row.id === shipment.id));
     for (const row of rows) {
       assert.equal(Object.hasOwn(row, 'documentNumber'), false);

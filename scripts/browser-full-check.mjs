@@ -4,11 +4,13 @@ import { randomUUID, randomBytes } from 'node:crypto';
 import { resolve, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 const root = resolve(import.meta.dirname, '..');
-const operationsOnly = process.argv.includes('--operations-only');
-if (process.argv.slice(2).some((a) => a !== '--operations-only'))
+const workflowOnly = process.argv.includes('--workflow-updates');
+const operationsOnly = workflowOnly || process.argv.includes('--operations-only');
+if (process.argv.slice(2).some((a) => !['--operations-only', '--workflow-updates'].includes(a)))
   throw Error('UNKNOWN_LOCAL_TEST_OPTION');
 const folder = join(root, '.test-state', 'browser-' + randomUUID());
 mkdirSync(folder, { recursive: true });
+mkdirSync(join(root, '.local-backups'), { recursive: true });
 const state = join(folder, 'state'),
   config = join(folder, 'wrangler.json'),
   viteConfig = join(folder, 'vite.config.mjs');
@@ -44,6 +46,7 @@ writeFileSync(
       APP_ORIGIN: env.RUTANOVA_BASE_URL,
       BETTER_AUTH_URL: 'http://127.0.0.1:8793',
       BETTER_AUTH_SECRET: randomBytes(48).toString('hex'),
+      TRACKING_PUBLIC_ENABLED: 'true',
     },
   }),
 );
@@ -53,7 +56,7 @@ writeFileSync(
 );
 const children = [];
 const report = {
-  scope: operationsOnly ? 'operations' : 'full',
+  scope: workflowOnly ? 'workflow-updates' : operationsOnly ? 'operations' : 'full',
   localOnly: true,
   remoteServicesCreated: false,
   realEmailsSent: 0,
@@ -65,7 +68,7 @@ function run(file, args) {
     cwd: root,
     env,
     encoding: 'utf8',
-    timeout: 180000,
+    timeout: file === 'scripts/browser-operations-check.mjs' ? 360_000 : 180_000,
     maxBuffer: 4 * 1024 * 1024,
     windowsHide: true,
   });
@@ -139,7 +142,7 @@ try {
         'browser-workbook-check.mjs',
       ]) {
     step = file;
-    run('scripts/' + file, []);
+    run('scripts/' + file, workflowOnly ? ['--workflow-updates'] : []);
     report.checks[file] = 'passed';
   }
   report.passed = true;
@@ -167,7 +170,11 @@ writeFileSync(
   join(
     root,
     '.local-backups',
-    operationsOnly ? 'browser-operations-run-result.json' : 'browser-full-result.json',
+    workflowOnly
+      ? 'browser-workflow-run-result.json'
+      : operationsOnly
+        ? 'browser-operations-run-result.json'
+        : 'browser-full-result.json',
   ),
   JSON.stringify(report, null, 2),
 );

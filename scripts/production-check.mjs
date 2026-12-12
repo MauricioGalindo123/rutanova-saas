@@ -238,13 +238,13 @@ export function inspectProductionMigrations({
     manifest.version !== 1 ||
     manifest.hashFormat !== 'sha256-git-lf-v1' ||
     manifest.purpose !== PRODUCTION_TARGET.purpose ||
-    manifest.entries?.length !== 32
+    manifest.entries?.length !== 33
   )
     errors.push('PRODUCTION_MIGRATION_MANIFEST');
   const files = readdirSync(directory)
     .filter((name) => name.endsWith('.sql'))
     .sort();
-  if (files.length !== 32 || manifest.entries?.length !== files.length)
+  if (files.length !== 33 || manifest.entries?.length !== files.length)
     errors.push('PRODUCTION_MIGRATION_COUNT');
   for (const entry of manifest.entries || []) {
     const name = basename(entry.production);

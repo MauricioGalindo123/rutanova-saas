@@ -6,6 +6,7 @@ import { registerHooks } from 'node:module';
 import { Hono } from 'hono';
 import { unzipSync, strFromU8 } from 'fflate';
 import { XMLParser } from 'fast-xml-parser';
+import { shalomColumns } from '../shared/shalom-export.ts';
 
 // Production imports are bundled by Wrangler. Resolve their local TS suffixes in plain Node only.
 const localSource = new URL('../', import.meta.url).href;
@@ -481,4 +482,96 @@ test('avisos paginan sin cambiar el total no leído y las escrituras exigen perm
   assert.equal(new Set([...first.notifications, ...next.notifications].map((n) => n.id)).size, 25);
   for (const path of ['/api/notifications/read-all', '/api/notifications/bulk-00/read'])
     assert.equal((await f.request(path, { method: 'POST', user: 'restricted-a' })).status, 403);
+});
+
+test('fecha programada exacta/rango incluyente y exportación seleccionada comparten el filtro', async () => {
+  const f = fixture();
+  const day = 'scheduledFrom=2026-11-10&scheduledTo=2026-11-10';
+  const range = 'scheduledFrom=2026-11-10&scheduledTo=2026-11-11';
+  assert.deepEqual((await (await f.request('/api/shipments/counts?' + day)).json()).counts, {
+    recibido: 1,
+  });
+  assert.deepEqual(
+    (await workbook(await f.request('/api/exports/shipments.xlsx?' + day))).references,
+    ['RN-a-1'],
+  );
+  assert.deepEqual(
+    (await workbook(await f.request('/api/exports/shipments.xlsx?' + range))).references,
+    ['RN-a-2', 'RN-a-1'],
+  );
+  const selected = { method: 'POST', data: { ids: ['a-2'] } };
+  assert.equal((await f.request('/api/exports/shipments.xlsx?' + day, selected)).status, 404);
+  assert.deepEqual(
+    (await workbook(await f.request('/api/exports/shipments.xlsx?' + range, selected))).references,
+    ['RN-a-2'],
+  );
+  assert.equal(
+    (await f.request('/api/exports/shipments.xlsx?scheduledFrom=2026-11-12&scheduledTo=2026-11-11'))
+      .status,
+    422,
+  );
+});
+
+test('Shalom respeta filtros, permisos, plantilla, tipado y predeterminados separados por empresa', async () => {
+  const f = fixture();
+  const defaultPath = '/api/exports/shalom/defaults';
+  const previewPath = '/api/exports/shalom/preview';
+  const exportPath = '/api/exports/shalom.xlsx';
+  const defaults = { height: '12', width: '14', length: '20', weight: '1,5', quantity: '2' };
+  const data = {
+    defaults,
+    changes: { 'a-1': { destination: 'AGENCIA SINTÉTICA', grr: '000123', goods: '=FÓRMULA' } },
+  };
+  const post = { method: 'POST', data };
+  const blocked = await f.request(previewPath, { ...post, user: 'reader-a' });
+  assert.equal(blocked.status, 403);
+  assert.equal((await f.request(defaultPath, { method: 'PUT', data: defaults })).status, 200);
+  assert.deepEqual((await (await f.request(defaultPath)).json()).defaults, defaults);
+  assert.deepEqual((await (await f.request(defaultPath, { user: 'admin-b' })).json()).defaults, {});
+  const preview = (ids) =>
+    f.request(previewPath + '?scheduledFrom=2026-11-10&scheduledTo=2026-11-11', {
+      method: 'POST',
+      data: { ...data, ids },
+    });
+  const valid = await (await preview(['a-1', 'a-2'])).json();
+  assert.equal(valid.total, 1);
+  assert.equal(valid.incomplete, 0);
+  assert.deepEqual(
+    valid.rows.map((row) => row.reference),
+    ['RN-a-1'],
+  );
+  assert.doesNotMatch(JSON.stringify(valid), /00123456|999111222/);
+  assert.equal((await preview(['a-1', 'b-foreign'])).status, 404);
+  const missing = await f.request(exportPath, {
+    method: 'POST',
+    data: { defaults: {}, changes: {} },
+  });
+  assert.equal(missing.status, 422);
+  const shipmentFile = await f.request(exportPath, post);
+  assert.equal(shipmentFile.status, 200);
+  const files = unzipSync(new Uint8Array(await shipmentFile.arrayBuffer()));
+  assert.match(strFromU8(files['xl/workbook.xml']), /sheet name="Hoja1"/);
+  const sheet = strFromU8(files['xl/worksheets/sheet1.xml']);
+  const parser = new XMLParser({ ignoreAttributes: false, parseTagValue: false });
+  const [header, row] = parser.parse(sheet).worksheet.sheetData.row;
+  assert.deepEqual(
+    header.c.map((cell) => cell.v),
+    shalomColumns.map(([, title]) => title),
+  );
+  const cells = Object.fromEntries(row.c.map((cell) => [cell['@_r'], cell]));
+  assert.equal(cells.A2.v, '00123456');
+  assert.equal(cells.A2['@_t'], 'str');
+  assert.equal(cells.E2.v, '000123');
+  assert.equal(cells.H2.v, '=FÓRMULA');
+  assert.equal(cells.H2.f, undefined);
+  assert.equal(cells.I2['@_t'], undefined);
+  assert.equal(cells.L2.v, '1.5');
+  assert.equal(cells.M2['@_t'], 'str');
+  assert.equal(cells.M2.v, '2');
+  assert.equal(cells.N2, undefined);
+  assert.doesNotMatch(sheet, /000123456|B00112233/);
+  const audit = f.db
+    .prepare("SELECT metadata FROM audit_events WHERE action='shipment.export'")
+    .get();
+  assert.doesNotMatch(audit.metadata, /00123456|000123|999111222/);
 });

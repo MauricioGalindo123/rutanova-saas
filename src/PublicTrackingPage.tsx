@@ -87,9 +87,14 @@ export default function PublicTrackingPage() {
             <h1>Pedido {data.shipmentReference}</h1>
             <p>
               {
-                ({ shalom: 'Shalom', marvisur: 'Expreso Marvisur', olva: 'Olva Courier' } as const)[
-                  data.carrierId
-                ]
+                (
+                  {
+                    shalom: 'Shalom',
+                    marvisur: 'Expreso Marvisur',
+                    olva: 'Olva Courier',
+                    delivery: 'Delivery',
+                  } as const
+                )[data.carrierId ?? 'delivery']
               }
             </p>
             <div className="tracking-status">
@@ -106,11 +111,15 @@ export default function PublicTrackingPage() {
               Última actualización:{' '}
               {new Date(data.updatedAt).toLocaleString('es-PE', { timeZone: 'America/Lima' })}
             </p>
-            {!data.automaticUpdatesAvailable && (
-              <Notice>
-                La actualización automática no está disponible. Mostramos la última información
-                guardada.
-              </Notice>
+            {data.internalOnly ? (
+              <p className="muted">Estado informado por el negocio.</p>
+            ) : (
+              !data.automaticUpdatesAvailable && (
+                <Notice>
+                  La actualización automática no está disponible. Mostramos la última información
+                  guardada.
+                </Notice>
+              )
             )}
             <div className="tracking-actions">
               {data.business.contactUrl && (
@@ -135,33 +144,39 @@ export default function PublicTrackingPage() {
               )}
             </div>
           </section>
-          <section className="panel">
-            <h2>Movimientos</h2>
-            <ol className="tracking-history">
-              {[...data.history.items, ...older].map((item, index) => (
-                <li key={`${item.occurredAt}-${index}`}>
-                  <strong>{item.label}</strong>
-                  <span>
-                    {new Date(item.occurredAt).toLocaleString('es-PE', {
-                      timeZone: 'America/Lima',
-                    })}
-                  </span>
-                  <small>
-                    {item.source === 'manual'
-                      ? 'Actualización del negocio'
-                      : 'Información del transportista'}
-                  </small>
-                </li>
-              ))}
-            </ol>
-            {!data.history.items.length && <p>Aún no hay movimientos confirmados.</p>}
-            {error && <Notice kind="error">{error}</Notice>}
-            {next !== null && next !== undefined && (
-              <button className="button secondary" disabled={busy} onClick={() => void loadOlder()}>
-                {busy ? 'Cargando…' : 'Ver movimientos anteriores'}
-              </button>
-            )}
-          </section>
+          {!data.internalOnly && (
+            <section className="panel">
+              <h2>Movimientos</h2>
+              <ol className="tracking-history">
+                {[...data.history.items, ...older].map((item, index) => (
+                  <li key={`${item.occurredAt}-${index}`}>
+                    <strong>{item.label}</strong>
+                    <span>
+                      {new Date(item.occurredAt).toLocaleString('es-PE', {
+                        timeZone: 'America/Lima',
+                      })}
+                    </span>
+                    <small>
+                      {item.source === 'manual'
+                        ? 'Actualización del negocio'
+                        : 'Información del transportista'}
+                    </small>
+                  </li>
+                ))}
+              </ol>
+              {!data.history.items.length && <p>Aún no hay movimientos confirmados.</p>}
+              {error && <Notice kind="error">{error}</Notice>}
+              {next !== null && next !== undefined && (
+                <button
+                  className="button secondary"
+                  disabled={busy}
+                  onClick={() => void loadOlder()}
+                >
+                  {busy ? 'Cargando…' : 'Ver movimientos anteriores'}
+                </button>
+              )}
+            </section>
+          )}
           <footer>
             <Logo compact />
             <p>

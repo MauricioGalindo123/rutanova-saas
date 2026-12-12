@@ -37,6 +37,12 @@
   gap: 14px;
   max-width: 390px;
 }
+.rn-label-output[data-format='landscape'] .rn-label-sheet {
+  max-width: 675px;
+}
+#label-print.rn-label-output[data-format='landscape'] .rn-label-artwork {
+  aspect-ratio: 1772 / 1181;
+}
 .rn-label-output[data-format='a4'] .rn-label-sheet {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   max-width: 800px;
@@ -78,7 +84,20 @@
   }
 }
 @media print {
-  body { margin: 0 !important; }
+  .app-layout:has(#label-print) > :not(.app-main),
+  .app-main:has(#label-print) > :not(.app-content),
+  .app-content:has(#label-print) > :not(.page-enter),
+  .page-enter:has(#label-print) > :not(#label-print) {
+    display: none !important;
+  }
+  .page-enter:has(#label-print) {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  body {
+    margin: 0 !important;
+  }
   #label-print.rn-label-output {
     display: block !important;
     width: 100mm !important;
@@ -101,6 +120,13 @@
   #label-print.rn-label-output .rn-label-sheet:last-child {
     break-after: auto;
     page-break-after: auto;
+  }
+  #label-print.rn-label-output[data-format='landscape'] {
+    width: 150mm !important;
+  }
+  #label-print.rn-label-output[data-format='landscape'] .rn-label-sheet {
+    width: 150mm;
+    height: 100mm;
   }
   #label-print.rn-label-output[data-format='a4'] {
     width: 210mm !important;
@@ -126,5 +152,7 @@
     height: 100%;
     object-fit: fill;
   }
-  .rn-label-accessible { display: none; }
+  .rn-label-accessible {
+    display: none;
+  }
 }

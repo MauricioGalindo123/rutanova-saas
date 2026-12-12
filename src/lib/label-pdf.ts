@@ -1,10 +1,12 @@
 import type { Shipment, Tenant } from './api';
 import { formatScheduledDate } from '../../shared/fulfillment';
 
-export type LabelFormat = 'thermal' | 'a4';
+export type LabelFormat = 'thermal' | 'landscape' | 'a4';
+export type LabelShipment = Shipment & { publicTrackingPath?: string | null };
 export interface PreparedLabels {
   tenant: Tenant;
-  shipments: Shipment[];
+  shipments: LabelShipment[];
+  canManageTracking?: boolean;
   disclaimer: string;
 }
 export interface RenderedLabel {
@@ -16,25 +18,22 @@ export const LABEL_PIXELS = { width: 1181, height: 1772 } as const;
 export const LABEL_DISCLAIMER = 'Etiqueta interna. No es una guía oficial del transportista.';
 const pt = (millimetres: number) => (millimetres * 72) / 25.4;
 
-/** A QR is an authenticated application link, never a public tracking token. */
-export function shipmentLabelUrl(origin: string, shipmentId: string): string {
+export function shipmentLabelUrl(
+  origin: string,
+  publicTrackingPath: string | null | undefined,
+): string | null {
+  if (!publicTrackingPath || !/^\/seguimiento\/[a-f0-9]{64}$/.test(publicTrackingPath)) return null;
   const base = new URL(origin);
-  if (!['https:', 'http:'].includes(base.protocol) || base.username || base.password)
-    throw new Error('El origen de la etiqueta no es válido.');
-  if (!shipmentId || shipmentId.length > 200 || /[\u0000-\u001f\u007f]/.test(shipmentId))
-    throw new Error('El identificador del pedido no es válido.');
-  const result = new URL('/app/envios', base.origin);
-  result.searchParams.set('pedido', shipmentId);
-  return result.href;
+  if (!['https:', 'http:'].includes(base.protocol) || base.username || base.password) return null;
+  return new URL(publicTrackingPath, base.origin).href;
 }
 
 export function labelPdfLayout(format: LabelFormat) {
-  if (format === 'thermal')
-    return {
-      width: pt(100),
-      height: pt(150),
-      slots: [{ x: 0, y: 0, width: pt(100), height: pt(150) }],
-    };
+  if (format === 'thermal' || format === 'landscape') {
+    const width = pt(format === 'landscape' ? 150 : 100);
+    const height = pt(format === 'landscape' ? 100 : 150);
+    return { width, height, slots: [{ x: 0, y: 0, width, height }] };
+  }
   if (format !== 'a4') throw new Error('El formato de etiqueta no es válido.');
   return {
     width: pt(210),
@@ -116,12 +115,14 @@ function labelCanvas(
   tenant: Tenant,
   shipment: Shipment,
   disclaimer: string,
-  qr: HTMLImageElement,
+  qr: HTMLImageElement | null,
   logo: HTMLImageElement | null,
+  format: LabelFormat,
 ): { canvas: HTMLCanvasElement; truncated: boolean } {
   const canvas = document.createElement('canvas');
-  canvas.width = LABEL_PIXELS.width;
-  canvas.height = LABEL_PIXELS.height;
+  const horizontal = format === 'landscape';
+  canvas.width = horizontal ? LABEL_PIXELS.height : LABEL_PIXELS.width;
+  canvas.height = horizontal ? LABEL_PIXELS.width : LABEL_PIXELS.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('El navegador no permite generar las etiquetas.');
   ctx.fillStyle = '#fff';
@@ -155,82 +156,111 @@ function labelCanvas(
     }
     lines.slice(0, count).forEach((line, index) => ctx.fillText(line, x, y + index * size * 1.15));
   };
-  const rule = (y: number) => {
-    ctx.fillRect(48, y, 1085, 3);
+  const padding = 65;
+  const inner = canvas.width - padding * 2;
+  const rule = (y: number) => ctx.fillRect(padding, y, inner, 3);
+  const center = (
+    value: string,
+    x: number,
+    y: number,
+    width: number,
+    size: number,
+    count = 1,
+    bold = false,
+  ) => {
+    ctx.textAlign = 'center';
+    text(value, x + width / 2, y, width, size, count, bold, size - 8);
+    ctx.textAlign = 'left';
   };
-  text(tenant.name, 48, 43, logo ? 810 : 1085, 58, 2, true, 42);
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(25, 25, canvas.width - 50, canvas.height - 50);
   if (logo) {
-    const ratio = Math.min(210 / logo.naturalWidth, 145 / logo.naturalHeight);
-    ctx.drawImage(
-      logo,
-      1125 - logo.naturalWidth * ratio,
-      43,
-      logo.naturalWidth * ratio,
-      logo.naturalHeight * ratio,
-    );
+    const ratio = Math.min((horizontal ? 590 : 460) / logo.naturalWidth, 164 / logo.naturalHeight);
+    const width = logo.naturalWidth * ratio;
+    const height = logo.naturalHeight * ratio;
+    ctx.drawImage(logo, (canvas.width - width) / 2, 55 + (164 - height) / 2, width, height);
+    // Print business logos in monochrome while preserving transparency.
+    const y = 55;
+    const image = ctx.getImageData(padding, y, inner, 164);
+    for (let i = 0; i < image.data.length; i += 4) {
+      const gray = Math.round(
+        0.2126 * image.data[i] + 0.7152 * image.data[i + 1] + 0.0722 * image.data[i + 2],
+      );
+      image.data[i] = image.data[i + 1] = image.data[i + 2] = gray;
+    }
+    ctx.putImageData(image, padding, y);
+  } else {
+    center(tenant.name, padding, 78, inner, 66, 2, true);
   }
-  text('REMITENTE', 48, 181, 1085, 23, 1, true);
+  rule(254);
+
+  const delivery = shipment.deliveryMethod === 'delivery';
+  const colWidth = horizontal ? (qr ? 1025 : inner) : inner;
+  const location = [
+    ...new Set([shipment.district, shipment.province, shipment.department].filter(Boolean)),
+  ].join(' / ');
+  text(delivery ? 'DELIVERY' : shipment.carrierName, padding, 294, colWidth, 41, 1, true, 30);
+  text(shipment.reference, padding, 355, colWidth, 35, 1, true, 30);
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(padding + 15, 441, 6, 0, Math.PI * 2);
+  ctx.moveTo(padding + 3, 461);
+  ctx.quadraticCurveTo(padding + 15, 446, padding + 27, 461);
+  ctx.stroke();
+  text('DESTINATARIO', padding + 42, 432, colWidth - 42, 26, 1, true);
+  text(shipment.recipientName, padding, 482, colWidth, 59, 2, true, 35);
+  const contact = [
+    shipment.phone && 'Tel. ' + shipment.phone,
+    !delivery &&
+      shipment.documentNumber &&
+      (shipment.documentType || 'Documento') + ' ' + shipment.documentNumber,
+  ]
+    .filter(Boolean)
+    .join('  ·  ');
+  if (contact) text(contact, padding, 625, colWidth, 35, 2, false, 31);
+  ctx.fillRect(padding, 707, colWidth, 2);
   text(
-    tenant.senderAddress || 'Dirección del remitente no configurada',
-    48,
-    215,
-    1085,
-    32,
+    delivery ? shipment.deliveryAddress || '' : shipment.agencyName || '',
+    padding,
+    732,
+    colWidth,
+    40,
     2,
-    false,
-    27,
-  );
-  text('Tel. ' + tenant.phone, 48, 291, 1085, 31, 1);
-  rule(338);
-  text(shipment.reference, 48, 365, 1085, 44, 1, true, 30);
-  text('DESTINATARIO', 48, 430, 1085, 24, 1, true);
-  text(shipment.recipientName, 48, 475, 1085, 57, 3, true, 37);
-  text('Tel. ' + shipment.phone, 48, 675, 1085, 39, 1, true, 30);
-  text(
-    [shipment.department, shipment.province, shipment.district].filter(Boolean).join(' / '),
-    48,
-    739,
-    1085,
-    36,
-    3,
-    false,
+    true,
     30,
   );
-  rule(868);
-  const delivery = shipment.deliveryMethod === 'delivery';
-  text(delivery ? 'DELIVERY' : shipment.carrierName, 48, 891, 1085, 40, 1, true, 30);
-  text(
-    delivery ? shipment.deliveryAddress || 'Dirección pendiente' : shipment.agencyName,
-    48,
-    956,
-    1085,
-    37,
-    3,
-    true,
-    29,
-  );
   const detail = delivery
-    ? shipment.deliveryReference
-      ? 'Referencia: ' + shipment.deliveryReference
-      : ''
-    : shipment.agencyAddress || '';
-  if (detail) text(detail, 48, 1090, 1085, 31, 2, false, 25);
-  text(delivery ? 'FECHA DE ENTREGA' : 'FECHA DE DESPACHO', 48, 1181, 1085, 24, 1, true);
-  text(formatScheduledDate(shipment.scheduledDate), 48, 1220, 1085, 36, 1, true, 27);
-  if (shipment.notes) text('Observaciones: ' + shipment.notes, 48, 1285, 1085, 30, 3, false, 25);
-  rule(1400);
-  ctx.drawImage(qr, 48, 1420, 300, 300);
-  text('PEDIDO EN RUTANOVA', 390, 1455, 735, 30, 1, true);
-  text(
-    'Escanea para abrir el pedido. Requiere acceso autorizado al negocio.',
-    390,
-    1512,
-    735,
-    29,
-    3,
-  );
-  text(disclaimer || LABEL_DISCLAIMER, 390, 1637, 735, 25, 3, false, 22);
-  text(LABEL_DISCLAIMER, 48, 1734, 1085, 22, 1, false, 18);
+    ? shipment.deliveryReference && 'Referencia: ' + shipment.deliveryReference
+    : shipment.agencyAddress;
+  if (detail) text(detail, padding, 829, colWidth, 34, 2, false, 27);
+  if (location) text(location, padding, detail ? 915 : 836, colWidth, 32, 2, false, 26);
+  if (shipment.scheduledDate)
+    text(
+      (delivery ? 'Entrega: ' : 'Despacho: ') + formatScheduledDate(shipment.scheduledDate),
+      padding,
+      detail ? 1000 : 934,
+      colWidth,
+      32,
+      1,
+      true,
+      25,
+    );
+  const foot = canvas.height - 124;
+  if (qr) {
+    const qrSize = horizontal ? 455 : 420;
+    const qrX = horizontal ? canvas.width - padding - qrSize - 12 : (canvas.width - qrSize) / 2;
+    const qrY = horizontal ? 404 : 1121;
+    if (horizontal) ctx.fillRect(qrX - 78, 321, 3, 647);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(qr, qrX, qrY, qrSize, qrSize);
+    center('Escanea para seguir tu pedido', qrX - 40, qrY + qrSize + 19, qrSize + 80, 32, 2, true);
+  } else if (!horizontal) {
+    center('Seguimiento público no disponible', padding, 1330, inner, 31, 1);
+  }
+  rule(foot);
+  center('Gracias por confiar en ' + tenant.name, padding, foot + 17, inner, 34, 1, true);
+  center(disclaimer || LABEL_DISCLAIMER, padding, foot + 65, inner, 23);
   return { canvas, truncated };
 }
 
@@ -239,6 +269,7 @@ export async function renderLabelPreviews(
   origin: string,
   onProgress?: (completed: number) => void,
   signal?: AbortSignal,
+  format: LabelFormat = 'thermal',
 ): Promise<RenderedLabel[]> {
   if (!prepared.shipments.length || prepared.shipments.length > 100)
     throw new Error('Selecciona entre 1 y 100 pedidos para preparar etiquetas.');
@@ -249,19 +280,24 @@ export async function renderLabelPreviews(
   const result: RenderedLabel[] = [];
   for (const shipment of prepared.shipments) {
     if (signal?.aborted) throw new DOMException('Preparación cancelada', 'AbortError');
-    const qrSource = await QRCode.toDataURL(shipmentLabelUrl(origin, shipment.id), {
-      errorCorrectionLevel: 'M',
-      margin: 4,
-      width: 300,
-      color: { dark: '#000000', light: '#ffffff' },
-    });
-    const qr = await imageFromSource(qrSource);
+    const url = shipmentLabelUrl(origin, shipment.publicTrackingPath);
+    const qr = url
+      ? await imageFromSource(
+          await QRCode.toDataURL([{ data: url, mode: 'byte' }], {
+            errorCorrectionLevel: 'M',
+            margin: 4,
+            width: 455,
+            color: { dark: '#000000', light: '#ffffff' },
+          }),
+        )
+      : null;
     const { canvas, truncated } = labelCanvas(
       prepared.tenant,
       shipment,
       prepared.disclaimer,
       qr,
       logo,
+      format,
     );
     result.push({ id: shipment.id, png: canvas.toDataURL('image/png'), truncated });
     canvas.width = 0;

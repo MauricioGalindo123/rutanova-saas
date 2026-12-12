@@ -1,6 +1,7 @@
 import { LabelOutput } from './LabelOutput';
+import type { PreparedLabels } from './lib/label-pdf';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Download, LockKeyhole, BarChart3 } from 'lucide-react';
 import {
   Badge,
@@ -43,6 +44,7 @@ export function PlanGate({ feature }: { feature: string }) {
 }
 export function LabelsPage() {
   const { session } = useAuth();
+  const [params] = useSearchParams();
   const [q, setQ] = useState('');
   const search = useDebouncedValue(q);
   const [page, setPage] = useState(1);
@@ -54,12 +56,8 @@ export function LabelsPage() {
   const list = useLoad<ShipmentList>(canPrint && q === search ? '/api/shipments?' + query : null);
   const { data, error } = list;
   const loading = list.loading || q !== search;
-  const [ids, setIds] = useState<string[]>([]);
-  const [prepared, setPrepared] = useState<{
-    tenant: Tenant;
-    shipments: Shipment[];
-    disclaimer: string;
-  } | null>(null);
+  const [ids, setIds] = useState(() => [...new Set(params.getAll('pedido'))].slice(0, 100));
+  const [prepared, setPrepared] = useState<PreparedLabels | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   async function prepare() {
@@ -68,6 +66,36 @@ export function LabelsPage() {
     setErr('');
     try {
       setPrepared(await api('/api/labels', { method: 'POST', body: json({ ids }) }));
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function manageLink(shipmentId: string, method: 'POST' | 'DELETE') {
+    if (!prepared || busy) return;
+    if (
+      method === 'DELETE' &&
+      !window.confirm(
+        '¿Desactivar el enlace de seguimiento de este pedido? El QR impreso dejará de funcionar.',
+      )
+    )
+      return;
+    setBusy(true);
+    setErr('');
+    try {
+      const result = await api<{ urlPath?: string }>(
+        '/api/shipments/' + encodeURIComponent(shipmentId) + '/tracking/public-link',
+        { method },
+      );
+      setPrepared({
+        ...prepared,
+        shipments: prepared.shipments.map((shipment) =>
+          shipment.id === shipmentId
+            ? { ...shipment, publicTrackingPath: result.urlPath ?? null }
+            : shipment,
+        ),
+      });
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -220,6 +248,31 @@ export function LabelsPage() {
           </div>
         )}
       </div>
+      {prepared?.canManageTracking && (
+        <details className="panel screen-only">
+          <summary>Gestionar enlaces de seguimiento</summary>
+          <p className="muted">
+            Activa el enlace para añadir su QR a la etiqueta. Los enlaces caducan a los 30 días.
+          </p>
+          <ul>
+            {prepared.shipments.map((shipment) => (
+              <li key={shipment.id}>
+                <strong>{shipment.reference} </strong>
+                <button
+                  type="button"
+                  className="button secondary small"
+                  disabled={busy}
+                  onClick={() =>
+                    void manageLink(shipment.id, shipment.publicTrackingPath ? 'DELETE' : 'POST')
+                  }
+                >
+                  {shipment.publicTrackingPath ? 'Revocar enlace' : 'Generar enlace'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {prepared && <LabelOutput prepared={prepared} />}
     </>
   );

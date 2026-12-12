@@ -1,6 +1,6 @@
 import { useState, useRef, type RefObject } from 'react';
 import { GripVertical } from 'lucide-react';
-import { Badge, Notice, Spinner, useLoad } from './components';
+import { Badge, Empty, Notice, Spinner, useLoad } from './components';
 import { formatScheduledDate, type Shipment, type Status, statusLabels } from './lib/api';
 import type { ShipmentList } from './ShipmentsPage';
 import { useAuth } from './context';
@@ -175,6 +175,13 @@ export default function ShipmentBoard(props: Props) {
   );
   const status = new URLSearchParams(props.query).get('status');
   const visibleStatus = status || (mobile ? mobileColumn : '');
+  if (counts.data && Object.values(counts.data.counts).every((count) => count === 0))
+    return (
+      <Empty
+        title="No hay registros con estos filtros"
+        description="Prueba otra fecha, estado o búsqueda."
+      />
+    );
   return (
     <>
       {counts.error && <Notice kind="error">{counts.error}</Notice>}

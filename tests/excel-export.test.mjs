@@ -60,8 +60,8 @@ test('XLSX es un paquete válido con hoja, estilos, filtros y cabecera fija', ()
       'xl/worksheets/sheet1.xml',
     ].sort(),
   );
-  assert.equal(sheet.dimension['@_ref'], 'A1:P2');
-  assert.equal(sheet.autoFilter['@_ref'], 'A1:P2');
+  assert.equal(sheet.dimension['@_ref'], 'A1:R2');
+  assert.equal(sheet.autoFilter['@_ref'], 'A1:R2');
   assert.equal(sheet.sheetViews.sheetView.pane['@_state'], 'frozen');
   assert.equal(text('A1'), 'Pedido');
   assert.equal(text('C2'), sample.recipientName);
@@ -132,7 +132,7 @@ test('impresión incluye todas las columnas y repite la cabecera sin reducir el 
   assert.deepEqual(
     workbook.definedNames.definedName.map((name) => [name['@_name'], name['#text']]),
     [
-      ['_xlnm.Print_Area', "'Envíos'!$A$1:$P$3"],
+      ['_xlnm.Print_Area', "'Envíos'!$A$1:$R$3"],
       ['_xlnm.Print_Titles', "'Envíos'!$1:$1,'Envíos'!$A:$A"],
     ],
   );
@@ -210,8 +210,21 @@ test('delivery propio conserva dirección y referencia y no se confunde con una 
 
 test('exportar cero registros genera un libro válido con las cabeceras', () => {
   const book = inspect([]);
-  assert.equal(book.sheet.dimension['@_ref'], 'A1:P1');
+  assert.equal(book.sheet.dimension['@_ref'], 'A1:R1');
   assert.equal(book.text('N1'), 'Observaciones');
   assert.equal(book.text('P1'), 'Número de documento');
-  assert.equal(book.cells.size, 16);
+  assert.equal(book.cells.size, 18);
+});
+
+test('informe conserva tarifa pública gratuita, tarifa pendiente y número de guía textual', () => {
+  const book = inspect([
+    { ...sample, deliveryMethod: 'delivery', deliveryPublicFeeCents: 0, deliveryFeeCents: 1300 },
+    { ...sample, deliveryMethod: 'delivery', deliveryPublicFeeCents: null, deliveryFeeCents: 1300 },
+    { ...sample, trackingNumber: '00001234' },
+  ]);
+  assert.equal(book.cells.get('Q2').v, '0');
+  assert.equal(book.text('Q3'), 'Por confirmar');
+  assert.equal(book.text('Q4'), '');
+  assert.equal(book.text('R4'), '00001234');
+  assert.equal(book.cells.get('R4')['@_t'], 'inlineStr');
 });

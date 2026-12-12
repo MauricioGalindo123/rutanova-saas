@@ -204,8 +204,18 @@ export async function getShipmentTracking(
   )
     .bind(shipmentId, p.tenant.id)
     .first<Guide>();
+  const tracking = g ? await privateDTO(env, g) : null;
+  if (tracking && !tracking.hasPublicLink) {
+    tracking.hasPublicLink = Boolean(
+      await env.DB.prepare(
+        'SELECT 1 FROM shipment_public_tracking WHERE tenant_id=? AND shipment_id=? AND expires_at>?',
+      )
+        .bind(p.tenant.id, shipmentId, new Date().toISOString())
+        .first(),
+    );
+  }
   return {
-    tracking: g ? await privateDTO(env, g) : null,
+    tracking,
     history: g ? await trackingHistory(env, g, cursor) : { items: [], nextCursor: null },
   };
 }
@@ -333,6 +343,60 @@ export async function setManualTracking(
   await trackingAudit(env, p, 'tracking.manual_updated', shipmentId);
   return getShipmentTracking(env, p, shipmentId);
 }
+interface TrackLink {
+  shipment_id: string;
+  seed: string;
+  token_hash: string;
+}
+
+async function linkSigningKey(env: Env) {
+  return crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(env.BETTER_AUTH_SECRET),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+}
+async function linkToken(key: CryptoKey, tenantId: string, shipmentId: string, seed: string) {
+  const bytes = await crypto.subtle.sign(
+    'HMAC',
+    key,
+    new TextEncoder().encode(JSON.stringify(['shipment-tracking-v1', tenantId, shipmentId, seed])),
+  );
+  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export async function labelTrackingLinks(
+  env: Env,
+  p: Principal,
+  shipmentIds: string[],
+  at = new Date(),
+) {
+  const paths = new Map<string, string>();
+  if (
+    env.TRACKING_PUBLIC_ENABLED !== 'true' ||
+    !p.subscription.active ||
+    p.subscription.plan !== 'pro'
+  )
+    return paths;
+  const rows = await env.DB.prepare(
+    'SELECT shipment_id,seed,token_hash FROM shipment_public_tracking WHERE tenant_id=? AND expires_at>? AND shipment_id IN (SELECT value FROM json_each(?))',
+  )
+    .bind(p.tenant.id, at.toISOString(), JSON.stringify(shipmentIds))
+    .all<TrackLink>();
+  if (rows.results.length === 0) return paths;
+  const key = await linkSigningKey(env);
+  await Promise.all(
+    rows.results.map(async (row) => {
+      const token = await linkToken(key, p.tenant.id, row.shipment_id, row.seed);
+      if ((await digestTracking(token)) === row.token_hash)
+        paths.set(row.shipment_id, '/seguimiento/' + token);
+    }),
+  );
+  return paths;
+}
+
 export async function issueTrackingLink(
   env: Env,
   p: Principal,
@@ -341,34 +405,62 @@ export async function issueTrackingLink(
 ) {
   requireTrackingPlan(p, true);
   enabled(env, 'TRACKING_PUBLIC_ENABLED');
-  const g = await guide(env, p, shipmentId),
-    token = newTrackingToken();
-  const result = await env.DB.prepare(
-    'UPDATE shipment_tracking SET public_token_hash=?,public_token_expires_at=? WHERE id=? AND tenant_id=? AND version=? RETURNING id',
-  )
-    .bind(
+  await shipment(env, p, shipmentId);
+  const seed = newTrackingToken();
+  const token = await linkToken(await linkSigningKey(env), p.tenant.id, shipmentId, seed);
+  await env.DB.batch([
+    env.DB.prepare(
+      'INSERT INTO shipment_public_tracking(shipment_id,tenant_id,seed,token_hash,expires_at) VALUES(?,?,?,?,?) ON CONFLICT(shipment_id) DO UPDATE SET seed=excluded.seed,token_hash=excluded.token_hash,expires_at=excluded.expires_at WHERE shipment_public_tracking.tenant_id=excluded.tenant_id',
+    ).bind(
+      shipmentId,
+      p.tenant.id,
+      seed,
       await digestTracking(token),
       new Date(at.getTime() + 30 * 86400000).toISOString(),
-      g.id,
-      p.tenant.id,
-      g.version,
-    )
-    .first();
-  if (!result) throw new TrackingError('TRACKING_GUIDE_CHANGED');
+    ),
+    env.DB.prepare(
+      'UPDATE shipment_tracking SET public_token_hash=NULL,public_token_expires_at=NULL WHERE shipment_id=? AND tenant_id=?',
+    ).bind(shipmentId, p.tenant.id),
+  ]);
   await trackingAudit(env, p, 'tracking.public_link_rotated', shipmentId);
   return { token, urlPath: '/seguimiento/' + token };
 }
+
 export async function revokeTrackingLink(env: Env, p: Principal, shipmentId: string) {
   requireTrackingPlan(p, true);
-  const g = await guide(env, p, shipmentId);
-  await env.DB.prepare(
-    'UPDATE shipment_tracking SET public_token_hash=NULL,public_token_expires_at=NULL WHERE id=? AND tenant_id=?',
-  )
-    .bind(g.id, p.tenant.id)
-    .run();
+  await shipment(env, p, shipmentId);
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM shipment_public_tracking WHERE shipment_id=? AND tenant_id=?').bind(
+      shipmentId,
+      p.tenant.id,
+    ),
+    env.DB.prepare(
+      'UPDATE shipment_tracking SET public_token_hash=NULL,public_token_expires_at=NULL WHERE shipment_id=? AND tenant_id=?',
+    ).bind(shipmentId, p.tenant.id),
+  ]);
   await trackingAudit(env, p, 'tracking.public_link_revoked', shipmentId);
   return { revoked: true };
 }
+
+interface PublicOrder {
+  shipment_id: string;
+  tenant_id: string;
+  reference: string;
+  internal_status: string;
+  shipment_updated: string;
+  order_carrier: TrackingCarrier | null;
+  business_name: string;
+  fulfillment_settings: string;
+  logo_key: string | null;
+}
+const internalLabels: Record<string, string> = {
+  recibido: 'Pedido registrado',
+  preparacion: 'En preparación',
+  empaquetado: 'Preparado',
+  despachado: 'Despachado',
+  cancelado: 'Cancelado',
+};
+
 export async function publicTracking(
   env: Env,
   token: string,
@@ -377,50 +469,75 @@ export async function publicTracking(
 ): Promise<TrackingPublicDTO> {
   enabled(env, 'TRACKING_PUBLIC_ENABLED');
   if (!/^[a-f0-9]{64}$/.test(token)) throw new TrackingError('TRACKING_NOT_FOUND', 404);
-  const g = await env.DB.prepare(
-    "SELECT g.*,s.reference,t.name AS business_name,t.fulfillment_settings,t.logo_key FROM shipment_tracking g JOIN shipments s ON s.id=g.shipment_id AND s.tenant_id=g.tenant_id JOIN tenants t ON t.id=g.tenant_id JOIN subscriptions sub ON sub.tenant_id=t.id WHERE g.public_token_hash=? AND g.public_token_expires_at>? AND t.active=1 AND sub.active=1 AND sub.plan_id='pro'",
+  const hash = await digestTracking(token);
+  const timestamp = at.toISOString();
+  const order = await env.DB.prepare(
+    `SELECT s.id AS shipment_id,s.tenant_id,s.reference,s.status AS internal_status,s.updated_at AS shipment_updated,
+       s.carrier_id AS order_carrier,t.name AS business_name,t.fulfillment_settings,t.logo_key
+     FROM (
+       SELECT shipment_id,tenant_id FROM shipment_public_tracking WHERE token_hash=? AND expires_at>?
+       UNION ALL
+       SELECT shipment_id,tenant_id FROM shipment_tracking WHERE public_token_hash=? AND public_token_expires_at>?
+     ) link JOIN shipments s ON s.id=link.shipment_id AND s.tenant_id=link.tenant_id
+     JOIN tenants t ON t.id=s.tenant_id JOIN subscriptions sub ON sub.tenant_id=t.id
+     WHERE t.active=1 AND sub.active=1 AND sub.plan_id='pro'`,
   )
-    .bind(await digestTracking(token), at.toISOString())
-    .first<
-      Guide & {
-        reference: string;
-        business_name: string;
-        fulfillment_settings: string;
-        logo_key: string | null;
-      }
-    >();
-  if (!g) throw new TrackingError('TRACKING_NOT_FOUND', 404);
-  if ((await effectiveManualSubscription(env.DB, g.tenant_id, at.toISOString())) === false)
-    throw new TrackingError('TRACKING_NOT_FOUND', 404);
-  if ((await commercialPilotEffective(env.DB, g.tenant_id, at.toISOString())) === false)
-    throw new TrackingError('TRACKING_NOT_FOUND', 404);
-  const activeSubscription = await env.DB.prepare(
-    "SELECT id FROM tracking_subscriptions WHERE tracking_id=? AND guide_version=? AND tenant_id=? AND state='active' AND reserved_slot=1 LIMIT 1",
+    .bind(hash, timestamp, hash, timestamp)
+    .first<PublicOrder>();
+  if (
+    !order ||
+    (await effectiveManualSubscription(env.DB, order.tenant_id, timestamp)) === false ||
+    (await commercialPilotEffective(env.DB, order.tenant_id, timestamp)) === false
   )
-    .bind(g.id, g.version, g.tenant_id)
-    .first();
-  const automaticUpdatesAvailable =
-    Boolean(activeSubscription) &&
-    env.TRACKING_PROVIDER_ENABLED === 'true' &&
-    env.TRACKING_AUTOMATIC_ENABLED === 'true' &&
-    env.TRACKING_WEBHOOKS_ENABLED === 'true' &&
-    Boolean(env.TRACKING_WEBHOOK_SECRET?.trim());
+    throw new TrackingError('TRACKING_NOT_FOUND', 404);
   let contactUrl: string | null = null;
   try {
-    const whatsapp = JSON.parse(g.fulfillment_settings || '{}').whatsapp;
+    const whatsapp = JSON.parse(order.fulfillment_settings || '{}').whatsapp;
     if (whatsapp?.enabled === true)
       contactUrl = 'https://wa.me/' + normalizeWhatsApp(whatsapp.countryCode, whatsapp.number);
   } catch {
     /* Invalid or disabled public contact is never inferred from private phone. */
   }
+  const business = {
+    name: order.business_name,
+    logoUrl: order.logo_key ? '/api/logos/' + encodeURIComponent(order.tenant_id) : null,
+    contactUrl,
+  };
+  const g = await env.DB.prepare(
+    'SELECT * FROM shipment_tracking WHERE shipment_id=? AND tenant_id=?',
+  )
+    .bind(order.shipment_id, order.tenant_id)
+    .first<Guide>();
+  if (!g) {
+    return {
+      automaticUpdatesAvailable: false,
+      internalOnly: true,
+      shipmentReference: order.reference,
+      business,
+      officialTrackingUrl: null,
+      carrierId: carrierMetadata.find((carrier) => carrier.id === order.order_carrier)?.id ?? null,
+      status: 'unknown',
+      label: internalLabels[order.internal_status] ?? 'Estado desconocido',
+      terminal: order.internal_status === 'cancelado',
+      delivered: false,
+      updatedAt: order.shipment_updated,
+      history: { items: [], nextCursor: null },
+    };
+  }
+  const activeSubscription = await env.DB.prepare(
+    "SELECT id FROM tracking_subscriptions WHERE tracking_id=? AND guide_version=? AND tenant_id=? AND state='active' AND reserved_slot=1 LIMIT 1",
+  )
+    .bind(g.id, g.version, g.tenant_id)
+    .first();
   return {
-    automaticUpdatesAvailable,
-    shipmentReference: g.reference,
-    business: {
-      name: g.business_name,
-      logoUrl: g.logo_key ? '/api/logos/' + encodeURIComponent(g.tenant_id) : null,
-      contactUrl,
-    },
+    automaticUpdatesAvailable:
+      Boolean(activeSubscription) &&
+      env.TRACKING_PROVIDER_ENABLED === 'true' &&
+      env.TRACKING_AUTOMATIC_ENABLED === 'true' &&
+      env.TRACKING_WEBHOOKS_ENABLED === 'true' &&
+      Boolean(env.TRACKING_WEBHOOK_SECRET?.trim()),
+    shipmentReference: order.reference,
+    business,
     officialTrackingUrl: carrierMetadata.find((c) => c.id === g.carrier_id)!.officialTrackingUrl,
     carrierId: g.carrier_id,
     status: canonicalStatus(g.status),

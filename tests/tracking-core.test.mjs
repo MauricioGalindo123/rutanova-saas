@@ -16,6 +16,7 @@ import {
   disableAutomaticTracking,
   getShipmentTracking,
   issueTrackingLink,
+  labelTrackingLinks,
   publicTracking,
   refreshTracking,
   reserveTrackingRequest,
@@ -264,9 +265,7 @@ test('32-byte links are hashed, rotate/revoke/expire, and public DTO reveals no 
   );
   const link = await issueTrackingLink(f.env, f.p, 'one', at);
   assert.match(link.token, /^[a-f0-9]{64}$/);
-  const stored = f.db
-    .prepare('SELECT public_token_hash FROM shipment_tracking')
-    .get().public_token_hash;
+  const stored = f.db.prepare('SELECT token_hash FROM shipment_public_tracking').get().token_hash;
   assert.notEqual(stored, link.token);
   assert.equal(stored.length, 64);
   const dto = await publicTracking(f.env, link.token, undefined, at);
@@ -308,6 +307,29 @@ test('32-byte links are hashed, rotate/revoke/expire, and public DTO reveals no 
       .get().n,
     0,
   );
+});
+
+test('label links reprint identically, expose only internal status without a guide and stay tenant scoped', async (t) => {
+  const f = fixture();
+  t.after(() => f.db.close());
+  assert.equal((await labelTrackingLinks(f.env, f.p, ['one'], at)).size, 0);
+  const link = await issueTrackingLink(f.env, f.p, 'one', at);
+  assert.equal((await labelTrackingLinks(f.env, f.p, ['one'], at)).get('one'), link.urlPath);
+  assert.equal((await labelTrackingLinks(f.env, f.p, ['one'], at)).get('one'), link.urlPath);
+  assert.equal((await labelTrackingLinks(f.env, f.other, ['one'], at)).size, 0);
+  assert.equal(
+    (await labelTrackingLinks(f.env, f.p, ['one'], new Date(at.getTime() + 31 * 86400000))).size,
+    0,
+  );
+  const dto = await publicTracking(f.env, link.token, undefined, at);
+  assert.equal(dto.internalOnly, true);
+  assert.equal(dto.label, 'Pedido registrado');
+  assert.equal(dto.shipmentReference, 'REF-one');
+  assert.equal(dto.officialTrackingUrl, null);
+  assert.doesNotMatch(JSON.stringify(dto), /PRIVATE|999111222|12345678|987654321/);
+  await guide(f);
+  assert.equal((await publicTracking(f.env, link.token, undefined, at)).internalOnly, undefined);
+  assert.equal((await labelTrackingLinks(f.env, f.p, ['one'], at)).get('one'), link.urlPath);
 });
 
 test('guide correction revokes links and isolates history versions; terminal manual status cannot regress', async (t) => {

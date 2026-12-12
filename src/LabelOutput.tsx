@@ -32,6 +32,7 @@ export function LabelOutput({ prepared }: { prepared: PreparedLabels }) {
         if (!controller.signal.aborted) setCompleted(count);
       },
       controller.signal,
+      format,
     )
       .then((labels) => {
         if (!controller.signal.aborted) setRendered(labels);
@@ -46,7 +47,7 @@ export function LabelOutput({ prepared }: { prepared: PreparedLabels }) {
         if (!controller.signal.aborted) setRendering(false);
       });
     return () => controller.abort();
-  }, [prepared]);
+  }, [prepared, format]);
 
   async function download() {
     if (rendering || !rendered.length || downloading) return;
@@ -60,7 +61,7 @@ export function LabelOutput({ prepared }: { prepared: PreparedLabels }) {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `etiquetas-rutanova-${format === 'thermal' ? '100x150mm' : 'a4'}-${new Date().toISOString().slice(0, 10)}.pdf`;
+      link.download = `etiquetas-rutanova-${format === 'thermal' ? '100x150mm' : format === 'landscape' ? '150x100mm' : 'a4'}-${new Date().toISOString().slice(0, 10)}.pdf`;
       document.body.append(link);
       link.click();
       link.remove();
@@ -72,6 +73,9 @@ export function LabelOutput({ prepared }: { prepared: PreparedLabels }) {
     }
   }
 
+  const withoutTracking = prepared.shipments.filter(
+    (shipment) => !shipment.publicTrackingPath,
+  ).length;
   const perPage = format === 'a4' ? 4 : 1;
   const sheets = Array.from({ length: Math.ceil(rendered.length / perPage) }, (_, index) =>
     rendered.slice(index * perPage, (index + 1) * perPage),
@@ -87,6 +91,7 @@ export function LabelOutput({ prepared }: { prepared: PreparedLabels }) {
             onChange={(event) => setFormat(event.target.value as LabelFormat)}
           >
             <option value="thermal">Térmico 100 × 150 mm</option>
+            <option value="landscape">Térmico horizontal 150 × 100 mm</option>
             <option value="a4">A4 — 4 etiquetas</option>
           </select>
         </label>
@@ -109,7 +114,11 @@ export function LabelOutput({ prepared }: { prepared: PreparedLabels }) {
         >
           Imprimir / Guardar PDF
         </button>
-        <p>El QR abre el pedido dentro de RutaNova y requiere acceso autorizado al negocio.</p>
+        <p>
+          {withoutTracking > 0
+            ? `${withoutTracking} ${withoutTracking === 1 ? 'rótulo se imprimirá' : 'rótulos se imprimirán'} sin QR porque el seguimiento público no está activo.`
+            : 'El QR abre el seguimiento público del pedido mientras el enlace esté activo.'}
+        </p>
         {rendering && (
           <p role="status">
             Preparando etiquetas: {completed} de {prepared.shipments.length}.
@@ -122,12 +131,12 @@ export function LabelOutput({ prepared }: { prepared: PreparedLabels }) {
         )}
         {rendered.some((label) => label.truncated) && (
           <p>
-            Algunos textos extensos se acortan en la etiqueta. El pedido completo se consulta
-            mediante su QR.
+            Algunos textos extensos se acortan en la etiqueta. Consulta el pedido en Tus envíos para
+            ver el dato completo.
           </p>
         )}
       </div>
-      <style>{`@media print { @page { size: ${format === 'a4' ? 'A4' : '100mm 150mm'}; margin: 0; } }`}</style>
+      <style>{`@media print { @page { size: ${format === 'a4' ? 'A4' : format === 'landscape' ? '150mm 100mm' : '100mm 150mm'}; margin: 0; } }`}</style>
       <section
         id="label-print"
         className="label-print rn-label-output"
@@ -144,19 +153,19 @@ export function LabelOutput({ prepared }: { prepared: PreparedLabels }) {
                     className="rn-label-artwork"
                     decoding="async"
                     src={label.png}
-                    alt={`Etiqueta ${shipment.reference} de ${prepared.tenant.name} para ${shipment.recipientName}; incluye un QR de acceso autorizado al pedido.`}
+                    alt={`Etiqueta ${shipment.reference} de ${prepared.tenant.name} para ${shipment.recipientName}${shipment.publicTrackingPath ? '; incluye un QR de seguimiento público' : ''}.`}
                   />
                   <dl className="rn-label-accessible">
                     <dt>Remitente</dt>
-                    <dd>
-                      {prepared.tenant.name}. {prepared.tenant.senderAddress}.{' '}
-                      {prepared.tenant.phone}
-                    </dd>
+                    <dd>{prepared.tenant.name}</dd>
                     <dt>Pedido</dt>
                     <dd>{shipment.reference}</dd>
                     <dt>Destinatario</dt>
                     <dd>
                       {shipment.recipientName}. {shipment.phone}
+                      {shipment.deliveryMethod !== 'delivery' &&
+                        shipment.documentNumber &&
+                        ` · ${shipment.documentType || 'Documento'} ${shipment.documentNumber}`}
                     </dd>
                     <dt>Destino</dt>
                     <dd>
@@ -164,10 +173,7 @@ export function LabelOutput({ prepared }: { prepared: PreparedLabels }) {
                     </dd>
                     <dt>Entrega</dt>
                     <dd>
-                      {shipment.deliveryMethod === 'delivery'
-                        ? 'Delivery'
-                        : shipment.carrierName}
-                      .{' '}
+                      {shipment.deliveryMethod === 'delivery' ? 'Delivery' : shipment.carrierName}.{' '}
                       {shipment.deliveryMethod === 'delivery'
                         ? shipment.deliveryAddress
                         : shipment.agencyName}
@@ -178,12 +184,6 @@ export function LabelOutput({ prepared }: { prepared: PreparedLabels }) {
                     </dd>
                     <dt>Fecha programada</dt>
                     <dd>{shipment.scheduledDate || 'Sin fecha programada'}</dd>
-                    {shipment.notes && (
-                      <>
-                        <dt>Observaciones</dt>
-                        <dd>{shipment.notes}</dd>
-                      </>
-                    )}
                     <dt>Aviso</dt>
                     <dd>{prepared.disclaimer}</dd>
                   </dl>

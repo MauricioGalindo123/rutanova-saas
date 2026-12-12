@@ -81,6 +81,7 @@ function fixture() {
       .run(id, tenantId, 'REF-' + id, carrier, 'tracking-agency-' + carrier, id);
   const env = {
     DB,
+    BETTER_AUTH_SECRET: 'local-synthetic-tracking-key-noncustodial',
     TRACKING_MANUAL_ENABLED: 'true',
     TRACKING_PUBLIC_ENABLED: 'true',
     OLVA_ENABLED: 'true',

@@ -1,3 +1,4 @@
+import { labelTrackingLinks } from './tracking-service.ts';
 import { hashPassword } from 'better-auth/crypto';
 import {
   production,
@@ -1075,16 +1076,27 @@ app.post('/api/labels', async (c) => {
   );
   const ids = [...new Set(data.ids)];
   const result = await c.env.DB.prepare(
-    `${shipmentSummarySelect} WHERE s.tenant_id=? AND s.id IN (SELECT value FROM json_each(?)) ORDER BY s.created_at DESC`,
+    `${shipmentSelect} WHERE s.tenant_id=? AND s.id IN (SELECT value FROM json_each(?)) ORDER BY s.created_at DESC`,
   )
     .bind(current.tenant.id, JSON.stringify(ids))
     .all();
   if (result.results.length !== ids.length) fail(404, 'Uno o más registros no están disponibles.');
   await audit(c, 'shipment.labels', undefined, { count: ids.length });
+  c.header('Cache-Control', 'private, no-store');
+  const paths = await labelTrackingLinks(c.env, current, ids);
   return c.json({
     tenant: tenantJson(current.tenant),
-    shipments: result.results,
-    disclaimer: 'Etiqueta interna RutaNova. No es una guía oficial de transporte.',
+    shipments: result.results.map((row) => ({
+      ...row,
+      documentType: row.deliveryMethod === 'delivery' ? null : row.documentType,
+      documentNumber: row.deliveryMethod === 'delivery' ? null : row.documentNumber,
+      publicTrackingPath: paths.get(String(row.id)) ?? null,
+    })),
+    canManageTracking:
+      c.env.TRACKING_PUBLIC_ENABLED === 'true' &&
+      current.subscription.plan === 'pro' &&
+      current.membership.permissions.includes('shipments:write'),
+    disclaimer: 'No es una guía oficial de transporte.',
   });
 });
 app.get('/api/exports/shipments.csv', async (c) => {
@@ -1126,9 +1138,15 @@ app.get('/api/exports/shipments.csv', async (c) => {
     [
       columns.map(cell).join(','),
       ...rows.results.map((row) =>
-        columns.map((column) => cell(
-          column === 'carrierName' && row.deliveryMethod === 'delivery' ? 'Delivery' : row[column],
-        )).join(','),
+        columns
+          .map((column) =>
+            cell(
+              column === 'carrierName' && row.deliveryMethod === 'delivery'
+                ? 'Delivery'
+                : row[column],
+            ),
+          )
+          .join(','),
       ),
     ].join('\r\n');
   await audit(c, 'shipment.export', undefined, { count: rows.results.length, format: 'csv' });

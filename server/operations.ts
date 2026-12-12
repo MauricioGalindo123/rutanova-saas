@@ -1,3 +1,4 @@
+import { registerShalomExport } from './shalom-export.ts';
 import type { Hono, Context } from 'hono';
 import { z } from 'zod';
 import type { AppEnvironment } from './types.ts';
@@ -14,6 +15,7 @@ import {
 } from './lib.ts';
 import { shipmentWorkbook } from './excel-export.ts';
 export function registerOperations(app: Hono<AppEnvironment>) {
+  registerShalomExport(app);
   app.get('/api/shipments/counts', async (c) => {
     const p = await authorize(c, 'shipments:read');
     const f = shipmentFilters(c, p.tenant.id);
@@ -36,10 +38,10 @@ export function registerOperations(app: Hono<AppEnvironment>) {
       ids = [...new Set(data.ids)];
     }
     const f = shipmentFilters(c, p.tenant.id);
-    const where = ids ? 's.tenant_id=? AND s.id IN(SELECT value FROM json_each(?))' : f.where;
-    const values = ids ? [p.tenant.id, JSON.stringify(ids)] : [...f.values, ...f.orderValues];
+    const where = ids ? f.where + ' AND s.id IN(SELECT value FROM json_each(?))' : f.where;
+    const values = [...f.values, ...(ids ? [JSON.stringify(ids)] : []), ...f.orderValues];
     const rows = await c.env.DB.prepare(
-      `${shipmentSelect} WHERE ${where} ORDER BY ${ids ? 's.created_at DESC,s.id DESC' : f.order} LIMIT 10001`,
+      `${shipmentSelect.replace(' FROM shipments s', ',g.tracking_number AS trackingNumber FROM shipments s')} LEFT JOIN shipment_tracking g ON g.shipment_id=s.id AND g.tenant_id=s.tenant_id WHERE ${where} ORDER BY ${f.order} LIMIT 10001`,
     )
       .bind(...values)
       .all();
