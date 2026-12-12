@@ -491,11 +491,24 @@ try {
     await expect(
       page.getByLabel('Cambiar estado de ' + rows[1].reference, { exact: true }),
     ).toBeEnabled();
-    await page
-      .locator(`[data-shipment-id="${rows[1].id}"]`)
-      .getByLabel('Arrastrar ' + rows[1].reference, { exact: true })
-      .dragTo(page.getByRole('region', { name: 'En preparación', exact: true }));
+    const dragHandle = page.getByLabel('Arrastrar ' + rows[1].reference, { exact: true });
+    const dropColumn = page.getByRole('region', { name: 'En preparación', exact: true });
+    // Start from the visible handle and move through the board. A single dragTo
+    // over the scrollable column can finish without dispatching dragstart.
+    await dragHandle.hover();
+    const heading = await dropColumn.getByRole('heading').boundingBox();
+    assert.ok(heading, 'La columna de destino debe estar visible.');
+    const x = heading.x + heading.width / 2;
+    const y = heading.y + heading.height / 2;
+    await page.mouse.down();
+    try {
+      await page.mouse.move(x, y, { steps: 12 });
+      await page.mouse.move(x + 2, y);
+    } finally {
+      await page.mouse.up();
+    }
     await status(a, rows[1], 'preparacion');
+    await expect(dropColumn.locator(`[data-shipment-id="${rows[1].id}"]`)).toBeVisible();
     for (const row of rows.slice(2, 4))
       await page.getByLabel('Seleccionar ' + row.reference, { exact: true }).check();
     await page.getByLabel('Estado para selección', { exact: true }).selectOption('empaquetado');
