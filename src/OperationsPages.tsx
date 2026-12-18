@@ -1,3 +1,4 @@
+import { generalReportFilename } from '../shared/calendar-date';
 import { LabelOutput } from './LabelOutput';
 import type { PreparedLabels } from './lib/label-pdf';
 import { useState } from 'react';
@@ -305,12 +306,14 @@ export function ExportsPage() {
       const a = document.createElement('a');
       a.href = url;
       a.download =
-        'rutanova-envios-' +
-        session!.tenant.slug +
-        '-' +
-        new Date().toISOString().slice(0, 10) +
-        '.' +
-        format;
+        format === 'xlsx'
+          ? generalReportFilename(r.headers.get('Content-Disposition'))
+          : 'rutanova-envios-' +
+            session!.tenant.slug +
+            '-' +
+            new Date().toISOString().slice(0, 10) +
+            '.' +
+            format;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setDone(true);

@@ -17,3 +17,21 @@ export function formatScheduledDate(date: string | null | undefined): string {
     year: 'numeric',
   }).format(new Date(date + 'T12:00:00Z'));
 }
+
+export function generalReportFilename(
+  contentDisposition?: string | null,
+  now: Date = new Date(),
+): string {
+  const provided = contentDisposition?.match(
+    /filename="(ReporteGeneral_\d{4}-\d{2}-\d{2}\.xlsx)"/,
+  )?.[1];
+  if (provided) return provided;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now);
+  const part = (type: string) => parts.find((entry) => entry.type === type)!.value;
+  return `ReporteGeneral_${part('year')}-${part('month')}-${part('day')}.xlsx`;
+}

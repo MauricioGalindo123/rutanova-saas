@@ -71,6 +71,7 @@ import {
   shipmentFilters,
   shipmentSelect,
   shipmentSummarySelect,
+  shipmentContactSelect,
   statusSchema,
   superadmin,
   tenantJson,
@@ -94,6 +95,7 @@ import {
 } from '../shared/fulfillment';
 import {
   registerFulfillment,
+  savedDeliveryHours,
   shipmentFields,
   validDocument,
   validateAgency,
@@ -826,16 +828,21 @@ app.get('/api/shipments', async (c) => {
   const page = Math.floor(Math.max(1, Math.min(100000, Number(c.req.query('page')) || 1)));
   const pageSize = Math.floor(Math.max(1, Math.min(1000, Number(c.req.query('pageSize')) || 1000)));
   const result = await c.env.DB.prepare(
-    `${shipmentSummarySelect} WHERE ${filters.where} ORDER BY ${filters.order} LIMIT ? OFFSET ?`,
+    `${shipmentContactSelect} WHERE ${filters.where} ORDER BY ${filters.order} LIMIT ? OFFSET ?`,
   )
     .bind(...filters.values, ...filters.orderValues, pageSize, (page - 1) * pageSize)
-    .all();
+    .all<{ deliveryMethod?: string; deliveryPublicHoursJson?: string | null; [key: string]: unknown }>();
   const total = await c.env.DB.prepare(
     `SELECT COUNT(*) AS total FROM shipments s LEFT JOIN agencies a ON a.id=s.agency_id WHERE ${filters.where}`,
   )
     .bind(...filters.values)
     .first<{ total: number }>();
-  return c.json({ shipments: result.results, total: total!.total, page, pageSize });
+  const shipments = result.results.map((row) => {
+    const { deliveryPublicHoursJson: _storedHours, ...safe } = row;
+    const hours = savedDeliveryHours(row);
+    return { ...safe, ...(hours ? { deliveryPublicHours: hours } : {}) };
+  });
+  return c.json({ shipments, total: total!.total, page, pageSize });
 });
 app.post('/api/shipments/:id/spam', async (c) => {
   const current = await authorize(c, 'shipments:write', true);

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildShipmentSummary,
+  buyerWhatsAppUrl,
   buildWhatsAppUrl,
   shortShipmentDate,
 } from '../shared/fulfillment.ts';
@@ -123,4 +124,70 @@ test('valores con saltos de línea no pueden añadir campos al modelo del mensaj
   assert.ok(message.includes('🏠 Dirección ficticia 123'));
   assert.equal(message.split('\n').length, 7);
   assert.doesNotMatch(message, /\n\s*\n/);
+});
+
+test('contacto del negocio abre chat del comprador con mensaje compacto y datos del pedido', () => {
+  const sample = {
+    ...base,
+    recipientName: 'María Prueba',
+    reference: 'RN-SINTETICO',
+    scheduledDate: '2026-12-18',
+    agencyName: 'Arequipa',
+  };
+  const carriers = ['Shalom', 'Expreso Marvisur', 'Olva Courier'];
+  for (const carrierName of carriers) {
+    const url = new URL(
+      buyerWhatsAppUrl('Negocio sintético', { ...sample, carrierName, deliveryMethod: 'agency' }),
+    );
+    assert.equal(url.origin, 'https://wa.me');
+    assert.equal(url.pathname, '/51999222333');
+    const message = url.searchParams.get('text');
+    assert.equal(
+      message,
+      [
+        '¡Hola, María! 👋',
+        'Te contactamos de parte de Negocio sintético para confirmar tu envío.',
+        '📦 Pedido: RN-SINTETICO',
+        `🚚 Courier: ${carrierName}`,
+        '📍 Agencia: Arequipa',
+        '📅 Despacho: 18/12/2026',
+        '¡Gracias por tu compra!',
+      ].join('\n'),
+    );
+    assert.doesNotMatch(message, /00123456|Nota administrativa|\n\n/);
+  }
+});
+
+test('contacto directo usa el horario histórico de delivery y omite campos ausentes', () => {
+  const delivery = {
+    ...base,
+    deliveryMethod: 'delivery',
+    agencyName: 'Agencia residual',
+    scheduledDate: '2026-12-18',
+    deliveryPublicHours: { start: '14:00', end: '20:00' },
+  };
+  const message = new URL(buyerWhatsAppUrl('Negocio sintético', delivery)).searchParams.get('text');
+  assert.match(
+    message,
+    /🚚 Delivery\n📍 Distrito: MIRAFLORES\n📅 Entrega: 18\/12\/2026\n🕒 Horario: 2:00 p\. m\. a 8:00 p\. m\./,
+  );
+  assert.doesNotMatch(message, /Agencia residual|00123456|\n\n/);
+  const noData = new URL(
+    buyerWhatsAppUrl('Negocio sintético', {
+      ...delivery,
+      district: '',
+      scheduledDate: null,
+      deliveryPublicHours: undefined,
+    }),
+  ).searchParams.get('text');
+  assert.doesNotMatch(noData, /Distrito:|Entrega:|Horario:|undefined|\n\n/);
+});
+
+test('contacto directo normaliza teléfonos peruanos y prefijos internacionales explícitos', () => {
+  for (const phone of ['999222333', '+51 (999) 222-333', '51999222333', '0051 999 222 333'])
+    assert.equal(new URL(buyerWhatsAppUrl('Negocio', { ...base, phone })).pathname, '/51999222333');
+  for (const phone of ['+1 (202) 555-0100', '0012025550100'])
+    assert.equal(new URL(buyerWhatsAppUrl('Negocio', { ...base, phone })).pathname, '/12025550100');
+  for (const phone of ['123', '999abc333', '0051999', '0999222333'])
+    assert.equal(buyerWhatsAppUrl('Negocio', { ...base, phone }), null);
 });

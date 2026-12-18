@@ -1,3 +1,4 @@
+import { TIME_ZONE } from '../shared/calendar-date.ts';
 import { shalomColumns } from '../shared/shalom-export.ts';
 import { zipSync, strToU8 } from 'fflate';
 const xml = (v: unknown) =>
@@ -19,29 +20,20 @@ const states: Record<string, string> = {
   despachado: 'Despachado',
   cancelado: 'Cancelado',
 };
-export function shipmentWorkbook(rows: Record<string, unknown>[], timeZone = 'America/Lima') {
+export function shipmentWorkbook(rows: Record<string, unknown>[]) {
   const columns = [
-    ['reference', 'Pedido', 24],
-    ['createdAt', 'Fecha de registro', 23],
-    ['recipientName', 'Destinatario', 30],
+    ['createdAt', 'Fecha de Creación', 23],
+    ['scheduledDate', 'Fecha Envío', 18],
+    ['carrierName', 'Courier', 24],
+    ['recipientName', 'Cliente', 32],
     ['phone', 'Teléfono', 20],
-    ['department', 'Departamento', 20],
-    ['province', 'Provincia', 20],
-    ['district', 'Distrito', 22],
-    ['carrierName', 'Transportista / modalidad', 26],
-    ['agencyName', 'Agencia', 35],
-    ['scheduledDate', 'Fecha programada', 20],
-    ['deliveryAddress', 'Dirección de delivery', 40],
-    ['deliveryReference', 'Referencia de dirección', 35],
+    ['destination', 'Agencia / Distrito', 35],
+    ['address', 'Dirección / Ref', 54],
+    ['documentNumber', 'DNI', 22],
     ['status', 'Estado', 22],
-    ['notes', 'Observaciones', 50],
-    ['documentType', 'Tipo de documento', 22],
-    ['documentNumber', 'Número de documento', 25],
-    ['deliveryPrice', 'Tarifa de delivery (S/)', 28],
-    ['trackingNumber', 'Número de guía', 28],
   ] as const;
   const dateFormatter = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
+    timeZone: TIME_ZONE,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -74,19 +66,20 @@ export function shipmentWorkbook(rows: Record<string, unknown>[], timeZone = 'Am
       25569
     );
   };
-  return workbook('Envíos', columns, rows, (row, key, ref) => {
+  return workbook('Reporte', columns, rows, (row, key, ref) => {
     let value = row[key];
+    const delivery = row.deliveryMethod === 'delivery';
     if (key === 'status') value = states[String(value)] || value;
-    if ((key === 'agencyName' || key === 'carrierName') && row.deliveryMethod === 'delivery')
-      value = 'Delivery';
-    if (row.deliveryMethod === 'delivery') {
-      if (key === 'documentType' || key === 'documentNumber') value = '';
-      if (key === 'deliveryPrice') {
-        return typeof row.deliveryPublicFeeCents === 'number'
-          ? numberCell(row.deliveryPublicFeeCents / 100, ref)
-          : textCell('Por confirmar', ref);
-      }
+    if (key === 'carrierName' && delivery) value = 'Delivery';
+    if (key === 'destination') value = delivery ? row.district : row.agencyName;
+    if (key === 'address') {
+      value = delivery
+        ? [row.deliveryAddress, row.deliveryReference ? 'Ref: ' + row.deliveryReference : '']
+            .filter(Boolean)
+            .join(' · ')
+        : row.agencyAddress;
     }
+    if (key === 'documentNumber' && delivery) value = '';
     if (key === 'createdAt' || key === 'scheduledDate') {
       const n = dateNumber(value, key === 'scheduledDate');
       if (n !== null) return numberCell(n, ref, key === 'createdAt' ? 2 : 3);

@@ -40,7 +40,8 @@ import {
   type Shipment,
   type Status,
 } from './lib/api';
-import { deliveryCostLabel } from '../shared/fulfillment';
+import { generalReportFilename } from '../shared/calendar-date';
+import { buyerWhatsAppUrl, deliveryCostLabel } from '../shared/fulfillment';
 export interface ShipmentList {
   shipments: Shipment[];
   total: number;
@@ -412,11 +413,7 @@ export default function ShipmentsPage() {
       const url = URL.createObjectURL(await response.blob());
       const a = document.createElement('a');
       a.href = url;
-      a.download =
-        'rutanova-envios-' +
-        session!.tenant.slug +
-        (selectedOnly ? '-seleccion' : '-filtrados') +
-        '.xlsx';
+      a.download = generalReportFilename(response.headers.get('Content-Disposition'));
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
@@ -732,58 +729,77 @@ export default function ShipmentsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.shipments.map((s) => (
-                    <tr key={s.id}>
-                      {canSelect && (
+                  {data.shipments.map((s) => {
+                    const whatsappUrl = buyerWhatsAppUrl(session!.tenant.name, s);
+                    return (
+                      <tr key={s.id}>
+                        {canSelect && (
+                          <td>
+                            <input
+                              type="checkbox"
+                              aria-label={'Seleccionar ' + s.reference}
+                              checked={selected.includes(s.id)}
+                              onChange={(e) => select(s.id, e.target.checked)}
+                            />
+                          </td>
+                        )}
                         <td>
-                          <input
-                            type="checkbox"
-                            aria-label={'Seleccionar ' + s.reference}
-                            checked={selected.includes(s.id)}
-                            onChange={(e) => select(s.id, e.target.checked)}
-                          />
+                          <button
+                            className="recipient-cell row-button"
+                            onClick={() => setDetail(s)}
+                          >
+                            <span className="recipient-avatar">{s.recipientName[0]}</span>
+                            <span>
+                              <strong>{s.recipientName}</strong>
+                              <small>{s.reference}</small>
+                            </span>
+                          </button>
                         </td>
-                      )}
-                      <td>
-                        <button className="recipient-cell row-button" onClick={() => setDetail(s)}>
-                          <span className="recipient-avatar">{s.recipientName[0]}</span>
-                          <span>
-                            <strong>{s.recipientName}</strong>
-                            <small>{s.reference}</small>
-                          </span>
-                        </button>
-                      </td>
-                      <td>
-                        <a href={'tel:' + s.phone.replace(/[^+0-9]/g, '')}>{s.phone}</a>
-                      </td>
-                      <td>
-                        <strong className="cell-title">{s.district}</strong>
-                        <small className="cell-sub">{s.department}</small>
-                      </td>
-                      <td>
-                        <strong className="cell-title">
-                          {s.deliveryMethod === 'delivery' ? 'Delivery' : s.carrierName}
-                        </strong>
-                        <small className="cell-sub">
-                          {s.deliveryMethod === 'delivery' ? s.district : s.agencyName}
-                        </small>
-                      </td>
-                      <td>
-                        <Badge status={s.status} />
-                      </td>
-                      <td className="muted">{formatScheduledDate(s.scheduledDate)}</td>
-                      <td className="muted">{formatDate(s.createdAt)}</td>
-                      <td>
-                        <button
-                          className="icon-button"
-                          aria-label={'Ver envío ' + s.reference}
-                          onClick={() => setDetail(s)}
-                        >
-                          <ArrowUpRight size={18} />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                        <td>
+                          {whatsappUrl ? (
+                            <a
+                              className="shipment-whatsapp-link"
+                              href={whatsappUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={'Contactar por WhatsApp a ' + s.recipientName}
+                            >
+                              <MessageCircle size={16} aria-hidden="true" />
+                              <span>{s.phone}</span>
+                            </a>
+                          ) : (
+                            <span>{s.phone}</span>
+                          )}
+                        </td>
+                        <td>
+                          <strong className="cell-title">{s.district}</strong>
+                          <small className="cell-sub">{s.department}</small>
+                        </td>
+                        <td>
+                          <strong className="cell-title">
+                            {s.deliveryMethod === 'delivery' ? 'Delivery' : s.carrierName}
+                          </strong>
+                          <small className="cell-sub">
+                            {s.deliveryMethod === 'delivery' ? s.district : s.agencyName}
+                          </small>
+                        </td>
+                        <td>
+                          <Badge status={s.status} />
+                        </td>
+                        <td className="muted">{formatScheduledDate(s.scheduledDate)}</td>
+                        <td className="muted">{formatDate(s.createdAt)}</td>
+                        <td>
+                          <button
+                            className="icon-button"
+                            aria-label={'Ver envío ' + s.reference}
+                            onClick={() => setDetail(s)}
+                          >
+                            <ArrowUpRight size={18} />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

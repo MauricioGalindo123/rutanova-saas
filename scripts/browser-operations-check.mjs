@@ -173,6 +173,7 @@ function seedNotifications(fixtures) {
 async function configure(owner, letter, color) {
   const fulfillment = defaultFulfillment();
   fulfillment.delivery.enabled = true;
+  fulfillment.delivery.deliveryWindow = { start: '14:00', end: '20:00', published: true };
   fulfillment.delivery.zones = [
     {
       id: 'synthetic-miraflores',
@@ -334,6 +335,107 @@ function xlsxRows(bytes) {
   const xml = strFromU8(zip['xl/worksheets/sheet1.xml']);
   return { xml, count: (xml.match(/<row\b/g) || []).length - 1 };
 }
+async function directContactAndReport(owner, agency, delivery) {
+  const safari = await webkit.launch({ headless: true });
+  const mobile = await safari.newContext({
+    ...devices['iPhone 14'],
+    storageState: await owner.context.storageState(),
+  });
+  await mobile.route('**/*', (route) => {
+    if (new URL(route.request().url()).origin === baseUrl.origin) return route.continue();
+    report.realProviderRequests++;
+    return route.abort();
+  });
+  try {
+    for (const [context, mode] of [
+      [owner.context, 'desktop'],
+      [mobile, 'mobile'],
+    ]) {
+      let interceptedUrl = '';
+      const intercept = async (route) => {
+        interceptedUrl = route.request().url();
+        await route.fulfill({
+          status: 200,
+          contentType: 'text/plain',
+          body: 'WhatsApp de prueba interceptado',
+        });
+      };
+      await context.route('https://wa.me/**', intercept);
+      const page = await context.newPage();
+      activePage = page;
+      await page.goto(base + '/app/envios?buscar=' + encodeURIComponent(delivery.reference));
+      const link = page.getByRole('link', {
+        name: 'Contactar por WhatsApp a ' + delivery.recipientName,
+        exact: true,
+      });
+      await expect(link).toBeVisible();
+      const href = new URL(await link.getAttribute('href'));
+      assert.equal(href.origin, 'https://wa.me');
+      assert.equal(href.pathname, '/51999222333');
+      const message = href.searchParams.get('text');
+      assert.ok(message.includes(owner.businessName));
+      assert.ok(message.includes(delivery.reference));
+      assert.match(message, /Distrito: MIRAFLORES/);
+      assert.match(message, /Horario: 2:00 p\. m\. a 8:00 p\. m\./);
+      assert.doesNotMatch(message, /\n\n|DNI:|Agencia:/);
+      await expect(
+        page.getByLabel('Ver envío ' + delivery.reference, { exact: true }),
+      ).toBeEnabled();
+      const popup = context.waitForEvent('page');
+      await link.click();
+      const chat = await popup;
+      await expect.poll(() => interceptedUrl).toBe(href.href);
+      await chat.close();
+      await page.goto(base + '/app/envios?buscar=' + encodeURIComponent(agency.reference));
+      const agencyLink = page.getByRole('link', {
+        name: 'Contactar por WhatsApp a ' + agency.recipientName,
+        exact: true,
+      });
+      await expect(agencyLink).toBeVisible();
+      const agencyMessage = new URL(await agencyLink.getAttribute('href')).searchParams.get('text');
+      assert.match(agencyMessage, /Courier: Shalom/);
+      assert.ok(agencyMessage.includes(agency.agencyName));
+      assert.ok(agencyMessage.includes(agency.reference));
+      assert.doesNotMatch(agencyMessage, /Horario:|\n\n/);
+      if (mode === 'mobile') {
+        await page.getByLabel('Seleccionar ' + agency.reference, { exact: true }).check();
+      }
+      const exported = await download(
+        page,
+        () =>
+          page
+            .getByRole('button', {
+              name: mode === 'mobile' ? 'Exportar selección · General' : 'Exportar reporte general',
+              exact: true,
+            })
+            .click(),
+        'contact-report-' + mode + '.xlsx',
+      );
+      assert.match(exported.filename, /^ReporteGeneral_\d{4}-\d{2}-\d{2}\.xlsx$/);
+      const sheet = xlsxRows(exported.bytes);
+      assert.equal(sheet.count, 1);
+      assert.ok(sheet.xml.includes(agency.recipientName));
+      assert.ok(!sheet.xml.includes(delivery.recipientName));
+      assert.ok(sheet.xml.includes('Agencia / Distrito'));
+      assert.match(sheet.xml, /dimension ref="A1:I2"/);
+      assert.doesNotMatch(sheet.xml, /Tarifa de delivery|Número de guía/);
+      await noOverflow(page);
+      await page.close();
+      await context.unroute('https://wa.me/**', intercept);
+    }
+  } finally {
+    await safari.close();
+  }
+  report.cases.push({
+    name: 'direct-contact-and-general-report',
+    desktop: true,
+    webkitMobile: true,
+    realWhatsAppRequests: 0,
+    selectedAndFiltered: true,
+    deliveryHours: true,
+  });
+}
+
 async function publicBrand(owner, other, view, anonymous) {
   const page = await anonymous.newPage();
   activePage = page;
@@ -396,6 +498,8 @@ try {
   for (let index = 1; index <= 6; index++) rows.push(await createShipment(a, index, index > 4));
   const otherRow = await createShipment(b, 8);
   assert.equal((await check(await b.context.request.get(base + '/api/shipments'))).total, 1);
+  phase = 'direct-contact-and-general-report';
+  await directContactAndReport(a, rows[4], rows[0]);
   const anonymous = await contextFor(243);
   if (!workflowOnly) {
     for (const view of ['desktop', 'mobile']) {
@@ -564,8 +668,8 @@ try {
   );
   const selection = xlsxRows(selected.bytes);
   assert.equal(selection.count, 2);
-  for (const row of rows.slice(2, 4)) assert.ok(selection.xml.includes(row.reference));
-  assert.ok(!selection.xml.includes(otherRow.reference));
+  for (const row of rows.slice(2, 4)) assert.ok(selection.xml.includes(row.recipientName));
+  assert.ok(!selection.xml.includes(otherRow.recipientName));
   if (workflowOnly) {
     await page.getByLabel('Filtro de fecha programada').selectOption('day');
     await page.getByLabel('Fecha programada', { exact: true }).fill(date(2));
@@ -577,8 +681,8 @@ try {
     );
     const result = xlsxRows(filtered.bytes);
     assert.equal(result.count, 1);
-    assert.ok(result.xml.includes(rows[5].reference));
-    assert.ok(!result.xml.includes(otherRow.reference));
+    assert.ok(result.xml.includes(rows[5].recipientName));
+    assert.ok(!result.xml.includes(otherRow.recipientName));
   } else {
     await page.goto(base + '/app/exportaciones');
     await page.locator('select[name=status]').selectOption('empaquetado');
@@ -621,7 +725,8 @@ try {
   await dialog.getByText('Valores predeterminados', { exact: true }).click();
   const defaultFields = dialog.getByRole('group', { name: 'Para esta exportación', exact: true });
   for (const [key, heading] of shalomColumns)
-    if (key in defaults) await defaultFields.getByLabel(heading, { exact: true }).fill(defaults[key]);
+    if (key in defaults)
+      await defaultFields.getByLabel(heading, { exact: true }).fill(defaults[key]);
   await dialog.getByRole('button', { name: 'Guardar para mi negocio' }).click();
   await expect(dialog.getByText('Predeterminados guardados para tu negocio.')).toBeVisible();
   const bOptions = await check(await b.context.request.get(base + '/api/exports/shalom/defaults'));

@@ -209,6 +209,10 @@ async function workbook(response) {
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   );
   assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
+  assert.match(
+    response.headers.get('Content-Disposition'),
+    /^attachment; filename="ReporteGeneral_\d{4}-\d{2}-\d{2}\.xlsx"$/,
+  );
   const zip = unzipSync(new Uint8Array(await response.arrayBuffer()));
   const xml = strFromU8(zip['xl/worksheets/sheet1.xml']);
   const parsed = new XMLParser({ ignoreAttributes: false, parseTagValue: false }).parse(xml);
@@ -217,11 +221,10 @@ async function workbook(response) {
     typeof cell.is?.t === 'object' ? cell.is.t['#text'] || '' : cell.is?.t || '';
   return {
     xml,
-    references: rows.map((row) => text(row.c[0])),
+    clients: rows.map((row) => text(row.c[3])),
     documents: rows.map((row) => ({
-      reference: text(row.c[0]),
-      type: text(row.c[14]),
-      number: text(row.c[15]),
+      client: text(row.c[3]),
+      number: text(row.c[7]),
     })),
   };
 }
@@ -271,24 +274,28 @@ test('XLSX exporta todos los resultados filtrados e ignora la paginación visual
   const book = await workbook(
     await f.request('/api/exports/shipments.xlsx?scheduledNear=2026-11-10&page=2&pageSize=1'),
   );
-  assert.deepEqual(book.references, ['RN-a-1', 'RN-a-2', 'RN-a-3']);
+  assert.deepEqual(book.clients, [
+    'Alicia sintética',
+    'Persona sintética a-2',
+    'Persona sintética a-3',
+  ]);
   assert.deepEqual(book.documents, [
-    { reference: 'RN-a-1', type: 'DNI', number: '00123456' },
-    { reference: 'RN-a-2', type: 'CE', number: '000123456' },
-    { reference: 'RN-a-3', type: '', number: '' },
+    { client: 'Alicia sintética', number: '00123456' },
+    { client: 'Persona sintética a-2', number: '000123456' },
+    { client: 'Persona sintética a-3', number: '' },
   ]);
   assert.doesNotMatch(book.xml, /reserved|reservado|b-foreign/);
   assert.doesNotMatch(book.xml, /B00112233|00999888/);
   const filtered = await workbook(
     await f.request('/api/exports/shipments.xlsx?status=recibido&carrierId=shalom&q=Alicia'),
   );
-  assert.deepEqual(filtered.references, ['RN-a-1']);
-  assert.deepEqual(filtered.documents, [{ reference: 'RN-a-1', type: 'DNI', number: '00123456' }]);
+  assert.deepEqual(filtered.clients, ['Alicia sintética']);
+  assert.deepEqual(filtered.documents, [{ client: 'Alicia sintética', number: '00123456' }]);
   const delivery = await workbook(
     await f.request('/api/exports/shipments.xlsx?destination=MIRAFLORES&deliveryMethod=delivery'),
   );
-  assert.deepEqual(delivery.references, ['RN-a-3']);
-  assert.deepEqual(delivery.documents, [{ reference: 'RN-a-3', type: '', number: '' }]);
+  assert.deepEqual(delivery.clients, ['Persona sintética a-3']);
+  assert.deepEqual(delivery.documents, [{ client: 'Persona sintética a-3', number: '' }]);
   const audit = f.db
     .prepare(
       "SELECT tenant_id,metadata FROM audit_events WHERE action='shipment.export' ORDER BY rowid",
@@ -310,10 +317,10 @@ test('XLSX selección explícita elimina duplicados y rechaza IDs ajenos o inexi
       data: { ids: ['a-1', 'a-3', 'a-1'] },
     }),
   );
-  assert.deepEqual(selected.references, ['RN-a-3', 'RN-a-1']);
+  assert.deepEqual(selected.clients, ['Persona sintética a-3', 'Alicia sintética']);
   assert.deepEqual(selected.documents, [
-    { reference: 'RN-a-3', type: '', number: '' },
-    { reference: 'RN-a-1', type: 'DNI', number: '00123456' },
+    { client: 'Persona sintética a-3', number: '' },
+    { client: 'Alicia sintética', number: '00123456' },
   ]);
   assert.doesNotMatch(selected.xml, /000123456|00999888|B00112233/);
   for (const ids of [['b-foreign'], ['a-1', 'b-foreign'], ['missing']]) {
@@ -344,9 +351,7 @@ test('documentos XLSX están aislados por empresa tanto en filtros como en selec
         ...(method === 'POST' ? { data: { ids: ['b-foreign'] } } : {}),
       }),
     );
-    assert.deepEqual(book.documents, [
-      { reference: 'RN-b-foreign', type: 'PASAPORTE', number: 'B00112233' },
-    ]);
+    assert.deepEqual(book.documents, [{ client: 'Dato reservado empresa B', number: 'B00112233' }]);
     assert.doesNotMatch(book.xml, /00123456|000123456|00999888|RN-a-[123]/);
     const denied = await f.request('/api/exports/shipments.xlsx', {
       user: 'admin-b',
@@ -492,18 +497,18 @@ test('fecha programada exacta/rango incluyente y exportación seleccionada compa
     recibido: 1,
   });
   assert.deepEqual(
-    (await workbook(await f.request('/api/exports/shipments.xlsx?' + day))).references,
-    ['RN-a-1'],
+    (await workbook(await f.request('/api/exports/shipments.xlsx?' + day))).clients,
+    ['Alicia sintética'],
   );
   assert.deepEqual(
-    (await workbook(await f.request('/api/exports/shipments.xlsx?' + range))).references,
-    ['RN-a-2', 'RN-a-1'],
+    (await workbook(await f.request('/api/exports/shipments.xlsx?' + range))).clients,
+    ['Persona sintética a-2', 'Alicia sintética'],
   );
   const selected = { method: 'POST', data: { ids: ['a-2'] } };
   assert.equal((await f.request('/api/exports/shipments.xlsx?' + day, selected)).status, 404);
   assert.deepEqual(
-    (await workbook(await f.request('/api/exports/shipments.xlsx?' + range, selected))).references,
-    ['RN-a-2'],
+    (await workbook(await f.request('/api/exports/shipments.xlsx?' + range, selected))).clients,
+    ['Persona sintética a-2'],
   );
   assert.equal(
     (await f.request('/api/exports/shipments.xlsx?scheduledFrom=2026-11-12&scheduledTo=2026-11-11'))

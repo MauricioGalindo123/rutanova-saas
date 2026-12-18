@@ -10,9 +10,9 @@ import {
   shipmentSelect,
   audit,
   fail,
-  tenantFulfillment,
   now,
 } from './lib.ts';
+import { generalReportFilename } from '../shared/calendar-date.ts';
 import { shipmentWorkbook } from './excel-export.ts';
 export function registerOperations(app: Hono<AppEnvironment>) {
   registerShalomExport(app);
@@ -41,7 +41,7 @@ export function registerOperations(app: Hono<AppEnvironment>) {
     const where = ids ? f.where + ' AND s.id IN(SELECT value FROM json_each(?))' : f.where;
     const values = [...f.values, ...(ids ? [JSON.stringify(ids)] : []), ...f.orderValues];
     const rows = await c.env.DB.prepare(
-      `${shipmentSelect.replace(' FROM shipments s', ',g.tracking_number AS trackingNumber FROM shipments s')} LEFT JOIN shipment_tracking g ON g.shipment_id=s.id AND g.tenant_id=s.tenant_id WHERE ${where} ORDER BY ${f.order} LIMIT 10001`,
+      `${shipmentSelect} WHERE ${where} ORDER BY ${f.order} LIMIT 10001`,
     )
       .bind(...values)
       .all();
@@ -49,10 +49,7 @@ export function registerOperations(app: Hono<AppEnvironment>) {
       fail(404, 'Uno o más registros no están disponibles.');
     if (rows.results.length > 10000)
       fail(422, 'La exportación supera 10.000 registros. Acota los filtros.');
-    const bytes = shipmentWorkbook(
-      rows.results,
-      tenantFulfillment(p.tenant).dispatchSchedule.timeZone || 'America/Lima',
-    );
+    const bytes = shipmentWorkbook(rows.results);
     await audit(c, 'shipment.export', undefined, {
       format: 'xlsx',
       count: rows.results.length,
@@ -61,7 +58,7 @@ export function registerOperations(app: Hono<AppEnvironment>) {
     return new Response(bytes.buffer as ArrayBuffer, {
       headers: {
         'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'Content-Disposition': `attachment; filename="rutanova-envios-${p.tenant.slug}-${new Date().toISOString().slice(0, 10)}.xlsx"`,
+        'Content-Disposition': `attachment; filename="${generalReportFilename()}"`,
         'Cache-Control': 'private, no-store',
       },
     });

@@ -229,7 +229,7 @@ interface SavedShipment extends SummaryShipment {
   documentType?: string | null;
   [key: string]: unknown;
 }
-function savedDeliveryHours(shipment: SavedShipment) {
+export function savedDeliveryHours(shipment: Pick<SavedShipment, 'deliveryMethod' | 'deliveryPublicHoursJson'>) {
   if (shipment.deliveryMethod !== 'delivery' || !shipment.deliveryPublicHoursJson)
     return undefined;
   try {

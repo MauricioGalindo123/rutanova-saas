@@ -1,5 +1,9 @@
 import type { ReminderSettings } from '../../shared/operations';
-import type { FulfillmentSettings, AgencyPickupStatus } from '../../shared/fulfillment';
+import type {
+  FulfillmentSettings,
+  AgencyPickupStatus,
+  DeliveryHours,
+} from '../../shared/fulfillment';
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -124,6 +128,7 @@ export interface Shipment {
   deliveryReference?: string | null;
   deliveryFeeCents?: number | null;
   deliveryPublicFeeCents?: number | null;
+  deliveryPublicHours?: DeliveryHours;
 }
 export const statusLabels: Record<Status, string> = {
   recibido: 'Recibido',

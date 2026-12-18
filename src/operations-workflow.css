@@ -53,3 +53,15 @@
   align-items: center;
   flex-wrap: wrap;
 }
+
+.shipment-whatsapp-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.shipment-whatsapp-link svg {
+  flex-shrink: 0;
+  color: #16803c;
+}

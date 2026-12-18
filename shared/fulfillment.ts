@@ -545,3 +545,51 @@ export function buildShipmentSummary(_tenantName: string, s: SummaryShipment): s
 export function buildWhatsAppUrl(countryCode: string, number: string, message: string): string {
   return `https://wa.me/${normalizeWhatsApp(countryCode, number)}?text=${encodeURIComponent(message)}`;
 }
+
+/** Opens the recipient's own chat with an editable, unsent message. */
+export function buyerWhatsAppUrl(tenantName: string, s: SummaryShipment): string | null {
+  const raw = s.phone.trim();
+  if (!/^\+?[0-9 ()-]+$/.test(raw)) return null;
+  const number = raw.replace(/[ ()-]/g, '');
+  const international = number.startsWith('+') || number.startsWith('00');
+  let destination: string;
+  try {
+    if (international) {
+      destination = number.replace(/^(?:\+|00)/, '');
+      if (!/^[1-9]\d{7,14}$/.test(destination)) return null;
+      if (destination.startsWith('51')) destination = normalizeWhatsApp('51', '+' + destination);
+    } else {
+      destination = normalizeWhatsApp(
+        '51',
+        /^51(?:9\d{8}|[1-8]\d{7})$/.test(number) ? '+' + number : number,
+      );
+    }
+  } catch {
+    return null;
+  }
+
+  const text = (value?: string | null) => (value || '').trim().replace(/\s+/g, ' ');
+  const name = text(s.recipientName).split(' ')[0];
+  const business = text(tenantName);
+  const delivery = s.deliveryMethod === 'delivery';
+  const carrier = text(s.carrierName);
+  const location = text(delivery ? s.district : s.agencyName);
+  const date = s.scheduledDate;
+  const message = [
+    name ? `¡Hola, ${name}! 👋` : '¡Hola! 👋',
+    business
+      ? `Te contactamos de parte de ${business} para confirmar tu envío.`
+      : 'Te contactamos para confirmar tu envío.',
+    ...(text(s.reference) ? [`📦 Pedido: ${text(s.reference)}`] : []),
+    ...(delivery ? ['🚚 Delivery'] : carrier ? [`🚚 Courier: ${carrier}`] : []),
+    ...(location ? [`📍 ${delivery ? 'Distrito' : 'Agencia'}: ${location}`] : []),
+    ...(date && validDate(date)
+      ? [`📅 ${delivery ? 'Entrega' : 'Despacho'}: ${formatScheduledDate(date)}`]
+      : []),
+    ...(delivery && s.deliveryPublicHours
+      ? [`🕒 Horario: ${deliveryHoursLabel(s.deliveryPublicHours)}`]
+      : []),
+    '¡Gracias por tu compra!',
+  ].join('\n');
+  return `https://wa.me/${destination}?text=${encodeURIComponent(message)}`;
+}

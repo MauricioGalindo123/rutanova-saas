@@ -284,6 +284,7 @@ function shipmentQuery(includeDocument: boolean, includeDeliveryHours = false) {
 export const shipmentSelect = shipmentQuery(true);
 export const shipmentConfirmationSelect = shipmentQuery(true, true);
 export const shipmentSummarySelect = shipmentQuery(false);
+export const shipmentContactSelect = shipmentQuery(false, true);
 export { initialCatalog as catalog } from './catalog';
 export function shipmentFilters(c: AppContext, tenantId: string) {
   const clauses = ['s.tenant_id=?'];
