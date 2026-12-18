@@ -9,7 +9,7 @@ import {
 import { PUBLIC_PLANS } from '../server/public-landing.ts';
 
 test('oferta mensual y anual coincide con la landing y ahorra dos mensualidades', () => {
-  const expected = { gratis: [0, 0, 0], pro: [5900, 59000, 11800] };
+  const expected = { gratis: [0, 0, 0], pro: [4500, 45000, 9000] };
   assert.deepEqual(
     PUBLIC_PLANS.map((plan) => plan.id),
     ['gratis', 'pro'],

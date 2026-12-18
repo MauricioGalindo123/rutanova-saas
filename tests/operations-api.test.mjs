@@ -202,6 +202,74 @@ function fixture() {
   }
   return { db, request, principals, shipment, notification };
 }
+
+test('eliminación masiva atómica de envíos propios: selección, permisos, auditoría y aislamiento', async () => {
+  const f = fixture();
+  const remove = (ids, user = 'admin-a') =>
+    f.request('/api/shipments/bulk-delete', { method: 'POST', data: { ids }, user });
+  const rows = () =>
+    f.db
+      .prepare('SELECT id FROM shipments ORDER BY id')
+      .all()
+      .map((r) => r.id);
+  const original = rows();
+  f.principals['reader-a'].membership.permissions.push('shipments:write');
+  assert.equal((await remove(['a-1'], 'reader-a')).status, 403);
+  assert.equal((await remove(['a-1'], 'restricted-a')).status, 403);
+  assert.equal((await remove(['a-1', 'b-foreign'])).status, 404);
+  assert.equal((await remove(['a-1', 'missing'])).status, 404);
+  assert.equal((await remove([])).status, 422);
+  assert.equal((await remove(Array(101).fill('a-1'))).status, 422);
+  assert.deepEqual(rows(), original);
+  assert.equal(
+    f.db.prepare("SELECT count(*) n FROM audit_events WHERE action='shipment.bulk_delete'").get().n,
+    0,
+  );
+  const result = await remove(['a-1', 'a-2', 'a-1']);
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), { deleted: 2 });
+  assert.deepEqual(rows(), ['a-3', 'b-foreign']);
+  const event = f.db
+    .prepare(
+      "SELECT tenant_id, actor_id, metadata FROM audit_events WHERE action='shipment.bulk_delete'",
+    )
+    .get();
+  assert.equal(event.tenant_id, 'a');
+  assert.equal(event.actor_id, 'admin-a');
+  assert.deepEqual(JSON.parse(event.metadata), { ids: ['a-1', 'a-2'] });
+  assert.equal((await remove(['a-1'])).status, 404);
+  assert.deepEqual(f.db.prepare('PRAGMA foreign_key_check').all(), []);
+  f.db.close();
+});
+
+test('un seguimiento de operador impide eliminar el lote completo y conserva su historial', async () => {
+  const f = fixture();
+  f.db.prepare("UPDATE subscriptions SET plan_id='pro' WHERE tenant_id='a'").run();
+  f.db
+    .prepare(
+      `INSERT INTO shipment_tracking(id,shipment_id,tenant_id,carrier_id,tracking_number,created_at,updated_at)
+    VALUES('track-a','a-1','a','shalom','SYNTHETIC','2026-12-01','2026-12-01')`,
+    )
+    .run();
+  f.db
+    .prepare(
+      `INSERT INTO tracking_subscriptions(id,tracking_id,tenant_id,guide_version,carrier_id,tracking_number,provider_subscription_id,state,reserved_slot,activation_month,created_at,updated_at)
+    VALUES('sub-a','track-a','a',1,'shalom','SYNTHETIC',NULL,'reserved',1,'2026-12','2026-12-01','2026-12-01')`,
+    )
+    .run();
+  const response = await f.request('/api/shipments/bulk-delete', {
+    method: 'POST',
+    data: { ids: ['a-1', 'a-2'] },
+  });
+  assert.equal(response.status, 409);
+  assert.equal(f.db.prepare('SELECT count(*) n FROM shipments').get().n, 4);
+  assert.equal(f.db.prepare('SELECT count(*) n FROM tracking_subscriptions').get().n, 1);
+  assert.equal(
+    f.db.prepare("SELECT count(*) n FROM audit_events WHERE action='shipment.bulk_delete'").get().n,
+    0,
+  );
+  f.db.close();
+});
 async function workbook(response) {
   assert.equal(response.status, 200);
   assert.equal(

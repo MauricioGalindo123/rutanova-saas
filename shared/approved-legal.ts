@@ -1,6 +1,11 @@
 // Commercial launch terms approved by the owner. Historical acceptances remain immutable.
 // Publication and effective date require separate authorization. Identity remains runtime-only.
-export const APPROVED_LEGAL_VERSION = '2026-12-09-commercial-v6';
+import { PRO_COMMERCIAL_PRICE, annualSavingCents } from './plan-pricing.ts';
+
+export const APPROVED_LEGAL_VERSION = '2026-12-18-commercial-v7';
+const monthlyPrice = PRO_COMMERCIAL_PRICE.price;
+const annualPrice = PRO_COMMERCIAL_PRICE.annualPriceCents / 100;
+const annualSaving = annualSavingCents(PRO_COMMERCIAL_PRICE) / 100;
 export const APPROVED_LEGAL_DOCUMENTS = [
   {
     id: 'privacidad',
@@ -141,9 +146,9 @@ Los planes de referencia son:
 | Plan | Precio mensual | Precio anual | Registros mensuales | Usuarios |
 | --- | --- | --- | --- | --- |
 | Gratis | S/ 0 | S/ 0 | 30 | 1 administrador |
-| Pro | S/ 59 | S/ 590 | Sin límite comercial mensual | Hasta 10 usuarios, sujetos a permisos |
+| Pro | S/ ${monthlyPrice} | S/ ${annualPrice} | Sin límite comercial mensual | Hasta 10 usuarios, sujetos a permisos |
 
-Pro anual se paga en un solo importe de S/ 590 por doce meses. Ahorra S/ 118 frente a doce mensualidades de S/ 59, equivalente a dos meses gratis. El cupo de Gratis se aplica cada mes y no constituye una bolsa anual. Pro no tiene un tope comercial mensual de pedidos; conserva los controles de seguridad, frecuencia de solicitudes y prevención del abuso. Las suscripciones, períodos y condiciones previamente contratados se conservan conforme a sus registros y condiciones aplicables. El acceso interno del propietario no constituye una oferta al público. Las demás funciones y permisos corresponden al plan presentado al negocio.
+Pro anual se paga en un solo importe de S/ ${annualPrice} por doce meses. Ahorra S/ ${annualSaving} frente a doce mensualidades de S/ ${monthlyPrice}, equivalente a dos meses gratis. El cupo de Gratis se aplica cada mes y no constituye una bolsa anual. Pro no tiene un tope comercial mensual de pedidos; conserva los controles de seguridad, frecuencia de solicitudes y prevención del abuso. Las suscripciones, períodos y condiciones previamente contratados se conservan conforme a sus registros y condiciones aplicables. El acceso interno del propietario no constituye una oferta al público. Las demás funciones y permisos corresponden al plan presentado al negocio.
 
 Un pedido válido consume un cupo de Gratis cuando se registra correctamente. Los reintentos técnicos identificados como la misma solicitud y la edición de un pedido existente no consumen otro cupo. Un formulario sin enviar no es un pedido registrado ni se guarda como borrador en el servidor. Anular o eliminar posteriormente un pedido válido no devuelve automáticamente el cupo y no debe emplearse para eludir los límites del plan.
 

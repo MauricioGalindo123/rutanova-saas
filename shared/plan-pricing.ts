@@ -1,4 +1,5 @@
 // Public, pure price presentation helpers. No account, role or subscription state.
+export const PRO_COMMERCIAL_PRICE = { price: 45, annualPriceCents: 45000 } as const;
 export type BillingCycle = 'monthly' | 'annual';
 export const billingCycleLabels: Record<BillingCycle, string> = {
   monthly: 'Mensual',

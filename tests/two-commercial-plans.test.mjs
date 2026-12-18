@@ -120,7 +120,7 @@ test('oferta comercial sólo Gratis y Pro: 30 o ilimitado, precios aprobados y c
     PUBLIC_PLANS.map((p) => [p.price, p.annualPriceCents]),
     [
       [0, 0],
-      [59, 59000],
+      [45, 45000],
     ],
   );
   const free = PUBLIC_PLANS[0],
@@ -411,6 +411,52 @@ test('la nueva oferta anual conserva snapshots, vigencias y Empresa históricos'
       'new-approved-monthly-request',
     );
     assert.equal(monthly.amount_cents, 5900);
+    const beforeNewOffer = snapshot();
+    f.db.exec(
+      readFileSync(
+        new URL('../migrations-production/0034_commercial_prices.sql', import.meta.url),
+        'utf8',
+      ),
+    );
+    assert.deepEqual(snapshot(), beforeNewOffer);
+    for (const [tenantId, cycle, amount] of [
+      ['new-monthly', 'monthly', 4500],
+      ['new-annual', 'annual', 45000],
+    ]) {
+      f.db
+        .prepare(
+          'INSERT INTO user(id,name,email,email_verified,created_at,updated_at) VALUES(?,?,?,1,1,1)',
+        )
+        .run(tenantId, 'Ficticio', tenantId + '@example.test');
+      f.db
+        .prepare('INSERT INTO tenants(id,name,slug,phone) VALUES(?,?,?,?)')
+        .run(tenantId, tenantId, tenantId, '999222333');
+      f.db.prepare("INSERT INTO subscriptions(tenant_id,plan_id) VALUES(?,'gratis')").run(tenantId);
+      const newBusiness = new ManualBillingService(f.d1, {
+        user: { id: tenantId, role: 'user' },
+        tenant: { id: tenantId },
+        membership: { role: 'admin' },
+      });
+      assert.equal(
+        (
+          await newBusiness.request(
+            { planId: 'pro', billingCycle: cycle },
+            tenantId + '-request-key',
+          )
+        ).amount_cents,
+        amount,
+      );
+    }
+    assert.equal(
+      (
+        await service.request(
+          { planId: 'pro', billingCycle: 'monthly' },
+          'new-approved-monthly-request',
+        )
+      ).amount_cents,
+      5900,
+    );
+
     assert.deepEqual(f.db.prepare('PRAGMA foreign_key_check').all(), []);
     assert.equal(f.db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
   } finally {

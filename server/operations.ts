@@ -11,11 +11,65 @@ import {
   audit,
   fail,
   now,
+  id,
 } from './lib.ts';
 import { generalReportFilename } from '../shared/calendar-date.ts';
 import { shipmentWorkbook } from './excel-export.ts';
 export function registerOperations(app: Hono<AppEnvironment>) {
   registerShalomExport(app);
+  app.post('/api/shipments/bulk-delete', async (c) => {
+    const current = await authorize(c, 'shipments:write', true);
+    const data = await body(
+      c,
+      z.object({ ids: z.array(z.string().min(1).max(100)).min(1).max(100) }).strict(),
+    );
+    const ids = [...new Set(data.ids)];
+    const tenantId = current.tenant.id;
+    const encodedIds = JSON.stringify(ids);
+    const owned = 's.tenant_id=? AND s.id IN (SELECT value FROM json_each(?))';
+    // Preserve provider subscriptions and their quota/history, even after closure.
+    const eligible = `${owned} AND NOT EXISTS (
+      SELECT 1 FROM shipment_tracking t JOIN tracking_subscriptions sub ON sub.tracking_id=t.id
+      WHERE t.shipment_id=s.id
+    )`;
+    // All checks, audit and deletion share one transaction. Materialized targets keep
+    // the count stable while rows are being deleted.
+    const [counts, , deleted] = await c.env.DB.batch([
+      c.env.DB.prepare(
+        `SELECT count(*) AS owned, sum(CASE WHEN ${eligible} THEN 1 ELSE 0 END) AS eligible
+         FROM shipments s WHERE ${owned}`,
+      ).bind(tenantId, encodedIds, tenantId, encodedIds),
+      c.env.DB.prepare(
+        `INSERT INTO audit_events(id,tenant_id,actor_id,action,metadata)
+         SELECT ?,?,?,'shipment.bulk_delete',?
+         WHERE (SELECT count(*) FROM shipments s WHERE ${eligible})=?`,
+      ).bind(
+        id(),
+        tenantId,
+        current.user.id,
+        JSON.stringify({ ids }),
+        tenantId,
+        encodedIds,
+        ids.length,
+      ),
+      c.env.DB.prepare(
+        `WITH targets AS MATERIALIZED (SELECT s.id FROM shipments s WHERE ${eligible})
+         DELETE FROM shipments WHERE tenant_id=? AND id IN (
+           SELECT id FROM targets WHERE (SELECT count(*) FROM targets)=?
+         ) RETURNING id`,
+      ).bind(tenantId, encodedIds, tenantId, ids.length),
+    ]);
+    const count = counts.results[0] as { owned: number; eligible: number | null };
+    if (count.owned !== ids.length) fail(404, 'Uno o más registros no están disponibles.');
+    if (count.eligible !== ids.length)
+      fail(
+        409,
+        'La selección contiene envíos vinculados a un seguimiento externo. Retíralos de la selección.',
+      );
+    if (deleted.results.length !== ids.length)
+      fail(409, 'No se pudo eliminar la selección completa.');
+    return c.json({ deleted: ids.length });
+  });
   app.get('/api/shipments/counts', async (c) => {
     const p = await authorize(c, 'shipments:read');
     const f = shipmentFilters(c, p.tenant.id);

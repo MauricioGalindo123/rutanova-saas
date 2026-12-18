@@ -315,6 +315,8 @@ export default function ShipmentsPage() {
   const [bulkStatus, setBulkStatus] = useState<Status>('preparacion');
   const [detail, setDetail] = useState<Shipment | null>(null);
   const [actionError, setActionError] = useState('');
+  const [actionNotice, setActionNotice] = useState('');
+  const [deleteSelection, setDeleteSelection] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [shalomExport, setShalomExport] = useState<{ query: string; ids?: string[] } | null>(null);
   const invalidRange =
@@ -359,6 +361,8 @@ export default function ShipmentsPage() {
     session!.subscription.features.includes('labels') &&
     session!.membership.permissions.includes('labels:print');
   const canSelect = canWrite || canExport || canPrint;
+  const canDelete =
+    canWrite && session!.membership.role === 'admin' && session!.subscription.active;
   const linkedId = params.get('pedido');
   const linked = useLoad<{ shipment: Shipment }>(
     linkedId ? '/api/shipments/' + encodeURIComponent(linkedId) : null,
@@ -426,6 +430,29 @@ export default function ShipmentsPage() {
     setter(value);
     setPage(1);
     setSelected([]);
+  }
+  async function removeSelected() {
+    if (!deleteSelection.length || busy) return;
+    setBusy(true);
+    setActionError('');
+    setActionNotice('');
+    try {
+      const result = await api<{ deleted: number }>('/api/shipments/bulk-delete', {
+        method: 'POST',
+        body: json({ ids: deleteSelection }),
+      });
+      setSelected([]);
+      setDeleteSelection([]);
+      setPage(1);
+      refresh();
+      setActionNotice(
+        result.deleted === 1 ? '1 envío eliminado.' : `${result.deleted} envíos eliminados.`,
+      );
+    } catch (e) {
+      setActionError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
   async function bulk() {
     if (!selected.length) return;
@@ -616,7 +643,8 @@ export default function ShipmentsPage() {
           <ShalomExportPanel {...shalomExport} onClose={() => setShalomExport(null)} />
         )}
         {linked.error && <Notice kind="error">{linked.error}</Notice>}
-        {actionError && <Notice kind="error">{actionError}</Notice>}
+        {actionError && !deleteSelection.length && <Notice kind="error">{actionError}</Notice>}
+        {actionNotice && <Notice kind="success">{actionNotice}</Notice>}
         {selected.length > 0 && canSelect && (
           <div className="bulk-bar">
             <strong>{selected.length} seleccionados</strong>
@@ -636,6 +664,22 @@ export default function ShipmentsPage() {
                 <button className="button small" onClick={bulk} disabled={busy}>
                   Aplicar estado
                 </button>
+                {canDelete && (
+                  <button
+                    type="button"
+                    className="button danger small"
+                    aria-label="Eliminar envíos seleccionados"
+                    title="Eliminar envíos seleccionados"
+                    disabled={busy}
+                    onClick={() => {
+                      setActionError('');
+                      setActionNotice('');
+                      setDeleteSelection([...selected]);
+                    }}
+                  >
+                    <Trash2 size={18} aria-hidden="true" />
+                  </button>
+                )}
               </>
             )}
             {canExport && (
@@ -848,6 +892,45 @@ export default function ShipmentsPage() {
         Los estados son internos de tu negocio. No representan el seguimiento oficial de las
         transportistas.
       </p>
+      {deleteSelection.length > 0 && (
+        <Modal
+          title="Eliminar envíos seleccionados"
+          onClose={() => {
+            if (!busy) {
+              setDeleteSelection([]);
+              setActionError('');
+            }
+          }}
+        >
+          <p>
+            ¿Eliminar {deleteSelection.length}{' '}
+            {deleteSelection.length === 1 ? 'envío seleccionado' : 'envíos seleccionados'}? Esta
+            acción no se puede deshacer.
+          </p>
+          {actionError && <Notice kind="error">{actionError}</Notice>}
+          <div className="button-row">
+            <button
+              type="button"
+              className="button secondary"
+              disabled={busy}
+              onClick={() => {
+                setDeleteSelection([]);
+                setActionError('');
+              }}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="button danger"
+              disabled={busy}
+              onClick={removeSelected}
+            >
+              {busy ? 'Eliminando...' : 'Eliminar'}
+            </button>
+          </div>
+        </Modal>
+      )}
       {(detail || linked.data?.shipment) && (
         <ShipmentDetail
           key={(detail || linked.data!.shipment).id}

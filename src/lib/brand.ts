@@ -1,3 +1,5 @@
+import { PRO_COMMERCIAL_PRICE } from '../../shared/plan-pricing';
+
 export const brand = {
   name: 'RutaNova',
   slogan: 'Tus envíos, en orden. Tu negocio, en movimiento.',
@@ -24,7 +26,7 @@ export const brand = {
     {
       id: 'pro',
       name: 'Pro',
-      price: 59,
+      ...PRO_COMMERCIAL_PRICE,
       description: 'Pedidos ilimitados y tu equipo conectado.',
       features: [
         'Pedidos ilimitados',

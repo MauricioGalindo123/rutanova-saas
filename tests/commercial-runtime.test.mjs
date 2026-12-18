@@ -86,8 +86,8 @@ test(
     const currentOffer = sqlite
       .prepare("SELECT price,annual_price_cents FROM plans WHERE id='pro'")
       .get();
-    assert.equal(currentOffer.price, 59);
-    assert.equal(currentOffer.annual_price_cents, 59000);
+    assert.equal(currentOffer.price, 45);
+    assert.equal(currentOffer.annual_price_cents, 45000);
     // Explicit historical offer fixture. Current production does not offer a new annual tariff.
     sqlite.prepare("UPDATE plans SET price=45,annual_price_cents=46500 WHERE id='pro'").run();
     const env = {
@@ -99,7 +99,7 @@ test(
       PRODUCTION_RELEASE_MODE: 'commercial',
       PAID_SUBSCRIPTIONS_ENABLED: 'true',
       PRODUCTION_LEGAL_APPROVED: 'true',
-      PRODUCTION_LEGAL_VERSION: '2026-12-09-commercial-v6',
+      PRODUCTION_LEGAL_VERSION: '2026-12-18-commercial-v7',
       PRODUCTION_LEGAL_EFFECTIVE_AT: '2026-11-20T17:00:00.000Z',
       LEGAL_OPERATOR_NAME: 'Operador ficticio',
       LEGAL_OPERATOR_ADDRESS: 'Dirección ficticia',

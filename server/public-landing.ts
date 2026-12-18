@@ -1,3 +1,4 @@
+import { PRO_COMMERCIAL_PRICE } from '../shared/plan-pricing.ts';
 /** Public marketing Worker. This module has no SaaS/database/authentication dependency. */
 export const PUBLIC_LANDING_ACCOUNT_ID = '43eac60afc061c365125e19982232791';
 export const PUBLIC_LANDING_ORIGIN = 'https://rutanova-public.rutanova-saas.workers.dev';
@@ -23,8 +24,7 @@ export const PUBLIC_PLANS = [
   {
     id: 'pro',
     name: 'Pro',
-    price: 59,
-    annualPriceCents: 59000,
+    ...PRO_COMMERCIAL_PRICE,
     monthlyLimit: null,
     unlimitedShipments: true,
     commerciallyAvailable: true,

@@ -93,10 +93,10 @@ test('catálogo comercial estático conserva planes aprobados y HEAD no entrega 
     PUBLIC_PLANS.map((plan) => [plan.id, plan.price, plan.monthlyLimit]),
     [
       ['gratis', 0, 30],
-      ['pro', 59, null],
+      ['pro', 45, null],
     ],
   );
-  assert.equal(PUBLIC_PLANS.find((plan) => plan.id === 'pro').annualPriceCents, 59000);
+  assert.equal(PUBLIC_PLANS.find((plan) => plan.id === 'pro').annualPriceCents, 45000);
   for (const path of ['/', '/legal/terminos', '/api/plans', '/favicon.svg']) {
     const head = await handlePublicLanding(request(path, { method: 'HEAD' }), env);
     assert.equal(head.status, path.startsWith('/legal/') ? 303 : 200);
