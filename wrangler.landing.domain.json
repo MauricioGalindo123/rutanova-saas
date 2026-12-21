@@ -10,10 +10,6 @@
     {
       "pattern": "rutanovasaas.com",
       "custom_domain": true
-    },
-    {
-      "pattern": "rutanova.org.pe",
-      "custom_domain": true
     }
   ],
   "assets": {

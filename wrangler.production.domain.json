@@ -11,10 +11,6 @@
     {
       "pattern": "app.rutanovasaas.com",
       "custom_domain": true
-    },
-    {
-      "pattern": "app.rutanova.org.pe",
-      "custom_domain": true
     }
   ],
   "assets": {

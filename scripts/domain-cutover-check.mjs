@@ -24,19 +24,13 @@ export function domainCutoverPreparationReport() {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const expectedLanding = {
     ...baselineLanding,
-    routes: [
-      { pattern: 'rutanovasaas.com', custom_domain: true },
-      { pattern: 'rutanova.org.pe', custom_domain: true },
-    ],
+    routes: [{ pattern: 'rutanovasaas.com', custom_domain: true }],
     vars: { ...baselineLanding.vars, PUBLIC_ORIGIN: DOMAIN_CUTOVER_TARGET.root },
   };
   const expectedApp = {
     ...baselineApp,
     workers_dev: true,
-    routes: [
-      { pattern: 'app.rutanovasaas.com', custom_domain: true },
-      { pattern: 'app.rutanova.org.pe', custom_domain: true },
-    ],
+    routes: [{ pattern: 'app.rutanovasaas.com', custom_domain: true }],
     vars: {
       ...baselineApp.vars,
       APP_ORIGIN: DOMAIN_CUTOVER_TARGET.app,

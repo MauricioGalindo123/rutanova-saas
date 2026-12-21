@@ -107,10 +107,7 @@ export function inspectProductionConfig(
     config.preview_urls !== false ||
     (customDomain
       ? JSON.stringify(config.routes) !==
-        JSON.stringify([
-          { pattern: 'app.rutanovasaas.com', custom_domain: true },
-          { pattern: 'app.rutanova.org.pe', custom_domain: true },
-        ])
+        JSON.stringify([{ pattern: 'app.rutanovasaas.com', custom_domain: true }])
       : config.routes?.length) ||
     config.triggers?.crons?.length
   )

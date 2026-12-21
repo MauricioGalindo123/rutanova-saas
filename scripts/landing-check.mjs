@@ -41,10 +41,7 @@ export function inspectLandingConfig(
     !Array.isArray(config.routes) ||
     (customDomain
       ? JSON.stringify(config.routes) !==
-        JSON.stringify([
-          { pattern: 'rutanovasaas.com', custom_domain: true },
-          { pattern: 'rutanova.org.pe', custom_domain: true },
-        ])
+        JSON.stringify([{ pattern: 'rutanovasaas.com', custom_domain: true }])
       : config.routes.length)
   )
     unsafe.push('Exposición/rutas deben limitarse al workers.dev público propuesto.');
