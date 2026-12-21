@@ -9,6 +9,8 @@ export interface Env {
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL?: string;
   APP_ORIGIN?: string;
+  // Internal, request-scoped marker for the former production hostname.
+  CANONICAL_APP_ORIGIN?: string;
   ENVIRONMENT?: 'development' | 'production';
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;

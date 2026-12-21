@@ -1,8 +1,14 @@
 import { PRO_COMMERCIAL_PRICE } from '../shared/plan-pricing.ts';
+import {
+  COMMERCIAL_APP_ORIGIN,
+  COMMERCIAL_LANDING_ORIGIN,
+  LEGACY_LANDING_ORIGIN,
+  landingAppOrigin,
+} from '../shared/production-domains.ts';
 /** Public marketing Worker. This module has no SaaS/database/authentication dependency. */
 export const PUBLIC_LANDING_ACCOUNT_ID = '43eac60afc061c365125e19982232791';
 export const PUBLIC_LANDING_ORIGIN = 'https://rutanova-public.rutanova-saas.workers.dev';
-export const PUBLIC_LANDING_CUSTOM_ORIGIN = 'https://rutanova.org.pe';
+export const PUBLIC_LANDING_CUSTOM_ORIGIN = LEGACY_LANDING_ORIGIN;
 export const PUBLIC_LEGAL_PATHS = [
   '/legal/privacidad',
   '/legal/terminos',
@@ -55,7 +61,9 @@ function configuredOrigin(env: PublicLandingEnv): string | null {
       return null;
     if (
       env.ENVIRONMENT === 'production' &&
-      [PUBLIC_LANDING_ORIGIN, PUBLIC_LANDING_CUSTOM_ORIGIN].includes(url.origin)
+      [PUBLIC_LANDING_ORIGIN, PUBLIC_LANDING_CUSTOM_ORIGIN, COMMERCIAL_LANDING_ORIGIN].includes(
+        url.origin,
+      )
     )
       return url.origin;
     if (env.ENVIRONMENT === 'development' && ['127.0.0.1', 'localhost'].includes(url.hostname))
@@ -131,6 +139,20 @@ export async function handlePublicLanding(
   // No decoding aliases, doubled separators or extension guessing. No SPA fallback for private paths.
   if (url.pathname.length > 240 || /[%\\]/.test(url.pathname) || url.pathname.includes('//'))
     return plain(request, 404, 'No encontrado.');
+  // Preserve links that were copied with the former landing hostname.
+  if (
+    origin === COMMERCIAL_LANDING_ORIGIN &&
+    url.origin === LEGACY_LANDING_ORIGIN &&
+    /^\/(?:form\/[a-z0-9-]+(?:\/privacidad)?|seguimiento\/[a-f0-9]{64})$/.test(url.pathname)
+  ) {
+    if (!['GET', 'HEAD'].includes(request.method))
+      return plain(request, 405, 'Método no permitido.', { Allow: 'GET, HEAD' });
+    const headers = headersFor(request, {
+      Location: COMMERCIAL_APP_ORIGIN + url.pathname + url.search,
+    });
+    headers.set('Cache-Control', 'no-store');
+    return new Response(null, { status: 307, headers });
+  }
   const document = url.pathname === '/' || PUBLIC_LEGAL_PATHS.some((path) => path === url.pathname);
   const plans = url.pathname === '/api/plans';
   const siteConfig = url.pathname === '/api/site-config';
@@ -139,6 +161,17 @@ export async function handlePublicLanding(
   if (!['GET', 'HEAD'].includes(request.method))
     return plain(request, 405, 'Método no permitido.', { Allow: 'GET, HEAD' });
   if (url.origin !== origin) {
+    if (
+      origin === COMMERCIAL_LANDING_ORIGIN &&
+      ['http:', 'https:'].includes(url.protocol) &&
+      [new URL(LEGACY_LANDING_ORIGIN).host, new URL(PUBLIC_LANDING_ORIGIN).host].includes(url.host)
+    ) {
+      const headers = headersFor(request, {
+        Location: new URL(url.pathname + url.search, origin).href,
+      });
+      headers.set('Cache-Control', 'no-store');
+      return new Response(null, { status: 307, headers });
+    }
     if (
       origin === PUBLIC_LANDING_CUSTOM_ORIGIN &&
       ['http:', 'https:'].includes(url.protocol) &&
@@ -186,7 +219,7 @@ export async function handlePublicLanding(
   if (PUBLIC_LEGAL_PATHS.some((path) => path === url.pathname))
     return new Response(null, {
       status: 303,
-      headers: headersFor(request, { Location: 'https://app.rutanova.org.pe' + url.pathname }),
+      headers: headersFor(request, { Location: landingAppOrigin(origin) + url.pathname }),
     });
   if (!env.ASSETS || typeof env.ASSETS.fetch !== 'function')
     return plain(request, 503, 'Sitio no disponible.');

@@ -7,6 +7,7 @@ import {
 import type { Env } from './types.ts';
 import { verificationMode, verificationRequestAllowed } from './production-verification.ts';
 import { publicLegalResponse } from './public-legal.ts';
+import { COMMERCIAL_APP_ORIGIN, LEGACY_APP_ORIGIN } from '../shared/production-domains.ts';
 
 function locked(request: Request) {
   const api = new URL(request.url).pathname.startsWith('/api/');
@@ -37,8 +38,20 @@ export async function productionFetch(
   context: ExecutionContext,
   next: (request: Request, env: Env, context: ExecutionContext) => Promise<Response>,
 ) {
-  const inputUrl = new URL(request.url),
-    origin = productionOrigin(env);
+  const inputUrl = new URL(request.url);
+  const canonical = productionOrigin(env);
+  // Keep the previous host operational for existing host-only sessions, buyer-memory
+  // cookies, in-progress forms, email callbacks and signed webhook deliveries.
+  if (canonical === COMMERCIAL_APP_ORIGIN && inputUrl.origin === LEGACY_APP_ORIGIN) {
+    if (!productionReady(env)) return locked(request);
+    env = {
+      ...env,
+      APP_ORIGIN: LEGACY_APP_ORIGIN,
+      BETTER_AUTH_URL: LEGACY_APP_ORIGIN,
+      CANONICAL_APP_ORIGIN: COMMERCIAL_APP_ORIGIN,
+    };
+  }
+  const origin = productionOrigin(env);
   const legal = await publicLegalResponse(request, env);
   if (legal) return legal;
   // Prepared cutover only: the active configuration still uses workers.dev.

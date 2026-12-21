@@ -1,6 +1,11 @@
 import { legalPacket } from './legal-documents.ts';
 import { productionOrigin } from './production-policy.ts';
 import type { Env } from './types.ts';
+import {
+  COMMERCIAL_APP_ORIGIN,
+  COMMERCIAL_LANDING_ORIGIN,
+  LEGACY_LANDING_ORIGIN,
+} from '../shared/production-domains.ts';
 
 const paths = new Map([
   ['/legal/privacidad', 'privacidad'],
@@ -112,7 +117,12 @@ export async function publicLegalResponse(request: Request, env: Env): Promise<R
         escape(document.title) +
         ' · RutaNova</title><style>' +
         'body{margin:0;background:#faf9f6;color:#202622;font:16px/1.7 system-ui,sans-serif}main{max-width:900px;margin:auto;padding:24px}a{color:#21563b;overflow-wrap:anywhere}h1{font-size:clamp(1.8rem,5vw,2.5rem);line-height:1.2}h2{font-size:1.25rem;margin-top:2rem}nav{display:flex;flex-wrap:wrap;gap:16px}section{padding:16px 0;border-bottom:1px solid #d7dcd7}p,td,th{overflow-wrap:anywhere}code{overflow-wrap:anywhere;font-size:.8rem}.table-scroll{max-width:100%;overflow-x:auto}table{border-collapse:collapse;min-width:600px}td,th{border:1px solid #d7dcd7;padding:10px;text-align:left;vertical-align:top}th{background:#f0f2ed}@media print{main{max-width:none;padding:0}nav{display:none}.table-scroll{overflow:visible}table{min-width:0;width:100%;font-size:10px}h2{break-after:avoid}tr{break-inside:avoid}}' +
-        '</style></head><body><main><nav aria-label="Documentos legales"><a href="https://rutanova.org.pe">RutaNova · Inicio</a>' +
+        '</style></head><body><main><nav aria-label="Documentos legales"><a href="' +
+        (env.APP_ORIGIN === COMMERCIAL_APP_ORIGIN ||
+        env.CANONICAL_APP_ORIGIN === COMMERCIAL_APP_ORIGIN
+          ? COMMERCIAL_LANDING_ORIGIN
+          : LEGACY_LANDING_ORIGIN) +
+        '">RutaNova · Inicio</a>' +
         [...paths]
           .map(
             ([path, id]) =>

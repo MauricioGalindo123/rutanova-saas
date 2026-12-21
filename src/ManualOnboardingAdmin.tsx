@@ -1,3 +1,4 @@
+import { publicAppOrigin } from '../shared/production-domains';
 import { useState, type FormEvent } from 'react';
 import { api, json, formatDate } from './lib/api';
 import { Field, Notice, Spinner, useLoad } from './components';
@@ -15,7 +16,7 @@ export default function ManualOnboardingAdmin() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const registrationUrl = new URL('/registro', window.location.origin).href;
+  const registrationUrl = new URL('/registro', publicAppOrigin(window.location.origin)).href;
   async function authorize(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;

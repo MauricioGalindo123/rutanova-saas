@@ -1,5 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {
+  COMMERCIAL_APP_ORIGIN,
+  LEGACY_APP_ORIGIN,
+  publicAppOrigin,
+} from '../shared/production-domains.ts';
+import { canonicalAuthMailUrl } from '../server/config.ts';
 import { productionFetch } from '../server/production-gate.ts';
 const entry = {
   fetch: (r, e, c) =>
@@ -298,4 +304,72 @@ test('Resend rechaza remitentes gratuitos; Brevo requiere su endpoint explícito
     }),
     true,
   );
+});
+test('new production and the exact previous application host retain independent cookies and webhook POST bodies', async () => {
+  const env = {
+    ...fixture(),
+    APP_ORIGIN: COMMERCIAL_APP_ORIGIN,
+    BETTER_AUTH_URL: COMMERCIAL_APP_ORIGIN,
+    DB: { prepare: () => ({ first: async () => ({ purpose: 'rutanova-production-v1' }) }) },
+  };
+  assert.equal(productionReady(env), true);
+  for (const origin of [COMMERCIAL_APP_ORIGIN, LEGACY_APP_ORIGIN]) {
+    for (const path of [
+      '/form/synthetic',
+      '/seguimiento/' + 'a'.repeat(64),
+      '/api/auth/get-session',
+      '/api/auth/verify-email?token=synthetic',
+    ]) {
+      const response = await productionFetch(
+        new Request(origin + path, { headers: { Cookie: 'synthetic=existing' } }),
+        env,
+        {},
+        async (request, scoped) => {
+          assert.equal(scoped.APP_ORIGIN, origin);
+          assert.equal(scoped.BETTER_AUTH_URL, origin);
+          assert.equal(request.headers.get('cookie'), 'synthetic=existing');
+          assert.equal(new URL(request.url).origin, origin);
+          return new Response('synthetic working');
+        },
+      );
+      assert.equal(response.status, 200);
+    }
+    const hook = await productionFetch(
+      new Request(origin + '/api/integrations/tracking-peru/webhook', {
+        method: 'POST',
+        body: 'signed-synthetic-body',
+      }),
+      env,
+      {},
+      async (request, scoped) => {
+        assert.equal(scoped.APP_ORIGIN, origin);
+        assert.equal(await request.text(), 'signed-synthetic-body');
+        return new Response('accepted by synthetic handler');
+      },
+    );
+    assert.equal(hook.status, 200);
+  }
+  const bad = await productionFetch(
+    new Request(COMMERCIAL_APP_ORIGIN + '.evil.test/api/auth/get-session'),
+    env,
+    {},
+    async () => {
+      throw Error('must not forward');
+    },
+  );
+  assert.equal(bad.status, 503);
+  assert.equal(publicAppOrigin(LEGACY_APP_ORIGIN), COMMERCIAL_APP_ORIGIN);
+  assert.equal(publicAppOrigin('http://localhost:5180'), 'http://localhost:5180');
+  const mail = new URL(
+    canonicalAuthMailUrl(
+      { ...env, APP_ORIGIN: LEGACY_APP_ORIGIN, CANONICAL_APP_ORIGIN: COMMERCIAL_APP_ORIGIN },
+      LEGACY_APP_ORIGIN +
+        '/api/auth/verify-email?token=synthetic&callbackURL=' +
+        encodeURIComponent(LEGACY_APP_ORIGIN + '/verificar-correo'),
+    ),
+  );
+  assert.equal(mail.origin, COMMERCIAL_APP_ORIGIN);
+  assert.equal(mail.searchParams.get('token'), 'synthetic');
+  assert.equal(mail.searchParams.get('callbackURL'), COMMERCIAL_APP_ORIGIN + '/verificar-correo');
+  assert.equal(env.APP_ORIGIN, COMMERCIAL_APP_ORIGIN);
 });

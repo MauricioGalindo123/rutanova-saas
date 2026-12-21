@@ -1,3 +1,4 @@
+import { publicAppOrigin } from '../shared/production-domains';
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -495,7 +496,7 @@ export default function SettingsPage() {
             label="Identificador del formulario"
             hint={
               'Tu enlace: ' +
-              window.location.origin +
+              publicAppOrigin(window.location.origin) +
               '/form/' +
               tenant.slug +
               '. Cambiarlo modifica el enlace público.'

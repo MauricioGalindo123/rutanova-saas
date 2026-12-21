@@ -1,3 +1,4 @@
+import { publicAppOrigin } from '../shared/production-domains';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -36,7 +37,7 @@ export default function DashboardHome() {
       </>
     );
   const { tenant, user } = session!;
-  const url = window.location.origin + '/form/' + tenant.slug;
+  const url = publicAppOrigin(window.location.origin) + '/form/' + tenant.slug;
   async function copy() {
     try {
       await navigator.clipboard.writeText(url);
@@ -251,9 +252,7 @@ export default function DashboardHome() {
                       </small>
                     </td>
                     <td>
-                      {shipment.deliveryMethod === 'delivery'
-                        ? 'Delivery'
-                        : shipment.carrierName}
+                      {shipment.deliveryMethod === 'delivery' ? 'Delivery' : shipment.carrierName}
                       <small className="cell-sub">
                         {shipment.deliveryMethod === 'delivery'
                           ? shipment.district

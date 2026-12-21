@@ -9,6 +9,10 @@
   "preview_urls": false,
   "routes": [
     {
+      "pattern": "app.rutanovasaas.com",
+      "custom_domain": true
+    },
+    {
       "pattern": "app.rutanova.org.pe",
       "custom_domain": true
     }
@@ -31,8 +35,8 @@
   "vars": {
     "ENVIRONMENT": "production",
     "CUSTOMER_MEMORY_ENABLED": "false",
-    "APP_ORIGIN": "https://app.rutanova.org.pe",
-    "BETTER_AUTH_URL": "https://app.rutanova.org.pe",
+    "APP_ORIGIN": "https://app.rutanovasaas.com",
+    "BETTER_AUTH_URL": "https://app.rutanovasaas.com",
     "PRODUCTION_RELEASE_MODE": "locked",
     "PRODUCTION_PUBLIC_REGISTRATION": "false",
     "PRODUCTION_LEGAL_APPROVED": "false",

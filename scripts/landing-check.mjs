@@ -2,11 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { resolve, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
-import {
-  PUBLIC_LANDING_ACCOUNT_ID,
-  PUBLIC_LANDING_ORIGIN,
-  PUBLIC_LANDING_CUSTOM_ORIGIN,
-} from '../server/public-landing.ts';
+import { PUBLIC_LANDING_ACCOUNT_ID, PUBLIC_LANDING_ORIGIN } from '../server/public-landing.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const accountId = PUBLIC_LANDING_ACCOUNT_ID;
@@ -45,7 +41,10 @@ export function inspectLandingConfig(
     !Array.isArray(config.routes) ||
     (customDomain
       ? JSON.stringify(config.routes) !==
-        JSON.stringify([{ pattern: 'rutanova.org.pe', custom_domain: true }])
+        JSON.stringify([
+          { pattern: 'rutanovasaas.com', custom_domain: true },
+          { pattern: 'rutanova.org.pe', custom_domain: true },
+        ])
       : config.routes.length)
   )
     unsafe.push('Exposición/rutas deben limitarse al workers.dev público propuesto.');
@@ -64,7 +63,7 @@ export function inspectLandingConfig(
     unsafe.push('Configuración de assets no autorizada.');
   if (
     config.vars?.PUBLIC_ORIGIN !==
-      (customDomain ? PUBLIC_LANDING_CUSTOM_ORIGIN : PUBLIC_LANDING_ORIGIN) ||
+      (customDomain ? 'https://rutanovasaas.com' : PUBLIC_LANDING_ORIGIN) ||
     config.vars?.ENVIRONMENT !== 'production' ||
     !['closed', ...(allowAppAccess ? ['open'] : [])].includes(config.vars?.PUBLIC_APP_ACCESS) ||
     Object.keys(config.vars || {}).some(

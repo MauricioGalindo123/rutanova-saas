@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { COMMERCIAL_LANDING_ORIGIN } from './shared/production-domains';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const allowedSourceModules = new Set([
@@ -21,6 +22,7 @@ const allowedSourceModules = new Set([
   'src/lib/accessibility.ts',
   'shared/calendar-date.ts',
   'shared/plan-pricing.ts',
+  'shared/production-domains.ts',
   'index.html',
 ]);
 
@@ -37,7 +39,12 @@ export default defineConfig({
         handler(html) {
           if (!html.includes('src="/src/main.tsx"'))
             throw new Error('LANDING_ENTRY_NOT_RECOGNIZED');
-          return html.replace('src="/src/main.tsx"', 'src="/src/public-main.tsx"');
+          return html
+            .replace('src="/src/main.tsx"', 'src="/src/public-main.tsx"')
+            .replace(
+              '</head>',
+              `<link rel="canonical" href="${COMMERCIAL_LANDING_ORIGIN}/" /><meta property="og:url" content="${COMMERCIAL_LANDING_ORIGIN}/" /></head>`,
+            );
         },
       },
       buildStart() {

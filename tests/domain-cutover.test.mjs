@@ -68,8 +68,7 @@ test('landing del dominio raíz mantiene acceso sin contraseña y sin paneles ni
   for (const path of ['/', '/legal/privacidad', '/api/plans']) {
     const r = await handlePublicLanding(new Request(rootOrigin + path), publicFixture());
     assert.equal(r.status, path.startsWith('/legal/') ? 303 : 200);
-    if (path.startsWith('/legal/'))
-      assert.equal(r.headers.get('location'), 'https://app.rutanova.org.pe' + path);
+    if (path.startsWith('/legal/')) assert.equal(r.headers.get('location'), appOrigin + path);
     assert.equal(r.headers.get('www-authenticate'), null);
     assert.equal(r.headers.get('set-cookie'), null);
   }
@@ -90,7 +89,7 @@ test('canonical público sólo redirige lecturas del hostname anterior fijo', as
     new Request(PUBLIC_LANDING_ORIGIN + '/?utm_source=synthetic'),
     publicFixture(),
   );
-  assert.equal(r.status, 308);
+  assert.equal(r.status, 307);
   assert.equal(r.headers.get('location'), rootOrigin + '/?utm_source=synthetic');
   const post = await handlePublicLanding(
     new Request(PUBLIC_LANDING_ORIGIN, { method: 'POST', body: 'synthetic' }),
@@ -145,7 +144,7 @@ test('Turnstile exige dominio comercial y action exactos para registro y envíos
   };
   for (const action of ['registration', 'shipment']) {
     const context = {
-      expectedHostname: 'app.rutanova.org.pe',
+      expectedHostname: 'app.rutanovasaas.com',
       expectedAction: action,
       idempotencyKey: 'fca1b699-bc87-459b-82f6-0823738c5b56',
       remoteIp: '192.0.2.1',
@@ -165,5 +164,27 @@ test('Turnstile exige dominio comercial y action exactos para registro y envíos
         (await verifyTurnstile(env, 'synthetic', context, async () => Response.json(reply))).code,
         'CHALLENGE_INVALID',
       );
+  }
+});
+test('old root redirects safely to the new root and preserves copied form and tracking URLs', async () => {
+  const root = 'https://rutanova.org.pe';
+  for (const [path, expected] of [
+    ['/?utm_source=synthetic', rootOrigin + '/?utm_source=synthetic'],
+    ['/form/synthetic?x=1', appOrigin + '/form/synthetic?x=1'],
+    ['/seguimiento/' + 'a'.repeat(64), appOrigin + '/seguimiento/' + 'a'.repeat(64)],
+  ]) {
+    const r = await handlePublicLanding(new Request(root + path), publicFixture());
+    assert.equal(r.status, 307);
+    assert.equal(r.headers.get('location'), expected);
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+    assert.equal(
+      (
+        await handlePublicLanding(
+          new Request(root + path, { method: 'POST', body: 'synthetic' }),
+          publicFixture(),
+        )
+      ).status,
+      405,
+    );
   }
 });

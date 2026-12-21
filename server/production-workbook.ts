@@ -1,6 +1,7 @@
 import type { Env } from './types.ts';
 import type { WorkbookAgency, WorkbookSourceMetadata } from '../shared/catalog-workbook.ts';
 import { CatalogCsvError } from '../shared/catalog-csv.ts';
+import { COMMERCIAL_APP_ORIGIN } from '../shared/production-domains.ts';
 
 // Independent historical-import permission: this grants no carrier license or public visibility.
 export const PRODUCTION_WORKBOOK_ORIGIN = 'https://rutanova-app.rutanova-saas.workers.dev';
@@ -8,6 +9,7 @@ export const PRODUCTION_WORKBOOK_CUSTOM_ORIGIN = 'https://app.rutanova.org.pe';
 const productionWorkbookOrigins: readonly string[] = [
   PRODUCTION_WORKBOOK_ORIGIN,
   PRODUCTION_WORKBOOK_CUSTOM_ORIGIN,
+  COMMERCIAL_APP_ORIGIN,
 ];
 export const PRODUCTION_WORKBOOK_PURPOSE = 'rutanova-production-v1';
 export const PRODUCTION_WORKBOOK_SHA256 =

@@ -1,3 +1,4 @@
+import { publicAppOrigin } from '../shared/production-domains';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, json, type Shipment } from './lib/api';
 import { Notice, useLoad } from './components';
@@ -48,8 +49,11 @@ export default function TrackingPanel({
         ...(value === undefined ? {} : { body: json(value) }),
       });
       if (result.urlPath) {
-        const url = new URL(result.urlPath, window.location.origin);
-        if (url.origin !== window.location.origin || !url.pathname.startsWith('/seguimiento/'))
+        const url = new URL(result.urlPath, publicAppOrigin(window.location.origin));
+        if (
+          url.origin !== publicAppOrigin(window.location.origin) ||
+          !url.pathname.startsWith('/seguimiento/')
+        )
           throw Error('No se pudo preparar el enlace.');
         setPublicUrl(url.href);
       } else if (suffix === '/public-link' || suffix === '') setPublicUrl('');

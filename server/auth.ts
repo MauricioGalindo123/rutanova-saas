@@ -5,6 +5,7 @@ import { user, session, account, verification } from './db/schema';
 import type { Env } from './types';
 import { validateEnvironment, sendAuthMail } from './config';
 import { PLANNED_PRODUCTION_ORIGIN, PRODUCTION_ORIGIN } from './production-policy';
+import { COMMERCIAL_APP_ORIGIN, LEGACY_APP_ORIGIN } from '../shared/production-domains';
 
 export const isLoopback = (hostname: string) =>
   ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
@@ -19,6 +20,11 @@ export function allowedOrigins(env: Env): string[] {
           base,
           ...(env.PRODUCTION_RELEASE_MODE && configured === PLANNED_PRODUCTION_ORIGIN
             ? [PRODUCTION_ORIGIN]
+            : []),
+          ...(env.PRODUCTION_RELEASE_MODE &&
+          (configured === COMMERCIAL_APP_ORIGIN ||
+            env.CANONICAL_APP_ORIGIN === COMMERCIAL_APP_ORIGIN)
+            ? [COMMERCIAL_APP_ORIGIN, LEGACY_APP_ORIGIN, PRODUCTION_ORIGIN]
             : []),
         ]),
       ]

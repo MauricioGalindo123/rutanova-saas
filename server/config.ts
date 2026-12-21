@@ -2,6 +2,24 @@ import type { Env } from './types';
 import { production, productionReady, productionEmailAdmitted } from './production-policy.ts';
 import { restrictedStaging, allowedStagingEmail, stagingEmailAllowed } from './staging-access.ts';
 import { sendAuthMailTransport } from './email-transport.ts';
+import { COMMERCIAL_APP_ORIGIN, LEGACY_APP_ORIGIN } from '../shared/production-domains.ts';
+
+export function canonicalAuthMailUrl(env: Env, url: string) {
+  if (env.CANONICAL_APP_ORIGIN !== COMMERCIAL_APP_ORIGIN || env.APP_ORIGIN !== LEGACY_APP_ORIGIN)
+    return url;
+  const link = new URL(url);
+  if (link.origin !== LEGACY_APP_ORIGIN) return url;
+  link.host = new URL(COMMERCIAL_APP_ORIGIN).host;
+  const callback = link.searchParams.get('callbackURL');
+  if (callback) {
+    const target = new URL(callback, LEGACY_APP_ORIGIN);
+    if (target.origin === LEGACY_APP_ORIGIN) {
+      target.host = link.host;
+      link.searchParams.set('callbackURL', target.href);
+    }
+  }
+  return link.href;
+}
 export const loopback = (host: string) => ['localhost', '127.0.0.1', '[::1]'].includes(host);
 export function validateEnvironment(env: Env, requestUrl?: string) {
   if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.trim().length < 32)
@@ -81,7 +99,7 @@ export async function sendAuthMail(
   )
     throw new Error('PRODUCTION_EMAIL_NOT_AUTHORIZED');
   if (env.EMAIL_API_URL && env.EMAIL_API_TOKEN && env.EMAIL_FROM) {
-    await sendAuthMailTransport(env, recipient, url, subject);
+    await sendAuthMailTransport(env, recipient, canonicalAuthMailUrl(env, url), subject);
     return;
   }
   if (

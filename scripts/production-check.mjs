@@ -107,7 +107,10 @@ export function inspectProductionConfig(
     config.preview_urls !== false ||
     (customDomain
       ? JSON.stringify(config.routes) !==
-        JSON.stringify([{ pattern: 'app.rutanova.org.pe', custom_domain: true }])
+        JSON.stringify([
+          { pattern: 'app.rutanovasaas.com', custom_domain: true },
+          { pattern: 'app.rutanova.org.pe', custom_domain: true },
+        ])
       : config.routes?.length) ||
     config.triggers?.crons?.length
   )
@@ -143,9 +146,10 @@ export function inspectProductionConfig(
     errors.push('PRODUCTION_UNAPPROVED_VARIABLE');
   if (
     vars.ENVIRONMENT !== 'production' ||
-    vars.APP_ORIGIN !== (customDomain ? 'https://app.rutanova.org.pe' : PRODUCTION_TARGET.origin) ||
+    vars.APP_ORIGIN !==
+      (customDomain ? 'https://app.rutanovasaas.com' : PRODUCTION_TARGET.origin) ||
     vars.BETTER_AUTH_URL !==
-      (customDomain ? 'https://app.rutanova.org.pe' : PRODUCTION_TARGET.origin)
+      (customDomain ? 'https://app.rutanovasaas.com' : PRODUCTION_TARGET.origin)
   )
     errors.push('PRODUCTION_ORIGIN');
   if (

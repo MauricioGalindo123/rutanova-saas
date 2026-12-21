@@ -8,6 +8,10 @@
   "preview_urls": false,
   "routes": [
     {
+      "pattern": "rutanovasaas.com",
+      "custom_domain": true
+    },
+    {
       "pattern": "rutanova.org.pe",
       "custom_domain": true
     }
@@ -21,7 +25,7 @@
   "vars": {
     "ENVIRONMENT": "production",
     "PUBLIC_APP_ACCESS": "closed",
-    "PUBLIC_ORIGIN": "https://rutanova.org.pe"
+    "PUBLIC_ORIGIN": "https://rutanovasaas.com"
   },
   "observability": {
     "enabled": false

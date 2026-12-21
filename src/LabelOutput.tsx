@@ -1,3 +1,4 @@
+import { publicAppOrigin } from '../shared/production-domains';
 import { useEffect, useRef, useState } from 'react';
 import { Download, LoaderCircle } from 'lucide-react';
 import {
@@ -27,7 +28,7 @@ export function LabelOutput({ prepared }: { prepared: PreparedLabels }) {
     setError('');
     renderLabelPreviews(
       prepared,
-      window.location.origin,
+      publicAppOrigin(window.location.origin),
       (count) => {
         if (!controller.signal.aborted) setCompleted(count);
       },

@@ -3,12 +3,13 @@ import { legalEffectiveAt } from './legal-documents.ts';
 import { APPROVED_LEGAL_VERSION } from '../shared/approved-legal.ts';
 import { trackingProductionReady } from './tracking-production.ts';
 import { manualOnboardingGrant } from './manual-onboarding.ts';
+import { COMMERCIAL_APP_ORIGIN, LEGACY_APP_ORIGIN } from '../shared/production-domains.ts';
 
 export const PRODUCTION_ORIGIN = 'https://rutanova-app.rutanova-saas.workers.dev';
-export const PLANNED_PRODUCTION_ORIGIN = 'https://app.rutanova.org.pe';
+export const PLANNED_PRODUCTION_ORIGIN = LEGACY_APP_ORIGIN;
 export function productionOrigin(env: Pick<Env, 'APP_ORIGIN'>) {
-  return env.APP_ORIGIN === PLANNED_PRODUCTION_ORIGIN
-    ? PLANNED_PRODUCTION_ORIGIN
+  return env.APP_ORIGIN === COMMERCIAL_APP_ORIGIN || env.APP_ORIGIN === PLANNED_PRODUCTION_ORIGIN
+    ? env.APP_ORIGIN
     : PRODUCTION_ORIGIN;
 }
 export const production = (env: Pick<Env, 'PRODUCTION_RELEASE_MODE'>) =>

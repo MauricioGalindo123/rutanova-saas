@@ -28,6 +28,7 @@ import { brand } from './lib/brand';
 import BillingCyclePicker from './BillingCyclePicker';
 import { useSmoothScroll } from './lib/smooth-scroll';
 import { annualSavingCents, type BillingCycle } from '../shared/plan-pricing';
+import { COMMERCIAL_APP_ORIGIN, landingAppOrigin } from '../shared/production-domains';
 function AccessLink({
   publicMode,
   to,
@@ -53,7 +54,7 @@ function AccessLink({
       </span>
     );
   return publicMode ? (
-    <a className={className} href={'https://app.rutanova.org.pe' + to}>
+    <a className={className} href={landingAppOrigin(window.location.origin) + to}>
       {children}
     </a>
   ) : (
@@ -723,7 +724,7 @@ function HowItWorks() {
                 </span>
                 <div>
                   <strong>Formulario de envío</strong>
-                  <small>rutanova.org.pe/form/tu-negocio</small>
+                  <small>{new URL(COMMERCIAL_APP_ORIGIN).host}/form/tu-negocio</small>
                 </div>
               </div>
               <p>¡Perfecto, ya lo lleno! 🙌</p>

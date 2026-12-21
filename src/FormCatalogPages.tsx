@@ -1,3 +1,4 @@
+import { publicAppOrigin } from '../shared/production-domains';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Copy, Link2, ClipboardList, Settings2, Truck, MapPin } from 'lucide-react';
@@ -7,7 +8,7 @@ import { type Agency, type Carrier, formatDate } from './lib/api';
 export function FormsPage() {
   const { session } = useAuth();
   const [copied, setCopied] = useState('');
-  const url = window.location.origin + '/form/' + session!.tenant.slug;
+  const url = publicAppOrigin(window.location.origin) + '/form/' + session!.tenant.slug;
   async function copy() {
     try {
       await navigator.clipboard.writeText(url);
