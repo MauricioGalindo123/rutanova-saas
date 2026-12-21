@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { publicFormUrl } from '../shared/production-domains';
 import { Plus, Trash2, MessageCircle, ExternalLink } from 'lucide-react';
 import { Field } from './components';
 import {
@@ -434,7 +435,10 @@ export default function FulfillmentSettingsEditor({
             zones={delivery.zones}
             onChange={(zones) => onChange({ ...value, delivery: { ...delivery, zones } })}
           />
-          <DeliveryPricingEditor delivery={delivery} onChange={(next) => onChange({ ...value, delivery: next })} />
+          <DeliveryPricingEditor
+            delivery={delivery}
+            onChange={(next) => onChange({ ...value, delivery: next })}
+          />
           <details>
             <summary>Cobertura opcional: provincia de Lima (43 distritos)</summary>
             <div className="form-stack">
@@ -603,7 +607,12 @@ export default function FulfillmentSettingsEditor({
               </div>
             )}
           </details>
-          <a href={'/form/' + slug} target="_blank" rel="noopener noreferrer" className="text-link">
+          <a
+            href={publicFormUrl(window.location.origin, slug)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-link"
+          >
             Vista previa del formulario guardado
             <ExternalLink size={15} />
           </a>

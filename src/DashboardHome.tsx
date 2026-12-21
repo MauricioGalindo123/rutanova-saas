@@ -1,4 +1,4 @@
-import { publicAppOrigin } from '../shared/production-domains';
+import { publicFormUrl } from '../shared/production-domains';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -37,7 +37,7 @@ export default function DashboardHome() {
       </>
     );
   const { tenant, user } = session!;
-  const url = publicAppOrigin(window.location.origin) + '/form/' + tenant.slug;
+  const url = publicFormUrl(window.location.origin, tenant.slug);
   async function copy() {
     try {
       await navigator.clipboard.writeText(url);
@@ -53,9 +53,9 @@ export default function DashboardHome() {
         title={'Hola, ' + user.name.split(' ')[0] + '. Vamos a avanzar.'}
         description="Esta es la actividad de tu negocio. Todo en un mismo lugar."
         action={
-          <Link className="button" to={'/form/' + tenant.slug} target="_blank">
+          <a className="button" href={url} target="_blank" rel="noopener noreferrer">
             Abrir formulario <ArrowUpRight size={17} />
-          </Link>
+          </a>
         }
       />
       <div className="dashboard-banner">

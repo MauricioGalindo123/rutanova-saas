@@ -1,4 +1,4 @@
-import { publicAppOrigin } from '../shared/production-domains';
+import { publicFormUrl } from '../shared/production-domains';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Copy, Link2, ClipboardList, Settings2, Truck, MapPin } from 'lucide-react';
@@ -8,7 +8,7 @@ import { type Agency, type Carrier, formatDate } from './lib/api';
 export function FormsPage() {
   const { session } = useAuth();
   const [copied, setCopied] = useState('');
-  const url = publicAppOrigin(window.location.origin) + '/form/' + session!.tenant.slug;
+  const url = publicFormUrl(window.location.origin, session!.tenant.slug);
   async function copy() {
     try {
       await navigator.clipboard.writeText(url);
@@ -51,9 +51,9 @@ export function FormsPage() {
         </div>
         {copied && <Notice kind="success">{copied}</Notice>}
         <div className="button-row">
-          <Link className="button" to={'/form/' + session!.tenant.slug} target="_blank">
+          <a className="button" href={url} target="_blank" rel="noopener noreferrer">
             Abrir formulario <ArrowUpRight size={17} />
-          </Link>
+          </a>
           {session!.membership.role === 'admin' && (
             <Link className="button secondary" to="/app/configuracion">
               <Settings2 size={17} />

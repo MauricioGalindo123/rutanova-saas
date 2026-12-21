@@ -1,4 +1,5 @@
 import { CustomerMemoryPrivacyControls } from './CustomerMemoryControls';
+import { publicFormUrl } from '../shared/production-domains';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Field, Logo, Notice, PageTitle, Spinner, useLoad } from './components';
@@ -447,13 +448,14 @@ export default function PrivacyPage() {
       <PrivacyOperations />
       <p className="footnote">
         Comparte el{' '}
-        <Link
+        <a
           className="text-link"
-          to={'/form/' + session!.tenant.slug + '/privacidad'}
+          href={publicFormUrl(window.location.origin, session!.tenant.slug) + '/privacidad'}
           target="_blank"
+          rel="noopener noreferrer"
         >
           formulario de solicitudes de privacidad de tu empresa
-        </Link>
+        </a>
         .
       </p>
     </>
@@ -620,10 +622,12 @@ export function PrivacyRequestPage() {
             )}
           </>
         )}
-        {business.data && <CustomerMemoryPrivacyControls key={slug} slug={slug || ''} disabled={busy} />}
-        <Link className="text-link" to={'/form/' + encodeURIComponent(slug || '')}>
+        {business.data && (
+          <CustomerMemoryPrivacyControls key={slug} slug={slug || ''} disabled={busy} />
+        )}
+        <a className="text-link" href={publicFormUrl(window.location.origin, slug || '')}>
           Volver al formulario del negocio
-        </Link>
+        </a>
       </section>
     </main>
   );

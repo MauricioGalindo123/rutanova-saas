@@ -5,6 +5,7 @@ import TrackingPanel from './TrackingPanel';
 import './operations.css';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { publicFormUrl } from '../shared/production-domains';
 import {
   ArrowUpRight,
   Search,
@@ -480,9 +481,14 @@ export default function ShipmentsPage() {
         title="Tus envíos"
         description="Revisa los datos, prepara cada pedido y mantén tus estados al día."
         action={
-          <Link className="button" to={'/form/' + session!.tenant.slug} target="_blank">
+          <a
+            className="button"
+            href={publicFormUrl(window.location.origin, session!.tenant.slug)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             Registrar envío <ArrowUpRight size={17} />
-          </Link>
+          </a>
         }
       />
       <section className="panel">

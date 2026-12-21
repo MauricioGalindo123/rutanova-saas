@@ -10,10 +10,29 @@ import { inspectLandingConfig } from '../scripts/landing-check.mjs';
 import { handlePublicLanding, PUBLIC_LANDING_ORIGIN } from '../server/public-landing.ts';
 import { productionFetch } from '../server/production-gate.ts';
 import { verifyTurnstile } from '../server/turnstile.ts';
+import { publicFormUrl } from '../shared/production-domains.ts';
 
 const rootOrigin = DOMAIN_CUTOVER_TARGET.root,
   appOrigin = DOMAIN_CUTOVER_TARGET.app;
 const config = (file) => JSON.parse(readFileSync(new URL('../' + file, import.meta.url), 'utf8'));
+test('todos los enlaces comerciales de formularios usan el dominio .com y conservan el slug', () => {
+  const slug = 'negocio-sintetico-123';
+  for (const origin of [
+    'https://app.rutanovasaas.com',
+    'https://rutanovasaas.com',
+    'https://app.rutanova.org.pe',
+    'https://rutanova.org.pe',
+    'https://rutanova-app.rutanova-saas.workers.dev',
+    'https://rutanova-public.rutanova-saas.workers.dev',
+  ])
+    assert.equal(publicFormUrl(origin, slug), `https://app.rutanovasaas.com/form/${slug}`);
+  for (const origin of [
+    'http://localhost:5180',
+    'https://rutanova-staging.tiendamm.workers.dev',
+    'https://rutanova-demo.rutanova-saas.workers.dev',
+  ])
+    assert.equal(publicFormUrl(origin, slug), `${origin}/form/${slug}`);
+});
 test('configuraciones separadas preparan sólo los dos dominios y conservan producción cerrada', () => {
   const report = domainCutoverPreparationReport();
   assert.equal(report.safe, true);
