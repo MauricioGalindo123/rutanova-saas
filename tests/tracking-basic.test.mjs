@@ -369,6 +369,11 @@ test('pilot admission uses its own override atomically, isolates another company
   const f = fixture();
   t.after(() => f.db.close());
   live(f);
+  // Seed orders before the historical pilot: the production insert trigger uses real time,
+  // while this test exercises tracking reservations at its fixed synthetic instant.
+  f.addShipment('one', 'one-extra');
+  f.addShipment('one', 'one-overflow');
+  f.addShipment('two', 'two-overflow');
   pilot(f);
   f.db.exec(
     'UPDATE tracking_settings SET globalActive=3,shalomActive=3,tenantProActive=1,tenantProShalomActive=1',
@@ -394,7 +399,6 @@ test('pilot admission uses its own override atomically, isolates another company
     ['two', 'two', f.other],
     ['two', 'two-overflow', f.other],
   ]) {
-    if (!['one', 'two'].includes(id)) f.addShipment(tenantId, id);
     await saveTrackingGuide(
       f.env,
       p,
