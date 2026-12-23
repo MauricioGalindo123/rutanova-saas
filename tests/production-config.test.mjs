@@ -130,7 +130,7 @@ test('release requiere UUID aprobado explícitamente y no permite beta sin corre
     inspectProductionConfig(c, { release: true, expectedDatabaseId: newId }).safe,
     false,
   );
-  c.vars.PRODUCTION_LEGAL_VERSION = '2026-12-18-commercial-v7';
+  c.vars.PRODUCTION_LEGAL_VERSION = '2026-12-22-commercial-v8';
   c.vars.PRODUCTION_LEGAL_EFFECTIVE_AT = '2026-11-20T17:00:00.000Z';
   assert.equal(inspectProductionConfig(c, { release: true, expectedDatabaseId: newId }).safe, true);
   c.vars.PRODUCTION_RELEASE_MODE = 'commercial';

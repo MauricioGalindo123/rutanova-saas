@@ -52,7 +52,7 @@ function fixture() {
     DB: sqliteD1(db),
     PRODUCTION_RELEASE_MODE: 'verification',
     PRODUCTION_LEGAL_APPROVED: 'true',
-    PRODUCTION_LEGAL_VERSION: '2026-12-18-commercial-v7',
+    PRODUCTION_LEGAL_VERSION: '2026-12-22-commercial-v8',
     PRODUCTION_LEGAL_EFFECTIVE_AT: '2026-11-20T17:00:00.000Z',
     LEGAL_OPERATOR_NAME: 'Operador ficticio',
     LEGAL_OPERATOR_ADDRESS: 'Dirección ficticia',

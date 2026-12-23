@@ -1176,12 +1176,12 @@ test('delivery: configuración pública omite precios y configuración interna c
     [null, 1250, 0],
   );
 });
-test('V2: wa.me usa registro persistido, codifica Unicode y omite DNI y enlaces privados', async () => {
+test('V2: wa.me usa registro persistido, conserva DNI y codifica Unicode sin enlaces privados', async () => {
   const result = good(
     await submit(a, {
       ...payload('Cliente Álvarez & Ñahui'),
       documentType: 'DNI',
-      documentNumber: '87654321',
+      documentNumber: '00123456',
     }),
     201,
   ).body;
@@ -1199,15 +1199,16 @@ test('V2: wa.me usa registro persistido, codifica Unicode y omite DNI y enlaces 
     assert.ok(message.includes(expected), `Falta ${expected} en resumen persistido.`);
   assert.ok(!message.includes(saved.reference));
   assert.ok(!message.includes(a.tenant.name));
-  assert.ok(!message.includes('87654321'));
-  assert.ok(!message.includes('DNI'));
+  assert.equal(saved.documentNumber, '00123456');
+  assert.ok(message.includes('🪪 DNI: 00123456'));
+  assert.doesNotMatch(message, /\n\n/);
   assert.ok(!/https?:\/\//.test(message));
   assert.ok(!/WhatsApp (enviado|entregado)/i.test(message));
   const manual = good(await api(`/api/shipments/${saved.id}/whatsapp`, { cookie: a.cookie })).body;
   assert.equal((manual.whatsapp ?? manual).message, message);
   good(await api(`/api/shipments/${saved.id}/whatsapp`, { cookie: b.cookie }), 404);
   good(await api(`/api/shipments/${saved.id}/whatsapp`), 401);
-  assert.equal(result.shipment.documentNumber, undefined, 'La confirmación pública no expone DNI.');
+  assert.equal(result.shipment.documentNumber, undefined, 'El documento sólo aparece en el resumen de negocio.');
 });
 
 test('V2: cerrar WhatsApp, recuperar resumen y reintentar no recrea ni pierde el envío', async () => {
@@ -2904,7 +2905,7 @@ test('lanzamiento: documentos por transportista y delivery sin documento se vali
       201,
     ).body;
     assert.equal(saved.shipment.documentNumber, undefined);
-    assert.ok(!saved.whatsapp.message.includes(number));
+    assert.ok(saved.whatsapp.message.includes(`🪪 ${type}: ${number}`));
   }
   const delivery = {
     ...deliveryPayload(),
@@ -2912,7 +2913,9 @@ test('lanzamiento: documentos por transportista y delivery sin documento se vali
     documentType: 'DNI',
     documentNumber: '12345678',
   };
-  const initial = good(await submit(owner, delivery), 201).body.shipment;
+  const deliveryReceipt = good(await submit(owner, delivery), 201).body;
+  assert.doesNotMatch(deliveryReceipt.whatsapp.message, /DNI|12345678/);
+  const initial = deliveryReceipt.shipment;
   const internal = good(await api('/api/shipments/' + initial.id, { cookie: owner.cookie })).body
     .shipment;
   assert.equal(internal.documentNumber, null);

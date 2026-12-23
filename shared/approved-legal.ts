@@ -2,7 +2,7 @@
 // Publication and effective date require separate authorization. Identity remains runtime-only.
 import { PRO_COMMERCIAL_PRICE, annualSavingCents } from './plan-pricing.ts';
 
-export const APPROVED_LEGAL_VERSION = '2026-12-18-commercial-v7';
+export const APPROVED_LEGAL_VERSION = '2026-12-22-commercial-v8';
 const monthlyPrice = PRO_COMMERCIAL_PRICE.price;
 const annualPrice = PRO_COMMERCIAL_PRICE.annualPriceCents / 100;
 const annualSaving = annualSavingCents(PRO_COMMERCIAL_PRICE) / 100;
@@ -52,7 +52,7 @@ Cloudflare proporciona la ejecución del Worker, D1 y Turnstile. Para infraestru
 
 Brevo se utiliza para correos de activación y recuperación: recibe el destinatario y el contenido necesario del mensaje, incluidos los enlaces de seguridad. No es una sincronización del catálogo de agencias ni una exportación automática de pedidos. La entidad contratante, DPA, subencargados y ubicaciones aplicables deben confirmarse con la cuenta y contratos reales. [Ubicación del DPA indicada por Brevo](https://help.brevo.com/hc/es/articles/15403782599570--D%C3%B3nde-puedo-encontrar-el-Acuerdo-de-procesamiento-de-datos-DPA).
 
-El enlace de WhatsApp es opcional y requiere que la persona decida abrirlo y enviar el resumen. No acredita envío automático. El resumen omite el documento de identidad, pero contiene datos necesarios del pedido y puede permanecer en dispositivos y servicios de WhatsApp conforme a sus condiciones. El WhatsApp del negocio y el contacto comercial de RutaNova son distintos. El correo oficial de privacidad del operador es rutanovasaas@gmail.com.
+El enlace de WhatsApp es opcional y requiere que la persona decida abrirlo y enviar el resumen. No acredita envío automático. El resumen contiene datos necesarios del pedido y, para envíos por agencia, incluye el tipo y número completo del documento registrado al enviarlo manualmente al WhatsApp del negocio. En delivery no incluye documentos. El resumen puede permanecer en dispositivos y servicios de WhatsApp conforme a sus condiciones. El WhatsApp del negocio y el contacto comercial de RutaNova son distintos. El correo oficial de privacidad del operador es rutanovasaas@gmail.com.
 
 Los servicios y sus accesos pueden implicar tratamiento fuera de Perú. No se afirma residencia exclusiva en Perú ni que un DPA extranjero resuelva por sí solo las exigencias peruanas. Antes de datos reales deben completarse las entidades, países/destinos, finalidades, destinatarios y garantías aplicables a cada flujo, y la autorización o información exigible. Estos datos están pendientes de confirmación documental; no se inventan ubicaciones o autorizaciones.
 

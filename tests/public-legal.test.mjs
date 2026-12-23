@@ -35,13 +35,18 @@ function fixture(overrides = {}) {
   };
 }
 test('textos aprobados condicionan el proveedor al permiso efectivo y conservan restricciones de catálogo, documentos y WhatsApp', () => {
-  assert.equal(APPROVED_LEGAL_VERSION, '2026-12-18-commercial-v7');
+  assert.equal(APPROVED_LEGAL_VERSION, '2026-12-22-commercial-v8');
   for (const doc of APPROVED_LEGAL_DOCUMENTS) {
     assert.doesNotMatch(doc.markdown, /Proveedor de catálogo|BORRADOR PRIVADO/);
     assert.match(doc.markdown, /Excel \(\.xlsx\)/);
     assert.match(doc.markdown, /WhatsApp/);
   }
   assert.match(APPROVED_LEGAL_DOCUMENTS[0].markdown, /no acredita permisos comerciales/);
+  assert.match(
+    APPROVED_LEGAL_DOCUMENTS[0].markdown,
+    /incluye el tipo y número completo del documento registrado/,
+  );
+  assert.match(APPROVED_LEGAL_DOCUMENTS[0].markdown, /En delivery no incluye documentos/);
   assert.doesNotMatch(
     APPROVED_LEGAL_DOCUMENTS[1].markdown,
     /no cobrará suscripciones durante la etapa beta gratuita/,

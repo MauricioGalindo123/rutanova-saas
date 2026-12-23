@@ -92,6 +92,7 @@ for (const [carrierName, carrier] of [
         `📦 NUEVO ENVÍO (${carrier.toUpperCase()})`,
         '👤 Destinataria de prueba Ñahui',
         '📱 999222333',
+        '🪪 DNI: 00123456',
         '📍 HUANCAYO · JUNÍN',
         `🏢 Agencia: Agencia sintética ${carrier}`,
         `🚚 ${carrier}`,
@@ -100,10 +101,26 @@ for (const [carrierName, carrier] of [
     );
     assert.doesNotMatch(
       message,
-      /Dirección anterior|Referencia anterior|Ref:|DNI|00123456|S\/|RN-PRIVATE|administrativa/,
+      /Dirección anterior|Referencia anterior|Ref:|S\/|RN-PRIVATE|administrativa|\n\n/,
+    );
+    assert.equal(
+      new URL(buildWhatsAppUrl('51', '999111222', message)).searchParams.get('text'),
+      message,
     );
   });
 }
+
+test('el resumen de otro courier conserva el tipo y número de documento sin convertirlo a número', () => {
+  const message = buildShipmentSummary('Empresa privada', {
+    ...base,
+    deliveryMethod: 'agency',
+    carrierName: 'Courier de prueba',
+    documentType: 'CE',
+    documentNumber: '000012345',
+  });
+  assert.match(message, /📱 999222333\n🪪 CE: 000012345\n📍/);
+  assert.doesNotMatch(message, /\n\n/);
+});
 
 test('la fecha del resumen corresponde al día programado peruano sin depender de la zona del dispositivo', () => {
   assert.equal(shortShipmentDate('2026-11-23'), 'lunes 23/11');

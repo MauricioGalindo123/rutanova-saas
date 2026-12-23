@@ -476,6 +476,8 @@ export interface SummaryShipment {
   reference: string;
   recipientName: string;
   phone: string;
+  documentType?: string | null;
+  documentNumber?: string | null;
   deliveryMethod?: string;
   carrierName?: string | null;
   agencyName?: string | null;
@@ -525,6 +527,9 @@ export function buildShipmentSummary(_tenantName: string, s: SummaryShipment): s
     `📦 NUEVO ENVÍO (${delivery ? 'DELIVERY' : carrier.toLocaleUpperCase('es-PE')})`,
     `👤 ${text(s.recipientName)}`,
     `📱 ${text(s.phone)}`,
+    ...(!delivery && text(s.documentNumber)
+      ? [`🪪 ${text(s.documentType).toUpperCase() || 'Documento'}: ${text(s.documentNumber)}`]
+      : []),
     `📍 ${delivery ? text(s.district) : destination}`,
     ...(delivery
       ? [

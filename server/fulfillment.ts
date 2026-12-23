@@ -225,8 +225,6 @@ interface SavedShipment extends SummaryShipment {
   id: string;
   request_hash?: string;
   deliveryPublicHoursJson?: string | null;
-  documentNumber?: string | null;
-  documentType?: string | null;
   [key: string]: unknown;
 }
 export function savedDeliveryHours(shipment: Pick<SavedShipment, 'deliveryMethod' | 'deliveryPublicHoursJson'>) {
